@@ -39,21 +39,9 @@ def addAuthorNameToDB(author=None, refresh=False, addbooks=True):
     myDB = database.DBConnection()
 
     # Check if the author exists, and import the author if not,
-    check_exist_author = myDB.match('SELECT AuthorID FROM authors where AuthorName=?', (author,))
-
-    # If no exact match, look for a close fuzzy match to handle misspellings, accents
-    if not check_exist_author:
-        match_name = author.lower()
-        res = myDB.action('select AuthorID,AuthorName from authors')
-        for item in res:
-            aname = item['AuthorName']
-            if aname:
-                match_fuzz = fuzz.ratio(aname.lower(), match_name)
-                if match_fuzz >= 95:
-                    logger.debug("Fuzzy match [%s] %s%% for [%s]" % (item['AuthorName'], match_fuzz, author))
-                    check_exist_author = item
-                    author = item['AuthorName']
-                    break
+    check_exist_author = find_existing_author(author)
+    if check_exist_author:
+        author = check_exist_author['AuthorName']
 
     if not check_exist_author and bookbagofholding.CONFIG['ADD_AUTHOR']:
         logger.debug('Author %s not found in database, trying to add' % author)
@@ -75,6 +63,29 @@ def addAuthorNameToDB(author=None, refresh=False, addbooks=True):
         return "", "", False
     author = makeUnicode(author)
     return author, check_exist_author['AuthorID'], new
+
+
+def find_existing_author(authorname):
+    """ Look for an author already in the database, first by exact name, then by
+        a close fuzzy match (>= 95%) to catch misspellings and accents.
+        Return a row with AuthorID and AuthorName, or None if not found.
+    """
+    if not authorname:
+        return None
+    myDB = database.DBConnection()
+    match = myDB.match('SELECT AuthorID,AuthorName FROM authors where AuthorName=?', (authorname,))
+    if match:
+        return match
+
+    match_name = authorname.lower()
+    for item in myDB.select('SELECT AuthorID,AuthorName from authors'):
+        aname = item['AuthorName']
+        if aname:
+            match_fuzz = fuzz.ratio(aname.lower(), match_name)
+            if match_fuzz >= 95:
+                logger.debug("Fuzzy match [%s] %s%% for [%s]" % (aname, match_fuzz, authorname))
+                return item
+    return None
 
 
 def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True):

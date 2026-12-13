@@ -1,0 +1,389 @@
+<%inherit file="base.html" />
+<%!
+    import bookbagofholding
+%>
+<%
+    current_page = 'authors'
+%>
+<%def name="headIncludes()">
+</%def>
+<%def name="styleIncludes()">
+.ll-bulk-form {
+    max-width: 720px;
+}
+.ll-bulk-form .ll-textarea {
+    width: 100%;
+    min-height: 240px;
+    font-size: 1rem;   /* 16px+ stops iOS zooming into the field */
+    font-family: inherit;
+    resize: vertical;
+}
+.ll-bulk-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    margin-top: 1rem;
+}
+.ll-bulk-count {
+    color: var(--text-light);
+    font-size: 0.875rem;
+}
+.ll-bulk-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 1rem;
+    margin: 1rem 0;
+}
+.ll-bulk-stat {
+    padding: 1rem;
+    background: var(--bg-secondary);
+    border-radius: 8px;
+    text-align: center;
+}
+.ll-bulk-stat-value {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--text);
+}
+.ll-bulk-stat-label {
+    font-size: 0.8125rem;
+    color: var(--text-light);
+}
+.ll-bulk-list {
+    margin: 0.5rem 0 0;
+    padding-left: 1.25rem;
+    max-height: 260px;
+    overflow-y: auto;
+}
+.ll-bulk-list li {
+    padding: 0.125rem 0;
+}
+.ll-bulk-section {
+    margin-top: 1.5rem;
+}
+.ll-bulk-section h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+.ll-bulk-current {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--text-light);
+    overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+    .ll-bulk-actions .ll-btn {
+        flex: 1 1 100%;
+        justify-content: center;
+    }
+}
+</%def>
+<%def name="body()">
+    <div class="ll-page-header">
+        <div class="ll-page-header-content">
+            <a href="authors" class="ll-btn ll-btn-ghost ll-btn-sm" style="margin-bottom: 0.5rem;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                    <polyline points="15 18 9 12 15 6"></polyline>
+                </svg>
+                Back to Authors
+            </a>
+            <h1 class="ll-page-title">Bulk Add Authors</h1>
+            <p class="ll-page-subtitle">Add many authors at once and mark all their audiobooks as Wanted</p>
+        </div>
+    </div>
+
+    <div class="ll-card" id="bulkFormCard">
+        <div class="ll-card-body">
+            <form class="ll-bulk-form" id="bulkForm">
+                <label for="bulkAuthors" class="ll-label">Author names, one per line</label>
+                <textarea id="bulkAuthors" name="authors" class="ll-textarea"
+                          placeholder="Brandon Sanderson&#10;Ursula K. Le Guin&#10;Terry Pratchett"></textarea>
+                <div class="ll-bulk-actions">
+                    <button type="submit" class="ll-btn ll-btn-primary" id="bulkSubmit">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        Add Authors
+                    </button>
+                    <label class="ll-btn ll-btn-secondary" for="bulkFile" style="cursor: pointer;">
+                        Load from file
+                    </label>
+                    <input type="file" id="bulkFile" accept=".txt,.csv,text/plain,text/csv" style="display: none;">
+                    <span class="ll-bulk-count" id="bulkCount">0 authors</span>
+                </div>
+            </form>
+            <div style="margin-top: 1.5rem; padding: 1rem; background: var(--bg-secondary); border-radius: 8px;">
+                <p class="ll-text-muted" style="font-size: 0.875rem; margin: 0;">
+                    Each author is looked up and their books are loaded one at a time, which can take a while for a long list.
+                    Authors that can't be found are skipped and listed at the end. Audiobooks you already have, have snatched or
+                    have ignored are left alone. Up to ${max_authors} authors per batch.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div class="ll-card ll-hidden" id="bulkResultsCard" style="margin-top: 1.5rem;">
+        <div class="ll-card-body">
+            <h2 id="bulkResultsTitle" style="font-size: 1.125rem; font-weight: 600; margin: 0 0 0.75rem;">Working...</h2>
+            <div class="ll-progress">
+                <div class="ll-progress-bar" id="bulkProgressBar" style="width: 0%;"></div>
+            </div>
+            <div class="ll-bulk-current" id="bulkCurrent"></div>
+
+            <div class="ll-bulk-summary">
+                <div class="ll-bulk-stat">
+                    <div class="ll-bulk-stat-value" id="statAdded">0</div>
+                    <div class="ll-bulk-stat-label">Authors added</div>
+                </div>
+                <div class="ll-bulk-stat">
+                    <div class="ll-bulk-stat-value" id="statBooks">0</div>
+                    <div class="ll-bulk-stat-label">Books added</div>
+                </div>
+                <div class="ll-bulk-stat">
+                    <div class="ll-bulk-stat-value" id="statAudio">0</div>
+                    <div class="ll-bulk-stat-label">Audiobooks wanted</div>
+                </div>
+                <div class="ll-bulk-stat">
+                    <div class="ll-bulk-stat-value" id="statNotFound">0</div>
+                    <div class="ll-bulk-stat-label">Not found</div>
+                </div>
+            </div>
+
+            <div class="ll-bulk-section ll-hidden" id="notFoundSection">
+                <h3>
+                    Authors not found
+                    <button type="button" class="ll-btn ll-btn-ghost ll-btn-sm" id="copyNotFound">Copy list</button>
+                </h3>
+                <ul class="ll-bulk-list" id="notFoundList"></ul>
+            </div>
+
+            <div class="ll-bulk-section ll-hidden" id="addedSection">
+                <h3>Added</h3>
+                <ul class="ll-bulk-list" id="addedList"></ul>
+            </div>
+
+            <div class="ll-bulk-section ll-hidden" id="existingSection">
+                <h3>Already in your library (audiobooks still marked Wanted)</h3>
+                <ul class="ll-bulk-list" id="existingList"></ul>
+            </div>
+
+            <div class="ll-bulk-actions ll-hidden" id="bulkDoneActions">
+                <a href="authors" class="ll-btn ll-btn-primary">View Authors</a>
+                <button type="button" class="ll-btn ll-btn-secondary" id="bulkAgain">Add more</button>
+            </div>
+        </div>
+    </div>
+</%def>
+<%def name="javascriptIncludes()">
+<script>
+(function() {
+    'use strict';
+
+    var pollTimer = null;
+    var textarea = document.getElementById('bulkAuthors');
+
+    function parseNames(text) {
+        // Mirrors bulkadd.parse_author_list so the count matches what the server will do
+        var seen = {};
+        var names = [];
+        text.split(/[\r\n;]+/).forEach(function(raw) {
+            var name = raw.trim().replace(/^["']+|["']+$/g, '').replace(/\s+/g, ' ');
+            if (!name || name.charAt(0) === '#') return;
+            var key = name.toLowerCase();
+            if (seen[key]) return;
+            seen[key] = true;
+            names.push(name);
+        });
+        return names;
+    }
+
+    function updateCount() {
+        var n = parseNames(textarea.value).length;
+        document.getElementById('bulkCount').textContent = n + (n === 1 ? ' author' : ' authors');
+    }
+
+    function toast(msg, type) {
+        if (window.llToast) window.llToast.show(msg, type || 'info');
+    }
+
+    function escapeHtml(text) {
+        var div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    function fillList(sectionId, listId, items, render) {
+        var section = document.getElementById(sectionId);
+        if (!items.length) {
+            section.classList.add('ll-hidden');
+            return;
+        }
+        section.classList.remove('ll-hidden');
+        document.getElementById(listId).innerHTML = items.map(render).join('');
+    }
+
+    function render(status) {
+        document.getElementById('bulkResultsCard').classList.remove('ll-hidden');
+
+        var pct = status.total ? Math.round(status.processed * 100 / status.total) : 0;
+        document.getElementById('bulkProgressBar').style.width = pct + '%';
+        document.getElementById('statAdded').textContent = status.added.length;
+        document.getElementById('statBooks').textContent = status.books_added;
+        document.getElementById('statAudio').textContent = status.audio_wanted;
+        document.getElementById('statNotFound').textContent = status.not_found.length;
+
+        var title = document.getElementById('bulkResultsTitle');
+        var current = document.getElementById('bulkCurrent');
+        if (status.running) {
+            title.textContent = 'Adding authors... ' + status.processed + ' of ' + status.total;
+            current.textContent = status.current ? 'Loading books for ' + status.current : '';
+        } else if (status.error) {
+            title.textContent = 'Stopped after ' + status.processed + ' of ' + status.total;
+            current.textContent = status.error;
+        } else {
+            title.textContent = 'Done: ' + status.processed + ' of ' + status.total + ' processed';
+            current.textContent = '';
+        }
+
+        fillList('notFoundSection', 'notFoundList', status.not_found, function(name) {
+            return '<li>' + escapeHtml(name) + '</li>';
+        });
+        fillList('addedSection', 'addedList', status.added, function(a) {
+            return '<li><a href="authorPage?AuthorID=' + encodeURIComponent(a.authorid) + '">' +
+                escapeHtml(a.name) + '</a> &middot; ' + a.books + ' books, ' +
+                a.audio_wanted + ' audiobooks wanted</li>';
+        });
+        fillList('existingSection', 'existingList', status.existing, function(a) {
+            return '<li><a href="authorPage?AuthorID=' + encodeURIComponent(a.authorid) + '">' +
+                escapeHtml(a.name) + '</a> &middot; ' + a.audio_wanted + ' audiobooks wanted</li>';
+        });
+
+        var formCard = document.getElementById('bulkFormCard');
+        var done = document.getElementById('bulkDoneActions');
+        if (status.running) {
+            formCard.classList.add('ll-hidden');
+            done.classList.add('ll-hidden');
+        } else {
+            done.classList.remove('ll-hidden');
+        }
+    }
+
+    function poll() {
+        $.ajax({
+            url: 'bulkAddAuthorsStatus',
+            dataType: 'json',
+            cache: false,
+            success: function(status) {
+                render(status);
+                if (status.running) {
+                    pollTimer = setTimeout(poll, 2000);
+                } else if (status.finished) {
+                    toast('Bulk add finished: ' + status.books_added + ' books added, ' +
+                          status.not_found.length + ' not found', 'success');
+                }
+            },
+            error: function() {
+                // keep trying, the server may just be busy loading books
+                pollTimer = setTimeout(poll, 5000);
+            }
+        });
+    }
+
+    document.getElementById('bulkForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        if (!parseNames(textarea.value).length) {
+            toast('Enter at least one author name', 'error');
+            return;
+        }
+        var btn = document.getElementById('bulkSubmit');
+        btn.disabled = true;
+        $.ajax({
+            url: 'bulkAddAuthorsStart',
+            type: 'POST',
+            data: { authors: textarea.value },
+            dataType: 'json',
+            success: function(response) {
+                btn.disabled = false;
+                if (!response.success) {
+                    toast(response.message, 'error');
+                    return;
+                }
+                toast(response.message, 'success');
+                render(response.status);
+                clearTimeout(pollTimer);
+                poll();
+            },
+            error: function() {
+                btn.disabled = false;
+                toast('Failed to start bulk add', 'error');
+            }
+        });
+    });
+
+    document.getElementById('bulkFile').addEventListener('change', function() {
+        var file = this.files && this.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function(ev) {
+            var text = ev.target.result || '';
+            // For CSV files only keep the first column, names with commas must be quoted
+            if (/\.csv$/i.test(file.name)) {
+                text = text.split(/\r?\n/).map(function(line) {
+                    var m = line.match(/^\s*"([^"]*)"/);
+                    return m ? m[1] : line.split(',')[0];
+                }).join('\n');
+            }
+            textarea.value = textarea.value ? textarea.value.replace(/\s*$/, '\n') + text : text;
+            updateCount();
+        };
+        reader.readAsText(file);
+        this.value = '';
+    });
+
+    document.getElementById('copyNotFound').addEventListener('click', function() {
+        var items = Array.prototype.map.call(document.querySelectorAll('#notFoundList li'), function(li) {
+            return li.textContent;
+        });
+        var text = items.join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function() { toast('Copied', 'success'); });
+        } else {
+            textarea.value = text;
+            document.getElementById('bulkFormCard').classList.remove('ll-hidden');
+            toast('List placed in the text box', 'info');
+        }
+    });
+
+    document.getElementById('bulkAgain').addEventListener('click', function() {
+        textarea.value = '';
+        updateCount();
+        document.getElementById('bulkFormCard').classList.remove('ll-hidden');
+        document.getElementById('bulkResultsCard').classList.add('ll-hidden');
+    });
+
+    textarea.addEventListener('input', updateCount);
+
+    // If a job is already running (page reloaded, or started on another device) pick it up
+    document.addEventListener('DOMContentLoaded', function() {
+        $.ajax({
+            url: 'bulkAddAuthorsStatus',
+            dataType: 'json',
+            cache: false,
+            success: function(status) {
+                if (status.running) {
+                    render(status);
+                    poll();
+                }
+            }
+        });
+    });
+})();
+</script>
+</%def>
