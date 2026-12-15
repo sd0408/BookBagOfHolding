@@ -28,7 +28,7 @@ import cherrypy
 import bookbagofholding
 from cherrypy.lib.static import serve_file
 from bookbagofholding import logger, database, \
-    qbittorrent, utorrent, rtorrent, transmission, sabnzbd, nzbget, deluge, synology
+    qbittorrent, utorrent, rtorrent, transmission, sabnzbd, nzbget, deluge, synology, bulkadd
 from bookbagofholding.database import add_to_blacklist, mark_unmatched_file_matched, mark_unmatched_file_ignored
 from bookbagofholding.cache import cache_img
 from bookbagofholding.calibre import calibreTest, syncCalibreList, calibredb, calibreImportBook
@@ -1690,6 +1690,27 @@ If you did not request this reset, you can ignore this email.
         """Serve the author search page."""
         return serve_template(templatename="searchForAuthor.html", title="Search for Author",
                               current_page='authors')
+
+    @cherrypy.expose
+    def bulkAddAuthors(self):
+        """Serve the bulk author import page."""
+        return serve_template(templatename="bulkAddAuthors.html", title="Bulk Add Authors",
+                              current_page='authors', max_authors=bulkadd.MAX_AUTHORS)
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def bulkAddAuthorsStart(self, authors='', **kwargs):
+        """Start a bulk author import from a newline separated list of names."""
+        if cherrypy.request.method != 'POST':
+            return {'success': False, 'message': 'POST required'}
+        started, message = bulkadd.start_bulk_add(authors)
+        return {'success': started, 'message': message, 'status': bulkadd.get_status()}
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def bulkAddAuthorsStatus(self, **kwargs):
+        """Return progress and results of the current or last bulk author import."""
+        return bulkadd.get_status()
 
     @cherrypy.expose
     def toggleAuth(self):

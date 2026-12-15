@@ -283,6 +283,19 @@ The web interface provides full control over BookBagOfHolding:
 3. Select the correct author from results
 4. BookBagOfHolding will import all their books
 
+#### Bulk Adding Authors
+1. Navigate to **Authors** → **Bulk Add**
+2. Paste author names, one per line (or **Load from file** with a `.txt` or `.csv`; only the first CSV column is used)
+3. Click **Add Authors**. Each author is looked up and their books are loaded one at a time
+4. Once an author's books have loaded, all of their audiobooks are set to **Wanted**. Audiobooks you already have, have snatched or have ignored are left alone, as are books whose eBook is Ignored
+5. When the batch finishes you get the number of authors and books added, the number of audiobooks marked Wanted, and a list of authors that couldn't be found (with a copy button)
+
+Notes:
+- Authors already in your library aren't reloaded, but their audiobooks are still marked Wanted
+- Authors with no books found are skipped and not left in your library
+- If **Search when added** (`IMP_AUTOSEARCH`) is on in Settings, an audiobook search starts when the batch finishes; otherwise the scheduled search picks them up
+- A GoogleBooks API key is required. Up to 500 authors per batch, one batch at a time. You can leave the page and come back; progress is kept until the next batch starts
+
 #### Managing Books
 - **Wanted** - Books to search for
 - **Have** - Books in your library

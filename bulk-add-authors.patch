@@ -1,0 +1,1061 @@
+diff --git a/README.md b/README.md
+index e476314a..f076295f 100644
+--- a/README.md
++++ b/README.md
+@@ -278,6 +278,19 @@ The web interface provides full control over BookBagOfHolding:
+ 3. Select the correct author from results
+ 4. BookBagOfHolding will import all their books
+ 
++#### Bulk Adding Authors
++1. Navigate to **Authors** → **Bulk Add**
++2. Paste author names, one per line (or **Load from file** with a `.txt` or `.csv`; only the first CSV column is used)
++3. Click **Add Authors**. Each author is looked up and their books are loaded one at a time
++4. Once an author's books have loaded, all of their audiobooks are set to **Wanted**. Audiobooks you already have, have snatched or have ignored are left alone, as are books whose eBook is Ignored
++5. When the batch finishes you get the number of authors and books added, the number of audiobooks marked Wanted, and a list of authors that couldn't be found (with a copy button)
++
++Notes:
++- Authors already in your library aren't reloaded, but their audiobooks are still marked Wanted
++- Authors with no books found are skipped and not left in your library
++- If **Search when added** (`IMP_AUTOSEARCH`) is on in Settings, an audiobook search starts when the batch finishes; otherwise the scheduled search picks them up
++- A GoogleBooks API key is required. Up to 500 authors per batch, one batch at a time. You can leave the page and come back; progress is kept until the next batch starts
++
+ #### Managing Books
+ - **Wanted** - Books to search for
+ - **Have** - Books in your library
+diff --git a/bookbagofholding/bulkadd.py b/bookbagofholding/bulkadd.py
+new file mode 100644
+index 00000000..dbde014a
+--- /dev/null
++++ b/bookbagofholding/bulkadd.py
+@@ -0,0 +1,255 @@
++#  This file is part of Bookbag of Holding.
++#  Bookbag of Holding is free software':'you can redistribute it and/or modify
++#  it under the terms of the GNU General Public License as published by
++#  the Free Software Foundation, either version 3 of the License, or
++#  (at your option) any later version.
++#  Bookbag of Holding is distributed in the hope that it will be useful,
++#  but WITHOUT ANY WARRANTY; without even the implied warranty of
++#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++#  GNU General Public License for more details.
++#  You should have received a copy of the GNU General Public License
++#  along with Bookbag of Holding.  If not, see <http://www.gnu.org/licenses/>.
++
++"""
++Bulk author import.
++
++Takes a list of author names, adds each one that the metadata source can find,
++marks all of their audiobooks as Wanted once the author's books have loaded,
++and reports back which names could not be found and how many books were added.
++
++Only one bulk job runs at a time. Progress is kept in a module-level dict so the
++web page can poll for it while the job runs in a background thread.
++"""
++
++import copy
++import re
++import threading
++import time
++import traceback
++
++import bookbagofholding
++from bookbagofholding import logger, database
++from bookbagofholding.formatter import formatAuthorName, plural
++from bookbagofholding.importer import addAuthorToDB, find_existing_author, update_totals
++
++THREAD_NAME = 'BULKADDAUTHORS'
++MAX_AUTHORS = 500
++
++# Audio statuses that are safe to change to Wanted. Anything else (Have, Open,
++# Snatched, Ignored, already Wanted...) is left alone.
++REPLACEABLE_AUDIO_STATUS = ('Skipped', '', None)
++
++_lock = threading.Lock()
++_job = {}
++
++
++def _empty_job():
++    return {
++        'running': False,
++        'total': 0,
++        'processed': 0,
++        'current': '',
++        'added': [],        # [{'name', 'authorid', 'books', 'audio_wanted'}]
++        'existing': [],     # authors already in the library
++        'not_found': [],    # names the metadata source couldn't find
++        'books_added': 0,
++        'audio_wanted': 0,
++        'started': None,
++        'finished': None,
++        'error': '',
++    }
++
++
++_job.update(_empty_job())
++
++
++def parse_author_list(text):
++    """ Split pasted text into a clean list of author names.
++        One author per line (semicolons also accepted). Commas are NOT treated as
++        separators because names are often written "Surname, Forename".
++        Blank lines and lines starting with # are ignored. Duplicates (case
++        insensitive) are removed, keeping the first occurrence's order.
++    """
++    if not text:
++        return []
++    names = []
++    seen = set()
++    for raw in re.split(r'[\r\n;]+', text):
++        name = ' '.join(raw.strip().strip('"\'').split())
++        if not name or name.startswith('#'):
++            continue
++        key = name.lower()
++        if key in seen:
++            continue
++        seen.add(key)
++        names.append(name)
++    return names
++
++
++def get_status():
++    """ Return a snapshot of the current (or last finished) bulk job. """
++    with _lock:
++        return copy.deepcopy(_job)
++
++
++def is_running():
++    with _lock:
++        return _job['running']
++
++
++def start_bulk_add(text):
++    """ Validate input and start the bulk job in a background thread.
++        Returns (started, message).
++    """
++    names = parse_author_list(text)
++    if not names:
++        return False, 'No author names found. Enter one author per line.'
++    if len(names) > MAX_AUTHORS:
++        return False, 'Too many authors (%s). The limit is %s per batch.' % (len(names), MAX_AUTHORS)
++    if not bookbagofholding.CONFIG.get('GB_API'):
++        return False, 'No GoogleBooks API key is set, so no books can be loaded. Add one in Settings first.'
++
++    with _lock:
++        if _job['running']:
++            return False, 'A bulk add is already running.'
++        _job.clear()
++        _job.update(_empty_job())
++        _job['running'] = True
++        _job['total'] = len(names)
++        _job['started'] = time.time()
++
++    threading.Thread(target=bulk_add_authors, name=THREAD_NAME, args=[names]).start()
++    return True, 'Adding %s author%s' % (len(names), plural(len(names)))
++
++
++def _update(**kwargs):
++    with _lock:
++        _job.update(kwargs)
++
++
++def _append(key, value):
++    with _lock:
++        _job[key].append(value)
++
++
++def _book_count(myDB, authorid):
++    res = myDB.match('SELECT COUNT(*) as cnt FROM books WHERE AuthorID=?', (authorid,))
++    return res['cnt'] if res else 0
++
++
++def mark_audiobooks_wanted(authorid):
++    """ Set every audiobook for an author to Wanted, unless it's already in the
++        library, snatched, ignored, or wanted. Books whose eBook is Ignored (wrong
++        language etc.) are skipped too. Returns the list of BookIDs changed.
++    """
++    myDB = database.DBConnection()
++    rows = myDB.select('SELECT BookID, AudioStatus FROM books WHERE AuthorID=? AND Status != "Ignored"',
++                       (authorid,))
++    bookids = [row['BookID'] for row in rows if row['AudioStatus'] in REPLACEABLE_AUDIO_STATUS]
++    for bookid in bookids:
++        myDB.action('UPDATE books SET AudioStatus="Wanted" WHERE BookID=?', (bookid,))
++    if bookids:
++        update_totals(authorid)
++    return bookids
++
++
++def add_one_author(name):
++    """ Add a single author and mark their audiobooks Wanted.
++        Returns (result, info) where result is 'added', 'existing' or 'not_found'
++        and info is a dict of details for the report.
++    """
++    myDB = database.DBConnection()
++    authorname = formatAuthorName(name)
++    if not authorname or len(authorname) < 2 or authorname == 'Unknown':
++        return 'not_found', {'name': name}
++
++    existing = find_existing_author(authorname)
++    if existing:
++        authorid = existing['AuthorID']
++        wanted = mark_audiobooks_wanted(authorid)
++        return 'existing', {'name': existing['AuthorName'], 'authorid': authorid,
++                            'books': 0, 'audio_wanted': wanted}
++
++    # addAuthorToDB runs synchronously here, so the author's books have finished
++    # loading by the time it returns.
++    addAuthorToDB(authorname=authorname, refresh=False, addbooks=True)
++
++    match = myDB.match('SELECT AuthorID, AuthorName FROM authors WHERE AuthorName=?', (authorname,))
++    if not match:
++        return 'not_found', {'name': name}
++
++    authorid = match['AuthorID']
++    books = _book_count(myDB, authorid)
++    if books == 0:
++        # The metadata source didn't know this author, don't leave an empty entry behind
++        logger.info('Bulk add: no books found for [%s], removing' % authorname)
++        myDB.action('DELETE FROM authors WHERE AuthorID=?', (authorid,))
++        return 'not_found', {'name': name}
++
++    wanted = mark_audiobooks_wanted(authorid)
++    return 'added', {'name': match['AuthorName'], 'authorid': authorid,
++                     'books': books, 'audio_wanted': wanted}
++
++
++def bulk_add_authors(names):
++    """ Run the bulk job over a list of names. Updates the module job state as it
++        goes and returns the final status dict.
++    """
++    all_wanted = []
++    try:
++        for name in names:
++            _update(current=name)
++            try:
++                result, info = add_one_author(name)
++            except Exception:
++                logger.error('Bulk add failed for [%s]: %s' % (name, traceback.format_exc()))
++                result, info = 'not_found', {'name': name}
++
++            if result == 'not_found':
++                _append('not_found', info['name'])
++            else:
++                wanted = info.pop('audio_wanted')
++                all_wanted.extend(wanted)
++                info['audio_wanted'] = len(wanted)
++                _append(result, info)
++                with _lock:
++                    _job['books_added'] += info['books']
++                    _job['audio_wanted'] += len(wanted)
++
++            with _lock:
++                _job['processed'] += 1
++
++        status = get_status()
++        logger.info('Bulk add complete: %s added, %s already in library, %s not found, '
++                    '%s book%s added, %s audiobook%s marked Wanted' %
++                    (len(status['added']), len(status['existing']), len(status['not_found']),
++                     status['books_added'], plural(status['books_added']),
++                     status['audio_wanted'], plural(status['audio_wanted'])))
++        if status['not_found']:
++            logger.info('Bulk add authors not found: %s' % ', '.join(status['not_found']))
++
++        _start_audio_search(all_wanted)
++
++    except Exception:
++        msg = 'Unhandled exception in bulk_add_authors: %s' % traceback.format_exc()
++        logger.error(msg)
++        _update(error='Bulk add stopped unexpectedly, check the log for details.')
++    finally:
++        _update(running=False, current='', finished=time.time())
++
++    return get_status()
++
++
++def _start_audio_search(bookids):
++    """ Same behaviour as marking books Wanted by hand: search straight away if
++        IMP_AUTOSEARCH is on and there are providers, otherwise the scheduled
++        search will pick them up.
++    """
++    if not bookids or not bookbagofholding.CONFIG.get('IMP_AUTOSEARCH'):
++        return
++    if not (bookbagofholding.USE_NZB() or bookbagofholding.USE_TOR() or
++            bookbagofholding.USE_RSS() or bookbagofholding.USE_DIRECT()):
++        return
++    from bookbagofholding.searchbook import search_book
++    books = [{'bookid': bookid} for bookid in bookids]
++    threading.Thread(target=search_book, name='SEARCHBOOK', args=[books, 'AudioBook']).start()
+diff --git a/bookbagofholding/importer.py b/bookbagofholding/importer.py
+index 9994d4d5..8842b1a7 100644
+--- a/bookbagofholding/importer.py
++++ b/bookbagofholding/importer.py
+@@ -39,21 +39,9 @@ def addAuthorNameToDB(author=None, refresh=False, addbooks=True):
+     myDB = database.DBConnection()
+ 
+     # Check if the author exists, and import the author if not,
+-    check_exist_author = myDB.match('SELECT AuthorID FROM authors where AuthorName=?', (author,))
+-
+-    # If no exact match, look for a close fuzzy match to handle misspellings, accents
+-    if not check_exist_author:
+-        match_name = author.lower()
+-        res = myDB.action('select AuthorID,AuthorName from authors')
+-        for item in res:
+-            aname = item['AuthorName']
+-            if aname:
+-                match_fuzz = fuzz.ratio(aname.lower(), match_name)
+-                if match_fuzz >= 95:
+-                    logger.debug("Fuzzy match [%s] %s%% for [%s]" % (item['AuthorName'], match_fuzz, author))
+-                    check_exist_author = item
+-                    author = item['AuthorName']
+-                    break
++    check_exist_author = find_existing_author(author)
++    if check_exist_author:
++        author = check_exist_author['AuthorName']
+ 
+     if not check_exist_author and bookbagofholding.CONFIG['ADD_AUTHOR']:
+         logger.debug('Author %s not found in database, trying to add' % author)
+@@ -77,6 +65,29 @@ def addAuthorNameToDB(author=None, refresh=False, addbooks=True):
+     return author, check_exist_author['AuthorID'], new
+ 
+ 
++def find_existing_author(authorname):
++    """ Look for an author already in the database, first by exact name, then by
++        a close fuzzy match (>= 95%) to catch misspellings and accents.
++        Return a row with AuthorID and AuthorName, or None if not found.
++    """
++    if not authorname:
++        return None
++    myDB = database.DBConnection()
++    match = myDB.match('SELECT AuthorID,AuthorName FROM authors where AuthorName=?', (authorname,))
++    if match:
++        return match
++
++    match_name = authorname.lower()
++    for item in myDB.select('SELECT AuthorID,AuthorName from authors'):
++        aname = item['AuthorName']
++        if aname:
++            match_fuzz = fuzz.ratio(aname.lower(), match_name)
++            if match_fuzz >= 95:
++                logger.debug("Fuzzy match [%s] %s%% for [%s]" % (aname, match_fuzz, authorname))
++                return item
++    return None
++
++
+ def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True):
+     """
+     Add an author to the database by name or id, and optionally get a list of all their books
+diff --git a/bookbagofholding/unittests/test_bulkadd.py b/bookbagofholding/unittests/test_bulkadd.py
+new file mode 100644
+index 00000000..1259a79f
+--- /dev/null
++++ b/bookbagofholding/unittests/test_bulkadd.py
+@@ -0,0 +1,261 @@
++#  This file is part of Bookbag of Holding.
++#
++#  Bookbag of Holding is free software: you can redistribute it and/or modify
++#  it under the terms of the GNU General Public License as published by
++#  the Free Software Foundation, either version 3 of the License, or
++#  (at your option) any later version.
++#
++#  Bookbag of Holding is distributed in the hope that it will be useful,
++#  but WITHOUT ANY WARRANTY; without even the implied warranty of
++#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++#  GNU General Public License for more details.
++#
++#  You should have received a copy of the GNU General Public License
++#  along with Bookbag of Holding.  If not, see <http://www.gnu.org/licenses/>.
++
++"""
++Unit tests for bookbagofholding.bulkadd module.
++
++Tests cover:
++- parse_author_list() input cleaning
++- start_bulk_add() validation
++- mark_audiobooks_wanted() status rules
++- add_one_author() found / existing / not found handling
++- bulk_add_authors() totals and not-found report
++"""
++
++from unittest.mock import patch
++
++import pytest
++
++import bookbagofholding
++from bookbagofholding import bulkadd
++from bookbagofholding.database import DBConnection
++
++
++@pytest.fixture
++def bulk_env(temp_db):
++    """A clean job state, a test database, and a GoogleBooks key so jobs can start."""
++    original_config = dict(bookbagofholding.CONFIG)
++    bookbagofholding.CONFIG['GB_API'] = 'test-key'
++    bookbagofholding.CONFIG['IMP_AUTOSEARCH'] = 0
++    bulkadd._job.clear()
++    bulkadd._job.update(bulkadd._empty_job())
++    with patch('bookbagofholding.bulkadd.update_totals'):
++        yield DBConnection()
++    bulkadd._job.clear()
++    bulkadd._job.update(bulkadd._empty_job())
++    bookbagofholding.CONFIG.clear()
++    bookbagofholding.CONFIG.update(original_config)
++
++
++def add_author_row(db, authorid, name):
++    db.action('INSERT INTO authors (AuthorID, AuthorName, Status) VALUES (?, ?, "Active")', (authorid, name))
++
++
++def add_book_row(db, bookid, authorid, status='Skipped', audiostatus='Skipped'):
++    db.action('INSERT INTO books (BookID, AuthorID, BookName, Status, AudioStatus) VALUES (?, ?, ?, ?, ?)',
++              (bookid, authorid, 'Book %s' % bookid, status, audiostatus))
++
++
++def fake_add_author(books_per_author):
++    """ Build a stand-in for importer.addAuthorToDB that inserts an author and
++        a number of books, keyed by author name. Names missing from the dict get
++        an author row with no books, like GoogleBooks returning nothing.
++    """
++    def _add(authorname=None, refresh=False, authorid=None, addbooks=True):
++        db = DBConnection()
++        aid = 'GB:' + authorname
++        add_author_row(db, aid, authorname)
++        for i in range(books_per_author.get(authorname, 0)):
++            add_book_row(db, '%s-%s' % (aid, i), aid)
++    return _add
++
++
++class TestParseAuthorList:
++
++    def test_one_per_line(self):
++        assert bulkadd.parse_author_list('Terry Pratchett\nNeil Gaiman') == ['Terry Pratchett', 'Neil Gaiman']
++
++    def test_semicolons_and_windows_newlines(self):
++        assert bulkadd.parse_author_list('A Author;B Author\r\nC Author') == ['A Author', 'B Author', 'C Author']
++
++    def test_commas_are_kept_in_names(self):
++        assert bulkadd.parse_author_list('Pratchett, Terry') == ['Pratchett, Terry']
++
++    def test_strips_blanks_quotes_comments_and_whitespace(self):
++        text = '\n  "Terry   Pratchett"  \n\n# my list\n\'Neil Gaiman\'\n'
++        assert bulkadd.parse_author_list(text) == ['Terry Pratchett', 'Neil Gaiman']
++
++    def test_removes_case_insensitive_duplicates(self):
++        assert bulkadd.parse_author_list('Neil Gaiman\nneil gaiman\nNEIL GAIMAN') == ['Neil Gaiman']
++
++    def test_empty_input(self):
++        assert bulkadd.parse_author_list('') == []
++        assert bulkadd.parse_author_list(None) == []
++
++
++class TestStartBulkAdd:
++
++    def test_rejects_empty_list(self, bulk_env):
++        started, message = bulkadd.start_bulk_add('  \n ')
++        assert started is False
++        assert 'No author names' in message
++
++    def test_rejects_when_no_gb_key(self, bulk_env):
++        bookbagofholding.CONFIG['GB_API'] = ''
++        started, message = bulkadd.start_bulk_add('Neil Gaiman')
++        assert started is False
++        assert 'API key' in message
++
++    def test_rejects_too_many(self, bulk_env):
++        names = '\n'.join('Author %s' % i for i in range(bulkadd.MAX_AUTHORS + 1))
++        started, message = bulkadd.start_bulk_add(names)
++        assert started is False
++        assert 'Too many' in message
++
++    def test_rejects_while_running(self, bulk_env):
++        bulkadd._job['running'] = True
++        started, message = bulkadd.start_bulk_add('Neil Gaiman')
++        assert started is False
++        assert 'already running' in message
++
++    @patch('bookbagofholding.bulkadd.threading.Thread')
++    def test_starts_thread_and_sets_state(self, mock_thread, bulk_env):
++        started, message = bulkadd.start_bulk_add('Neil Gaiman\nTerry Pratchett')
++        assert started is True
++        mock_thread.assert_called_once()
++        assert mock_thread.call_args.kwargs['args'] == [['Neil Gaiman', 'Terry Pratchett']]
++        status = bulkadd.get_status()
++        assert status['running'] is True
++        assert status['total'] == 2
++
++
++class TestMarkAudiobooksWanted:
++
++    def test_only_changes_skipped_audio_on_non_ignored_books(self, bulk_env):
++        db = bulk_env
++        add_author_row(db, 'a1', 'Author One')
++        add_book_row(db, 'skipped', 'a1', audiostatus='Skipped')
++        add_book_row(db, 'nullaudio', 'a1', audiostatus=None)
++        add_book_row(db, 'have', 'a1', audiostatus='Have')
++        add_book_row(db, 'open', 'a1', audiostatus='Open')
++        add_book_row(db, 'snatched', 'a1', audiostatus='Snatched')
++        add_book_row(db, 'audioignored', 'a1', audiostatus='Ignored')
++        add_book_row(db, 'ebookignored', 'a1', status='Ignored', audiostatus='Skipped')
++
++        changed = bulkadd.mark_audiobooks_wanted('a1')
++
++        assert sorted(changed) == ['nullaudio', 'skipped']
++        rows = {r['BookID']: r['AudioStatus'] for r in db.select('SELECT BookID, AudioStatus FROM books')}
++        assert rows['skipped'] == 'Wanted'
++        assert rows['nullaudio'] == 'Wanted'
++        assert rows['have'] == 'Have'
++        assert rows['open'] == 'Open'
++        assert rows['snatched'] == 'Snatched'
++        assert rows['audioignored'] == 'Ignored'
++        assert rows['ebookignored'] == 'Skipped'
++
++    def test_only_touches_the_given_author(self, bulk_env):
++        db = bulk_env
++        add_author_row(db, 'a1', 'Author One')
++        add_author_row(db, 'a2', 'Author Two')
++        add_book_row(db, 'b1', 'a1')
++        add_book_row(db, 'b2', 'a2')
++
++        bulkadd.mark_audiobooks_wanted('a1')
++
++        assert db.match('SELECT AudioStatus FROM books WHERE BookID="b2"')['AudioStatus'] == 'Skipped'
++
++
++class TestAddOneAuthor:
++
++    def test_new_author_with_books_is_added(self, bulk_env):
++        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=fake_add_author({'Neil Gaiman': 3})):
++            result, info = bulkadd.add_one_author('Neil Gaiman')
++        assert result == 'added'
++        assert info['books'] == 3
++        assert len(info['audio_wanted']) == 3
++
++    def test_author_with_no_books_is_not_found_and_removed(self, bulk_env):
++        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=fake_add_author({})):
++            result, info = bulkadd.add_one_author('Nobody Real')
++        assert result == 'not_found'
++        assert info['name'] == 'Nobody Real'
++        assert not bulk_env.match('SELECT * FROM authors WHERE AuthorName="Nobody Real"')
++
++    def test_author_add_failure_is_not_found(self, bulk_env):
++        with patch('bookbagofholding.bulkadd.addAuthorToDB', return_value=None):
++            result, _ = bulkadd.add_one_author('Neil Gaiman')
++        assert result == 'not_found'
++
++    def test_existing_author_is_not_reloaded_but_audio_is_wanted(self, bulk_env):
++        db = bulk_env
++        add_author_row(db, 'a1', 'Neil Gaiman')
++        add_book_row(db, 'b1', 'a1')
++        with patch('bookbagofholding.bulkadd.addAuthorToDB') as mock_add:
++            result, info = bulkadd.add_one_author('Neil Gaiman')
++        mock_add.assert_not_called()
++        assert result == 'existing'
++        assert info['books'] == 0
++        assert info['audio_wanted'] == ['b1']
++
++    def test_invalid_name_is_not_found(self, bulk_env):
++        with patch('bookbagofholding.bulkadd.addAuthorToDB') as mock_add:
++            result, _ = bulkadd.add_one_author('x')
++        mock_add.assert_not_called()
++        assert result == 'not_found'
++
++
++class TestBulkAddAuthors:
++
++    def test_reports_totals_and_not_found(self, bulk_env):
++        add_author_row(bulk_env, 'existing1', 'Terry Pratchett')
++        add_book_row(bulk_env, 'tp1', 'existing1')
++        books = {'Neil Gaiman': 4, 'Ursula K. Le Guin': 2}
++        bulkadd._job['running'] = True
++        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=fake_add_author(books)):
++            status = bulkadd.bulk_add_authors(['Neil Gaiman', 'Fake Person', 'Ursula K. Le Guin',
++                                               'Terry Pratchett'])
++
++        assert status['running'] is False
++        assert status['processed'] == 4
++        assert status['not_found'] == ['Fake Person']
++        assert [a['name'] for a in status['added']] == ['Neil Gaiman', 'Ursula K. Le Guin']
++        assert [a['name'] for a in status['existing']] == ['Terry Pratchett']
++        assert status['books_added'] == 6
++        assert status['audio_wanted'] == 7  # 6 new + 1 from the existing author
++        assert status['finished'] is not None
++
++    def test_one_failure_does_not_stop_the_batch(self, bulk_env):
++        good = fake_add_author({'Neil Gaiman': 1})
++
++        def flaky(authorname=None, **kwargs):
++            if authorname == 'Broken Author':
++                raise RuntimeError('boom')
++            return good(authorname=authorname, **kwargs)
++
++        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=flaky):
++            status = bulkadd.bulk_add_authors(['Broken Author', 'Neil Gaiman'])
++
++        assert status['not_found'] == ['Broken Author']
++        assert status['books_added'] == 1
++        assert status['error'] == ''
++
++    def test_starts_audio_search_when_autosearch_enabled(self, bulk_env):
++        bookbagofholding.CONFIG['IMP_AUTOSEARCH'] = 1
++        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=fake_add_author({'Neil Gaiman': 2})), \
++                patch.object(bookbagofholding, 'USE_NZB', return_value=1, create=True), \
++                patch('bookbagofholding.bulkadd.threading.Thread') as mock_thread:
++            bulkadd.bulk_add_authors(['Neil Gaiman'])
++
++        mock_thread.assert_called_once()
++        books, library = mock_thread.call_args.kwargs['args']
++        assert library == 'AudioBook'
++        assert len(books) == 2
++
++    def test_no_search_when_autosearch_disabled(self, bulk_env):
++        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=fake_add_author({'Neil Gaiman': 2})), \
++                patch('bookbagofholding.bulkadd.threading.Thread') as mock_thread:
++            bulkadd.bulk_add_authors(['Neil Gaiman'])
++        mock_thread.assert_not_called()
+diff --git a/bookbagofholding/webServe.py b/bookbagofholding/webServe.py
+index 377562a3..e3d584f6 100644
+--- a/bookbagofholding/webServe.py
++++ b/bookbagofholding/webServe.py
+@@ -28,7 +28,7 @@ import cherrypy
+ import bookbagofholding
+ from cherrypy.lib.static import serve_file
+ from bookbagofholding import logger, database, \
+-    qbittorrent, utorrent, rtorrent, transmission, sabnzbd, nzbget, deluge, synology
++    qbittorrent, utorrent, rtorrent, transmission, sabnzbd, nzbget, deluge, synology, bulkadd
+ from bookbagofholding.database import add_to_blacklist, mark_unmatched_file_matched, mark_unmatched_file_ignored
+ from bookbagofholding.cache import cache_img
+ from bookbagofholding.calibre import calibreTest, syncCalibreList, calibredb, calibreImportBook
+@@ -1691,6 +1691,27 @@ If you did not request this reset, you can ignore this email.
+         return serve_template(templatename="searchForAuthor.html", title="Search for Author",
+                               current_page='authors')
+ 
++    @cherrypy.expose
++    def bulkAddAuthors(self):
++        """Serve the bulk author import page."""
++        return serve_template(templatename="bulkAddAuthors.html", title="Bulk Add Authors",
++                              current_page='authors', max_authors=bulkadd.MAX_AUTHORS)
++
++    @cherrypy.expose
++    @cherrypy.tools.json_out()
++    def bulkAddAuthorsStart(self, authors='', **kwargs):
++        """Start a bulk author import from a newline separated list of names."""
++        if cherrypy.request.method != 'POST':
++            return {'success': False, 'message': 'POST required'}
++        started, message = bulkadd.start_bulk_add(authors)
++        return {'success': started, 'message': message, 'status': bulkadd.get_status()}
++
++    @cherrypy.expose
++    @cherrypy.tools.json_out()
++    def bulkAddAuthorsStatus(self, **kwargs):
++        """Return progress and results of the current or last bulk author import."""
++        return bulkadd.get_status()
++
+     @cherrypy.expose
+     def toggleAuth(self):
+         if bookbagofholding.IGNORED_AUTHORS:  # show ignored ones, or active ones
+diff --git a/data/interfaces/modern/authors.html b/data/interfaces/modern/authors.html
+index a2de5e37..4faae6e1 100644
+--- a/data/interfaces/modern/authors.html
++++ b/data/interfaces/modern/authors.html
+@@ -78,6 +78,9 @@
+         </button>
+         %endif
+         %if perm&bookbagofholding.perm_search:
++        <a href="bulkAddAuthors" class="ll-btn ll-btn-secondary ll-btn-sm" title="Add a list of authors">
++            Bulk Add
++        </a>
+         <a href="searchForAuthor" class="ll-btn ll-btn-primary">
+             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+                 <line x1="12" y1="5" x2="12" y2="19"></line>
+diff --git a/data/interfaces/modern/bulkAddAuthors.html b/data/interfaces/modern/bulkAddAuthors.html
+new file mode 100644
+index 00000000..27e50cf7
+--- /dev/null
++++ b/data/interfaces/modern/bulkAddAuthors.html
+@@ -0,0 +1,389 @@
++<%inherit file="base.html" />
++<%!
++    import bookbagofholding
++%>
++<%
++    current_page = 'authors'
++%>
++<%def name="headIncludes()">
++</%def>
++<%def name="styleIncludes()">
++.ll-bulk-form {
++    max-width: 720px;
++}
++.ll-bulk-form .ll-textarea {
++    width: 100%;
++    min-height: 240px;
++    font-size: 1rem;   /* 16px+ stops iOS zooming into the field */
++    font-family: inherit;
++    resize: vertical;
++}
++.ll-bulk-actions {
++    display: flex;
++    flex-wrap: wrap;
++    gap: 0.75rem;
++    align-items: center;
++    margin-top: 1rem;
++}
++.ll-bulk-count {
++    color: var(--text-light);
++    font-size: 0.875rem;
++}
++.ll-bulk-summary {
++    display: grid;
++    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
++    gap: 1rem;
++    margin: 1rem 0;
++}
++.ll-bulk-stat {
++    padding: 1rem;
++    background: var(--bg-secondary);
++    border-radius: 8px;
++    text-align: center;
++}
++.ll-bulk-stat-value {
++    font-size: 1.75rem;
++    font-weight: 700;
++    color: var(--text);
++}
++.ll-bulk-stat-label {
++    font-size: 0.8125rem;
++    color: var(--text-light);
++}
++.ll-bulk-list {
++    margin: 0.5rem 0 0;
++    padding-left: 1.25rem;
++    max-height: 260px;
++    overflow-y: auto;
++}
++.ll-bulk-list li {
++    padding: 0.125rem 0;
++}
++.ll-bulk-section {
++    margin-top: 1.5rem;
++}
++.ll-bulk-section h3 {
++    font-size: 1rem;
++    font-weight: 600;
++    margin-bottom: 0.25rem;
++    display: flex;
++    align-items: center;
++    gap: 0.5rem;
++    flex-wrap: wrap;
++}
++.ll-bulk-current {
++    margin-top: 0.5rem;
++    font-size: 0.875rem;
++    color: var(--text-light);
++    overflow-wrap: anywhere;
++}
++@media (max-width: 600px) {
++    .ll-bulk-actions .ll-btn {
++        flex: 1 1 100%;
++        justify-content: center;
++    }
++}
++</%def>
++<%def name="body()">
++    <div class="ll-page-header">
++        <div class="ll-page-header-content">
++            <a href="authors" class="ll-btn ll-btn-ghost ll-btn-sm" style="margin-bottom: 0.5rem;">
++                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
++                    <polyline points="15 18 9 12 15 6"></polyline>
++                </svg>
++                Back to Authors
++            </a>
++            <h1 class="ll-page-title">Bulk Add Authors</h1>
++            <p class="ll-page-subtitle">Add many authors at once and mark all their audiobooks as Wanted</p>
++        </div>
++    </div>
++
++    <div class="ll-card" id="bulkFormCard">
++        <div class="ll-card-body">
++            <form class="ll-bulk-form" id="bulkForm">
++                <label for="bulkAuthors" class="ll-label">Author names, one per line</label>
++                <textarea id="bulkAuthors" name="authors" class="ll-textarea"
++                          placeholder="Brandon Sanderson&#10;Ursula K. Le Guin&#10;Terry Pratchett"></textarea>
++                <div class="ll-bulk-actions">
++                    <button type="submit" class="ll-btn ll-btn-primary" id="bulkSubmit">
++                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
++                            <line x1="12" y1="5" x2="12" y2="19"></line>
++                            <line x1="5" y1="12" x2="19" y2="12"></line>
++                        </svg>
++                        Add Authors
++                    </button>
++                    <label class="ll-btn ll-btn-secondary" for="bulkFile" style="cursor: pointer;">
++                        Load from file
++                    </label>
++                    <input type="file" id="bulkFile" accept=".txt,.csv,text/plain,text/csv" style="display: none;">
++                    <span class="ll-bulk-count" id="bulkCount">0 authors</span>
++                </div>
++            </form>
++            <div style="margin-top: 1.5rem; padding: 1rem; background: var(--bg-secondary); border-radius: 8px;">
++                <p class="ll-text-muted" style="font-size: 0.875rem; margin: 0;">
++                    Each author is looked up and their books are loaded one at a time, which can take a while for a long list.
++                    Authors that can't be found are skipped and listed at the end. Audiobooks you already have, have snatched or
++                    have ignored are left alone. Up to ${max_authors} authors per batch.
++                </p>
++            </div>
++        </div>
++    </div>
++
++    <div class="ll-card ll-hidden" id="bulkResultsCard" style="margin-top: 1.5rem;">
++        <div class="ll-card-body">
++            <h2 id="bulkResultsTitle" style="font-size: 1.125rem; font-weight: 600; margin: 0 0 0.75rem;">Working...</h2>
++            <div class="ll-progress">
++                <div class="ll-progress-bar" id="bulkProgressBar" style="width: 0%;"></div>
++            </div>
++            <div class="ll-bulk-current" id="bulkCurrent"></div>
++
++            <div class="ll-bulk-summary">
++                <div class="ll-bulk-stat">
++                    <div class="ll-bulk-stat-value" id="statAdded">0</div>
++                    <div class="ll-bulk-stat-label">Authors added</div>
++                </div>
++                <div class="ll-bulk-stat">
++                    <div class="ll-bulk-stat-value" id="statBooks">0</div>
++                    <div class="ll-bulk-stat-label">Books added</div>
++                </div>
++                <div class="ll-bulk-stat">
++                    <div class="ll-bulk-stat-value" id="statAudio">0</div>
++                    <div class="ll-bulk-stat-label">Audiobooks wanted</div>
++                </div>
++                <div class="ll-bulk-stat">
++                    <div class="ll-bulk-stat-value" id="statNotFound">0</div>
++                    <div class="ll-bulk-stat-label">Not found</div>
++                </div>
++            </div>
++
++            <div class="ll-bulk-section ll-hidden" id="notFoundSection">
++                <h3>
++                    Authors not found
++                    <button type="button" class="ll-btn ll-btn-ghost ll-btn-sm" id="copyNotFound">Copy list</button>
++                </h3>
++                <ul class="ll-bulk-list" id="notFoundList"></ul>
++            </div>
++
++            <div class="ll-bulk-section ll-hidden" id="addedSection">
++                <h3>Added</h3>
++                <ul class="ll-bulk-list" id="addedList"></ul>
++            </div>
++
++            <div class="ll-bulk-section ll-hidden" id="existingSection">
++                <h3>Already in your library (audiobooks still marked Wanted)</h3>
++                <ul class="ll-bulk-list" id="existingList"></ul>
++            </div>
++
++            <div class="ll-bulk-actions ll-hidden" id="bulkDoneActions">
++                <a href="authors" class="ll-btn ll-btn-primary">View Authors</a>
++                <button type="button" class="ll-btn ll-btn-secondary" id="bulkAgain">Add more</button>
++            </div>
++        </div>
++    </div>
++</%def>
++<%def name="javascriptIncludes()">
++<script>
++(function() {
++    'use strict';
++
++    var pollTimer = null;
++    var textarea = document.getElementById('bulkAuthors');
++
++    function parseNames(text) {
++        // Mirrors bulkadd.parse_author_list so the count matches what the server will do
++        var seen = {};
++        var names = [];
++        text.split(/[\r\n;]+/).forEach(function(raw) {
++            var name = raw.trim().replace(/^["']+|["']+$/g, '').replace(/\s+/g, ' ');
++            if (!name || name.charAt(0) === '#') return;
++            var key = name.toLowerCase();
++            if (seen[key]) return;
++            seen[key] = true;
++            names.push(name);
++        });
++        return names;
++    }
++
++    function updateCount() {
++        var n = parseNames(textarea.value).length;
++        document.getElementById('bulkCount').textContent = n + (n === 1 ? ' author' : ' authors');
++    }
++
++    function toast(msg, type) {
++        if (window.llToast) window.llToast.show(msg, type || 'info');
++    }
++
++    function escapeHtml(text) {
++        var div = document.createElement('div');
++        div.textContent = text;
++        return div.innerHTML;
++    }
++
++    function fillList(sectionId, listId, items, render) {
++        var section = document.getElementById(sectionId);
++        if (!items.length) {
++            section.classList.add('ll-hidden');
++            return;
++        }
++        section.classList.remove('ll-hidden');
++        document.getElementById(listId).innerHTML = items.map(render).join('');
++    }
++
++    function render(status) {
++        document.getElementById('bulkResultsCard').classList.remove('ll-hidden');
++
++        var pct = status.total ? Math.round(status.processed * 100 / status.total) : 0;
++        document.getElementById('bulkProgressBar').style.width = pct + '%';
++        document.getElementById('statAdded').textContent = status.added.length;
++        document.getElementById('statBooks').textContent = status.books_added;
++        document.getElementById('statAudio').textContent = status.audio_wanted;
++        document.getElementById('statNotFound').textContent = status.not_found.length;
++
++        var title = document.getElementById('bulkResultsTitle');
++        var current = document.getElementById('bulkCurrent');
++        if (status.running) {
++            title.textContent = 'Adding authors... ' + status.processed + ' of ' + status.total;
++            current.textContent = status.current ? 'Loading books for ' + status.current : '';
++        } else if (status.error) {
++            title.textContent = 'Stopped after ' + status.processed + ' of ' + status.total;
++            current.textContent = status.error;
++        } else {
++            title.textContent = 'Done: ' + status.processed + ' of ' + status.total + ' processed';
++            current.textContent = '';
++        }
++
++        fillList('notFoundSection', 'notFoundList', status.not_found, function(name) {
++            return '<li>' + escapeHtml(name) + '</li>';
++        });
++        fillList('addedSection', 'addedList', status.added, function(a) {
++            return '<li><a href="authorPage?AuthorID=' + encodeURIComponent(a.authorid) + '">' +
++                escapeHtml(a.name) + '</a> &middot; ' + a.books + ' books, ' +
++                a.audio_wanted + ' audiobooks wanted</li>';
++        });
++        fillList('existingSection', 'existingList', status.existing, function(a) {
++            return '<li><a href="authorPage?AuthorID=' + encodeURIComponent(a.authorid) + '">' +
++                escapeHtml(a.name) + '</a> &middot; ' + a.audio_wanted + ' audiobooks wanted</li>';
++        });
++
++        var formCard = document.getElementById('bulkFormCard');
++        var done = document.getElementById('bulkDoneActions');
++        if (status.running) {
++            formCard.classList.add('ll-hidden');
++            done.classList.add('ll-hidden');
++        } else {
++            done.classList.remove('ll-hidden');
++        }
++    }
++
++    function poll() {
++        $.ajax({
++            url: 'bulkAddAuthorsStatus',
++            dataType: 'json',
++            cache: false,
++            success: function(status) {
++                render(status);
++                if (status.running) {
++                    pollTimer = setTimeout(poll, 2000);
++                } else if (status.finished) {
++                    toast('Bulk add finished: ' + status.books_added + ' books added, ' +
++                          status.not_found.length + ' not found', 'success');
++                }
++            },
++            error: function() {
++                // keep trying, the server may just be busy loading books
++                pollTimer = setTimeout(poll, 5000);
++            }
++        });
++    }
++
++    document.getElementById('bulkForm').addEventListener('submit', function(e) {
++        e.preventDefault();
++        if (!parseNames(textarea.value).length) {
++            toast('Enter at least one author name', 'error');
++            return;
++        }
++        var btn = document.getElementById('bulkSubmit');
++        btn.disabled = true;
++        $.ajax({
++            url: 'bulkAddAuthorsStart',
++            type: 'POST',
++            data: { authors: textarea.value },
++            dataType: 'json',
++            success: function(response) {
++                btn.disabled = false;
++                if (!response.success) {
++                    toast(response.message, 'error');
++                    return;
++                }
++                toast(response.message, 'success');
++                render(response.status);
++                clearTimeout(pollTimer);
++                poll();
++            },
++            error: function() {
++                btn.disabled = false;
++                toast('Failed to start bulk add', 'error');
++            }
++        });
++    });
++
++    document.getElementById('bulkFile').addEventListener('change', function() {
++        var file = this.files && this.files[0];
++        if (!file) return;
++        var reader = new FileReader();
++        reader.onload = function(ev) {
++            var text = ev.target.result || '';
++            // For CSV files only keep the first column, names with commas must be quoted
++            if (/\.csv$/i.test(file.name)) {
++                text = text.split(/\r?\n/).map(function(line) {
++                    var m = line.match(/^\s*"([^"]*)"/);
++                    return m ? m[1] : line.split(',')[0];
++                }).join('\n');
++            }
++            textarea.value = textarea.value ? textarea.value.replace(/\s*$/, '\n') + text : text;
++            updateCount();
++        };
++        reader.readAsText(file);
++        this.value = '';
++    });
++
++    document.getElementById('copyNotFound').addEventListener('click', function() {
++        var items = Array.prototype.map.call(document.querySelectorAll('#notFoundList li'), function(li) {
++            return li.textContent;
++        });
++        var text = items.join('\n');
++        if (navigator.clipboard && navigator.clipboard.writeText) {
++            navigator.clipboard.writeText(text).then(function() { toast('Copied', 'success'); });
++        } else {
++            textarea.value = text;
++            document.getElementById('bulkFormCard').classList.remove('ll-hidden');
++            toast('List placed in the text box', 'info');
++        }
++    });
++
++    document.getElementById('bulkAgain').addEventListener('click', function() {
++        textarea.value = '';
++        updateCount();
++        document.getElementById('bulkFormCard').classList.remove('ll-hidden');
++        document.getElementById('bulkResultsCard').classList.add('ll-hidden');
++    });
++
++    textarea.addEventListener('input', updateCount);
++
++    // If a job is already running (page reloaded, or started on another device) pick it up
++    document.addEventListener('DOMContentLoaded', function() {
++        $.ajax({
++            url: 'bulkAddAuthorsStatus',
++            dataType: 'json',
++            cache: false,
++            success: function(status) {
++                if (status.running) {
++                    render(status);
++                    poll();
++                }
++            }
++        });
++    });
++})();
++</script>
++</%def>
