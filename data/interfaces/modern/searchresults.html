@@ -125,6 +125,13 @@
         </div>
     </div>
 
+    <% error = context.get('searcherror', '') %>
+    %if searchresults and error:
+    <div class="ll-card" style="margin-bottom: 1.5rem;" role="alert">
+        <div class="ll-card-body">These results may be incomplete. ${error}</div>
+    </div>
+    %endif
+
     %if searchresults:
     <div class="ll-results-grid">
         %for result in searchresults:
@@ -190,8 +197,13 @@
                 <circle cx="11" cy="11" r="8"></circle>
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
+            %if error:
+            <h3>Search Unavailable</h3>
+            <p role="alert">${error}</p>
+            %else:
             <h3>No Results Found</h3>
             <p>Try searching with different keywords or check your spelling.</p>
+            %endif
             <a href="searchForAuthor" class="ll-btn ll-btn-primary" style="margin-top: 1rem;">
                 Try Another Search
             </a>

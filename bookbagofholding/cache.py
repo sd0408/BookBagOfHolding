@@ -18,9 +18,9 @@ from xml.etree import ElementTree
 import requests
 
 import bookbagofholding
-from bookbagofholding import logger
+from bookbagofholding import logger, gbquota
 from bookbagofholding.common import getUserAgent, proxyList
-from bookbagofholding.formatter import check_int, md5_utf8, makeBytestr, makeUnicode, seconds_to_midnight
+from bookbagofholding.formatter import check_int, md5_utf8, makeBytestr, makeUnicode
 
 
 def fetchURL(URL, headers=None, retry=True, raw=None):
@@ -31,14 +31,9 @@ def fetchURL(URL, headers=None, retry=True, raw=None):
         Allow one retry on timeout by default"""
 
     if 'googleapis' in URL:
-        bookbagofholding.GB_CALLS += 1
-        for entry in bookbagofholding.PROVIDER_BLOCKLIST:
-            if entry["name"] == 'googleapis':
-                if int(time.time()) < int(entry['resume']):
-                    return "Blocked", False
-                else:
-                    bookbagofholding.PROVIDER_BLOCKLIST.remove(entry)
-                    bookbagofholding.GB_CALLS = 0
+        if gbquota.paused_until():
+            return "Blocked", False
+        gbquota.record_call()
 
     if raw is None:
         raw = False
@@ -67,31 +62,10 @@ def fetchURL(URL, headers=None, retry=True, raw=None):
                 result = r.content.decode('latin-1')
             return result, True
 
-        elif r.status_code == 403 and 'googleapis' in URL:
+        elif r.status_code in (403, 429) and 'googleapis' in URL:
             msg = makeUnicode(r.content)
             logger.debug(msg)
-            # noinspection PyBroadException
-            try:
-                source = json.loads(msg)
-                msg = source['error']['message']
-            except Exception:
-                pass
-
-            if 'Limit Exceeded' in msg:
-                # how long until midnight Pacific Time when google reset the quotas
-                delay = seconds_to_midnight() + 28800  # PT is 8hrs behind UTC
-                if delay > 86400:
-                    delay -= 86400  # no roll-over to next day
-            else:
-                # might be forbidden for a different reason where midnight might not matter
-                # eg "Cannot determine user location for geographically restricted operation"
-                delay = 3600
-
-            for entry in bookbagofholding.PROVIDER_BLOCKLIST:
-                if entry["name"] == 'googleapis':
-                    bookbagofholding.PROVIDER_BLOCKLIST.remove(entry)
-            newentry = {"name": 'googleapis', "resume": int(time.time()) + delay, "reason": msg}
-            bookbagofholding.PROVIDER_BLOCKLIST.append(newentry)
+            gbquota.handle_refusal(r.status_code, msg, r.headers.get('Retry-After'))
 
         # noinspection PyBroadException
         try:

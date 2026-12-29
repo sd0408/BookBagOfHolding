@@ -156,6 +156,19 @@
                 </div>
             </div>
 
+            <div class="ll-bulk-section ll-hidden" id="waitingSection">
+                <h3>
+                    Waiting for Google Books
+                    <button type="button" class="ll-btn ll-btn-ghost ll-btn-sm" id="copyWaiting">Copy list</button>
+                </h3>
+                <p class="ll-text-muted" id="waitingNotice" style="font-size: 0.875rem; margin: 0 0 0.5rem;"></p>
+                <p class="ll-text-muted" style="font-size: 0.875rem; margin: 0 0 0.5rem;">
+                    These authors are saved and their books will load automatically. Their audiobooks aren't marked
+                    Wanted yet, so once their books have loaded, bulk add these names again to do that.
+                </p>
+                <ul class="ll-bulk-list" id="waitingList"></ul>
+            </div>
+
             <div class="ll-bulk-section ll-hidden" id="notFoundSection">
                 <h3>
                     Authors not found
@@ -252,6 +265,11 @@
             current.textContent = '';
         }
 
+        document.getElementById('waitingNotice').textContent = status.notice;
+        fillList('waitingSection', 'waitingList', status.waiting, function(a) {
+            return '<li><a href="authorPage?AuthorID=' + encodeURIComponent(a.authorid) + '">' +
+                escapeHtml(a.name) + '</a></li>';
+        });
         fillList('notFoundSection', 'notFoundList', status.not_found, function(name) {
             return '<li>' + escapeHtml(name) + '</li>';
         });
@@ -286,7 +304,8 @@
                     pollTimer = setTimeout(poll, 2000);
                 } else if (status.finished) {
                     toast('Bulk add finished: ' + status.books_added + ' books added, ' +
-                          status.not_found.length + ' not found', 'success');
+                          status.not_found.length + ' not found' +
+                          (status.waiting.length ? ', ' + status.waiting.length + ' waiting' : ''), 'success');
                 }
             },
             error: function() {
@@ -347,8 +366,8 @@
         this.value = '';
     });
 
-    document.getElementById('copyNotFound').addEventListener('click', function() {
-        var items = Array.prototype.map.call(document.querySelectorAll('#notFoundList li'), function(li) {
+    function copyList(listId) {
+        var items = Array.prototype.map.call(document.querySelectorAll('#' + listId + ' li'), function(li) {
             return li.textContent;
         });
         var text = items.join('\n');
@@ -359,7 +378,10 @@
             document.getElementById('bulkFormCard').classList.remove('ll-hidden');
             toast('List placed in the text box', 'info');
         }
-    });
+    }
+
+    document.getElementById('copyNotFound').addEventListener('click', function() { copyList('notFoundList'); });
+    document.getElementById('copyWaiting').addEventListener('click', function() { copyList('waitingList'); });
 
     document.getElementById('bulkAgain').addEventListener('click', function() {
         textarea.value = '';

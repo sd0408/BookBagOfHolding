@@ -32,7 +32,7 @@ import pytest
 from unittest.mock import patch, MagicMock
 
 import bookbagofholding
-from bookbagofholding import gb
+from bookbagofholding import gb, gbquota
 
 
 def volume(volid, authors, title='A Book', lang='en'):
@@ -218,3 +218,36 @@ class TestGetAuthorBooks:
         get.assert_called_once_with('Garth Nix', useCache=True)
         final = db.upsert.call_args_list[-1][0]
         assert final[0] == 'authors' and final[1]['Status'] == 'Active'
+
+
+class TestErrors:
+    def test_failed_request_sets_error(self, gb_config):
+        api = gb.GoogleBooks()
+        with patch.object(gb, 'gb_json_request', return_value=(None, False)):
+            api._get_items('foo')
+        assert 'did not answer' in api.error
+
+    def test_error_says_when_paused(self, gb_config):
+        gbquota.pause(3600, 'Queries per day')
+        api = gb.GoogleBooks()
+        with patch.object(gb, 'gb_json_request', return_value=(None, False)):
+            api._get_items('foo')
+        assert 'daily limit' in api.error
+
+    def test_empty_page_is_not_an_error(self, gb_config):
+        api = gb.GoogleBooks()
+        with patch.object(gb, 'gb_json_request', return_value=({'totalItems': 0}, False)):
+            api._get_items('foo')
+        assert api.error == ''
+
+    def test_find_book_failure_sets_error(self, gb_config, temp_db):
+        api = gb.GoogleBooks()
+        with patch.object(gb, 'gb_json_request', return_value=(None, False)):
+            api.find_book('xyz', 'Wanted')
+        assert api.error
+
+    def test_crash_while_loading_an_author_sets_error(self, gb_config, temp_db):
+        api = gb.GoogleBooks()
+        with patch.object(gb.GoogleBooks, 'get_author_items', side_effect=RuntimeError('boom')):
+            api.get_author_books('a1', 'Garth Nix')
+        assert api.error

@@ -28,7 +28,7 @@ import cherrypy
 import bookbagofholding
 from cherrypy.lib.static import serve_file
 from bookbagofholding import logger, database, \
-    qbittorrent, utorrent, rtorrent, transmission, sabnzbd, nzbget, deluge, synology, bulkadd
+    qbittorrent, utorrent, rtorrent, transmission, sabnzbd, nzbget, deluge, synology, bulkadd, gbquota
 from bookbagofholding.database import add_to_blacklist, mark_unmatched_file_matched, mark_unmatched_file_ignored
 from bookbagofholding.cache import cache_img
 from bookbagofholding.calibre import calibreTest, syncCalibreList, calibredb, calibreImportBook
@@ -41,7 +41,7 @@ from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, 
     check_year, dispName
 from bookbagofholding.gb import GoogleBooks
 from bookbagofholding.images import getBookCover, createMagCover
-from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, search_for
+from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, search_for, search_with_error
 from bookbagofholding.librarysync import LibraryScan
 from bookbagofholding.manualbook import searchItem
 from bookbagofholding.postprocess import processAlternate, processDir, delete_task, getDownloadProgress
@@ -1416,8 +1416,9 @@ If you did not request this reset, you can ignore this email.
         for item in booksearch:
             booklist.append(item['BookID'])
 
-        searchresults = search_for(name)
+        searchresults, searcherror = search_with_error(name)
         return serve_template(templatename="searchresults.html", title='Search Results: "' + name + '"',
+                              searcherror=searcherror,
                               searchresults=searchresults, authorlist=authorlist, loadlist=loadlist,
                               booklist=booklist, booksearch=booksearch)
 
@@ -2269,6 +2270,8 @@ If you did not request this reset, you can ignore this email.
             t = threading.Thread(target=GB.find_book, name='GB-BOOK', args=[bookid, "Wanted"])
             t.start()
             t.join(timeout=10)  # 10 s to add book before redirect
+            if GB.error and not myDB.match('SELECT BookID from books WHERE BookID=?', (bookid,)):
+                return serve_template(templatename="response.html", title="Unable to add book", message=GB.error)
         if bookbagofholding.CONFIG['IMP_AUTOSEARCH']:
             books = [{"bookid": bookid}]
             self.startBookSearch(books)
@@ -3891,6 +3894,7 @@ If you did not request this reset, you can ignore this email.
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
         # clear any currently blocked providers
         num = len(bookbagofholding.PROVIDER_BLOCKLIST)
+        gbquota.clear()  # this one is saved to disk too
         bookbagofholding.PROVIDER_BLOCKLIST = []
         result = 'Cleared %s blocked provider%s' % (num, plural(num))
         logger.debug(result)
@@ -3900,6 +3904,7 @@ If you did not request this reset, you can ignore this email.
     def showblocked(self):
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
         # show any currently blocked providers
+        gbquota.paused_until()  # picks up a pause saved before a restart
         result = ''
         for line in bookbagofholding.PROVIDER_BLOCKLIST:
             resume = int(line['resume']) - int(time.time())

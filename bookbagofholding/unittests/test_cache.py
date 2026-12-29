@@ -32,7 +32,7 @@ import pytest
 from unittest.mock import patch, Mock, MagicMock
 
 import bookbagofholding
-from bookbagofholding import cache
+from bookbagofholding import cache, gbquota
 from bookbagofholding.formatter import md5_utf8
 
 
@@ -351,3 +351,28 @@ class TestCacheStatistics:
         cache.get_cached_request(url, useCache=True, cache="XML")
 
         assert bookbagofholding.CACHE_MISS > original_misses
+
+
+class TestGoogleBooksPause:
+    """Once google refuses us, we should stop asking."""
+
+    BODY = json.dumps({'error': {'code': 429, 'message': "Quota exceeded for quota metric 'Queries' and "
+                                                         "limit 'Queries per day'",
+                                 'errors': [{'reason': 'rateLimitExceeded'}]}}).encode()
+
+    @pytest.mark.parametrize('status', [403, 429])
+    def test_one_refusal_stops_further_calls(self, status):
+        reply = Mock(status_code=status, content=self.BODY, headers={})
+        with patch('bookbagofholding.cache.requests.get', return_value=reply) as get:
+            for _ in range(3):
+                assert cache.fetchURL('https://www.googleapis.com/books/v1/volumes?q=x')[1] is False
+        assert get.call_count == 1
+        assert gbquota.calls_today() == 1
+        assert gbquota.paused_until() > time.time()
+
+    def test_429_from_elsewhere_does_not_pause_google(self):
+        reply = Mock(status_code=429, content=self.BODY, headers={})
+        with patch('bookbagofholding.cache.requests.get', return_value=reply):
+            cache.fetchURL('https://example.com/')
+        assert gbquota.paused_until() == 0
+        assert gbquota.calls_today() == 0

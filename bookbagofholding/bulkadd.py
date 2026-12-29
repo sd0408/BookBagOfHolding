@@ -28,8 +28,9 @@ import time
 import traceback
 
 import bookbagofholding
-from bookbagofholding import logger, database
+from bookbagofholding import logger, database, gbquota
 from bookbagofholding.formatter import formatAuthorName, plural
+from bookbagofholding.gb import NEVER_LOADED
 from bookbagofholding.importer import addAuthorToDB, find_existing_author, update_totals
 
 THREAD_NAME = 'BULKADDAUTHORS'
@@ -52,6 +53,8 @@ def _empty_job():
         'added': [],        # [{'name', 'authorid', 'books', 'audio_wanted'}]
         'existing': [],     # authors already in the library
         'not_found': [],    # names the metadata source couldn't find
+        'waiting': [],      # saved, but the metadata source couldn't be reached
+        'notice': '',       # why authors are waiting
         'books_added': 0,
         'audio_wanted': 0,
         'started': None,
@@ -137,6 +140,12 @@ def _book_count(myDB, authorid):
     return res['cnt'] if res else 0
 
 
+def _never_loaded(myDB, authorid):
+    """ True if we've added this author but never managed to get their list of books """
+    res = myDB.match('SELECT DateAdded FROM authors WHERE AuthorID=?', (authorid,))
+    return bool(res) and res['DateAdded'] == NEVER_LOADED
+
+
 def mark_audiobooks_wanted(authorid):
     """ Set every audiobook for an author to Wanted, unless it's already in the
         library, snatched, ignored, or wanted. Books whose eBook is Ignored (wrong
@@ -155,8 +164,8 @@ def mark_audiobooks_wanted(authorid):
 
 def add_one_author(name):
     """ Add a single author and mark their audiobooks Wanted.
-        Returns (result, info) where result is 'added', 'existing' or 'not_found'
-        and info is a dict of details for the report.
+        Returns (result, info) where result is 'added', 'existing', 'waiting' or
+        'not_found' and info is a dict of details for the report.
     """
     myDB = database.DBConnection()
     authorname = formatAuthorName(name)
@@ -164,11 +173,14 @@ def add_one_author(name):
         return 'not_found', {'name': name}
 
     existing = find_existing_author(authorname)
-    if existing:
+    if existing and not _never_loaded(myDB, existing['AuthorID']):
         authorid = existing['AuthorID']
         wanted = mark_audiobooks_wanted(authorid)
         return 'existing', {'name': existing['AuthorName'], 'authorid': authorid,
                             'books': 0, 'audio_wanted': wanted}
+
+    if existing:
+        authorname = existing['AuthorName']
 
     # addAuthorToDB runs synchronously here, so the author's books have finished
     # loading by the time it returns.
@@ -180,6 +192,10 @@ def add_one_author(name):
 
     authorid = match['AuthorID']
     books = _book_count(myDB, authorid)
+    if _never_loaded(myDB, authorid):
+        # Not the same as an unknown author. Keep the entry, and authorUpdate will load it later
+        return 'waiting', {'name': match['AuthorName'], 'authorid': authorid}
+
     if books == 0:
         # The metadata source didn't know this author, don't leave an empty entry behind
         logger.info('Bulk add: no books found for [%s], removing' % authorname)
@@ -207,6 +223,9 @@ def bulk_add_authors(names):
 
             if result == 'not_found':
                 _append('not_found', info['name'])
+            elif result == 'waiting':
+                _append('waiting', info)
+                _update(notice=gbquota.pause_message() or 'Google Books did not answer.')
             else:
                 wanted = info.pop('audio_wanted')
                 all_wanted.extend(wanted)
@@ -221,9 +240,9 @@ def bulk_add_authors(names):
 
         status = get_status()
         logger.info('Bulk add complete: %s added, %s already in library, %s not found, '
-                    '%s book%s added, %s audiobook%s marked Wanted' %
+                    '%s waiting, %s book%s added, %s audiobook%s marked Wanted' %
                     (len(status['added']), len(status['existing']), len(status['not_found']),
-                     status['books_added'], plural(status['books_added']),
+                     len(status['waiting']), status['books_added'], plural(status['books_added']),
                      status['audio_wanted'], plural(status['audio_wanted'])))
         if status['not_found']:
             logger.info('Bulk add authors not found: %s' % ', '.join(status['not_found']))

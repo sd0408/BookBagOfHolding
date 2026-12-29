@@ -221,6 +221,13 @@ BookBagOfHolding uses multiple sources to gather comprehensive metadata:
 > now use plain-text searches, filtered by author and ranked by fuzzy match, instead. Searching
 > by ISBN will find nothing until Google restores `isbn:` queries.
 
+Google allows each API key 1,000 requests a day by default, and resets the count at midnight Pacific
+time. When the limit is reached BookBagOfHolding stops calling Google until the reset, and searches
+show when that will be. The pause and the number of calls made today are kept across restarts. An
+author whose books couldn't be loaded stays in your library and is tried again automatically.
+The **Blocked Providers** button in Settings shows the pause and can clear it, for example after your quota
+has been raised.
+
 #### LibraryThing (Optional)
 1. Get a developer key from [LibraryThing](https://www.librarything.com/services/keys.php)
 2. Add to Config → API Keys → LibraryThing Developer Key
@@ -293,6 +300,7 @@ The web interface provides full control over BookBagOfHolding:
 Notes:
 - Authors already in your library aren't reloaded, but their audiobooks are still marked Wanted
 - Authors with no books found are skipped and not left in your library
+- If Google Books can't be reached, or its daily limit runs out, the remaining authors are saved and listed as **Waiting for Google Books**. Their books load automatically later, but their audiobooks aren't marked Wanted. Once the books have loaded, bulk add those names again to do that
 - If **Search when added** (`IMP_AUTOSEARCH`) is on in Settings, an audiobook search starts when the batch finishes; otherwise the scheduled search picks them up
 - A GoogleBooks API key is required. Up to 500 authors per batch, one batch at a time. You can leave the page and come back; progress is kept until the next batch starts
 
