@@ -16,8 +16,8 @@
 """
 Unit tests for bookbagofholding.importer module.
 
-Tests cover what happens when Google Books can't be reached:
-- addAuthorToDB keeps the author due for an update
+Tests cover what happens when Google Books can't be reached. Adding authors and
+books is covered by test_metadata_queue.py.
 - search_with_error tells a failed search from an empty one
 """
 
@@ -27,9 +27,6 @@ import pytest
 
 import bookbagofholding
 from bookbagofholding import importer
-from bookbagofholding.database import DBConnection
-from bookbagofholding.formatter import today
-from bookbagofholding.gb import NEVER_LOADED
 
 
 @pytest.fixture
@@ -37,62 +34,9 @@ def author_env(temp_db):
     saved = dict(bookbagofholding.CONFIG)
     bookbagofholding.CONFIG.update({'GB_API': 'test-key', 'NEWAUTHOR_STATUS': 'Wanted', 'NEWAUTHOR_AUDIO': 'Skipped',
                                     'NEWBOOK_STATUS': 'Ignored', 'NEWAUDIO_STATUS': 'Ignored'})
-    with patch.object(importer, 'getAuthorImage', return_value=''), \
-            patch.object(importer, 'update_totals'), \
-            patch.object(importer, 'retry_authors_soon') as retry:
-        yield DBConnection(), retry
+    yield
     bookbagofholding.CONFIG.clear()
     bookbagofholding.CONFIG.update(saved)
-
-
-def google(error=''):
-    """ Patch get_author_books to succeed, or to fail with an error """
-    def load(self, *args, **kwargs):
-        self.error = error
-    return patch.object(importer.GoogleBooks, 'get_author_books', autospec=True, side_effect=load)
-
-
-def the_author(db):
-    return db.match('SELECT AuthorID, Status, DateAdded FROM authors WHERE AuthorName="Neil Gaiman"')
-
-
-class TestAddAuthorToDB:
-    def test_loaded_author_is_dated_today(self, author_env):
-        db, retry = author_env
-        with google():
-            importer.addAuthorToDB('Neil Gaiman')
-        assert the_author(db)['DateAdded'] == today()
-        assert the_author(db)['Status'] == 'Wanted'
-        retry.assert_not_called()
-
-    def test_failed_new_author_is_kept_and_retried(self, author_env):
-        db, retry = author_env
-        with google('Google Books has reached its daily limit.'):
-            msg = importer.addAuthorToDB('Neil Gaiman')
-        assert 'daily limit' in msg
-        assert the_author(db)['DateAdded'] == NEVER_LOADED
-        assert the_author(db)['Status'] == 'Wanted'
-        retry.assert_called_once()
-
-    def test_retry_uses_new_author_statuses(self, author_env):
-        db, _ = author_env
-        with google('down'):
-            importer.addAuthorToDB('Neil Gaiman')
-        with google() as load:
-            importer.addAuthorToDB(refresh=True, authorid=the_author(db)['AuthorID'])
-        assert load.call_args.kwargs['bookstatus'] == 'Wanted'
-        assert load.call_args.kwargs['audiostatus'] == 'Skipped'
-        assert the_author(db)['DateAdded'] == today()
-
-    def test_failed_refresh_keeps_the_old_date(self, author_env):
-        db, retry = author_env
-        db.action('INSERT INTO authors (AuthorID, AuthorName, Status, DateAdded) '
-                  'VALUES ("a1", "Neil Gaiman", "Active", "2026-01-01")')
-        with google('down') as load:
-            importer.addAuthorToDB(refresh=True, authorid='a1')
-        assert the_author(db)['DateAdded'] == '2026-01-01'
-        assert load.call_args.kwargs['bookstatus'] == 'Ignored'  # new books by an author we already had
-        retry.assert_not_called()
 
 
 class TestSearchWithError:

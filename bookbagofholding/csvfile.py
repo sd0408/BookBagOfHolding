@@ -16,11 +16,11 @@ import traceback
 
 import bookbagofholding
 from csv import writer, reader, QUOTE_MINIMAL
-from bookbagofholding import database, logger
+from bookbagofholding import database, logger, metadata_jobs
 from bookbagofholding.common import csv_file, safe_move
 from bookbagofholding.formatter import plural, is_valid_isbn, now, unaccented, formatAuthorName, \
     makeUnicode, split_title, makeBytestr
-from bookbagofholding.importer import search_for, import_book, addAuthorNameToDB
+from bookbagofholding.importer import search_with_error, import_book, addAuthorNameToDB
 from bookbagofholding.librarysync import find_book_in_db
 
 
@@ -234,6 +234,52 @@ def finditem(item, preferred_authorname, library='eBook'):
     return bookmatch
 
 
+def find_match(title, authorname):
+    """ Search for a book. Returns (matched, result, error). If matched is False, result is the
+        closest we found, if any. If there's an error the search failed, so we don't know """
+    result = ''
+    newtitle, _ = split_title(authorname, title)
+    titles = [title]
+    if newtitle != title:  # no match on full searchterm, try splitting out subtitle
+        titles.append(newtitle)
+    for name in titles:
+        results, error = search_with_error(unaccented("%s <ll> %s" % (name, authorname)))
+        if results:
+            result = results[0]
+            if result['author_fuzz'] >= bookbagofholding.CONFIG['MATCH_RATIO'] \
+                    and result['book_fuzz'] >= bookbagofholding.CONFIG['MATCH_RATIO']:
+                return True, result, ''
+        if error:
+            return False, result, error
+    return False, result, ''
+
+
+def queue_csv_item(title, authorname, library):
+    metadata_jobs.enqueue('csv', '%s:%s:%s' % (library, authorname, title), '%s by %s' % (title, authorname),
+                          {'title': title, 'author': authorname, 'library': library}, metadata_jobs.PRIORITY_BULK)
+
+
+def csv_job(params):
+    """ Metadata job to find a book from a csv file and mark it as Wanted """
+    title, authorname, library = params['title'], params['author'], params['library']
+    status, column = ('ebook', 'Status') if library == 'eBook' else ('audio', 'AudioStatus')
+    bookmatch = finditem({'Title': title}, authorname, library=library)
+    if bookmatch:  # it was one of the author's books, which have loaded since
+        if bookmatch[column] not in ['Open', 'Wanted', 'Have']:
+            database.DBConnection().upsert("books", {column: "Wanted"}, {"BookID": bookmatch['BookID']})
+        return
+    matched, result, error = find_match(title, authorname)
+    if matched:
+        import_book(result['bookid'], title=result['bookname'], **{status: "Wanted"})
+    elif error:
+        raise metadata_jobs.SourceError(error)
+    else:
+        raise metadata_jobs.NotFound('Google Books has no close match for this book.')
+
+
+metadata_jobs.HANDLERS['csv'] = csv_job
+
+
 # noinspection PyTypeChecker
 def import_CSV(search_dir=None, library='eBook'):
     """ Find a csv file in the search_dir and process all the books in it,
@@ -260,6 +306,7 @@ def import_CSV(search_dir=None, library='eBook'):
         bookcount = 0
         authcount = 0
         skipcount = 0
+        waitcount = 0
         total = 0
         existing = 0
 
@@ -291,7 +338,8 @@ def import_CSV(search_dir=None, library='eBook'):
                     else:
                         logger.debug("CSV: Author %s not found" % authorname)
                         newauthor, authorid, new = addAuthorNameToDB(author=authorname,
-                                                                     addbooks=bookbagofholding.CONFIG['NEWAUTHOR_BOOKS'])
+                                                                     addbooks=bookbagofholding.CONFIG['NEWAUTHOR_BOOKS'],
+                                                                     priority=metadata_jobs.PRIORITY_IMPORT)
                         if len(newauthor) and newauthor != authorname:
                             logger.debug("Preferred authorname changed from [%s] to [%s]" % (authorname, newauthor))
                             authorname = newauthor
@@ -323,36 +371,28 @@ def import_CSV(search_dir=None, library='eBook'):
                             myDB.upsert("books", newValueDict, controlValueDict)
                             bookcount += 1
                     else:
-                        searchterm = "%s <ll> %s" % (title, authorname)
-                        results = search_for(unaccented(searchterm))
-                        if results:
-                            result = results[0]
-                            if result['author_fuzz'] >= bookbagofholding.CONFIG['MATCH_RATIO'] \
-                                    and result['book_fuzz'] >= bookbagofholding.CONFIG['MATCH_RATIO']:
-                                bookmatch = True
-                        if not bookmatch:  # no match on full searchterm, try splitting out subtitle
-                            newtitle, _ = split_title(authorname, title)
-                            if newtitle != title:
-                                title = newtitle
-                                searchterm = "%s <ll> %s" % (title, authorname)
-                                results = search_for(unaccented(searchterm))
-                                if results:
-                                    result = results[0]
-                                    if result['author_fuzz'] >= bookbagofholding.CONFIG['MATCH_RATIO'] \
-                                            and result['book_fuzz'] >= bookbagofholding.CONFIG['MATCH_RATIO']:
-                                        bookmatch = True
+                        bookmatch, result, error = find_match(title, authorname)
+                        if error:
+                            # we don't know if it exists, so ask again when google is available
+                            queue_csv_item(title, authorname, library)
+                            waitcount += 1
+                            continue
                         if bookmatch:
                             logger.info("Found (%s%% %s%%) %s: %s for %s: %s" %
                                         (result['author_fuzz'], result['book_fuzz'],
                                          result['authorname'], result['bookname'],
                                          authorname, title))
                             if library == 'eBook':
-                                import_book(result['bookid'], ebook="Wanted", wait=True)
+                                wanted = {'ebook': "Wanted"}
                             else:
-                                import_book(result['bookid'], audio="Wanted", wait=True)
+                                wanted = {'audio': "Wanted"}
+                            job = import_book(result['bookid'], wait=True, title=result['bookname'],
+                                              priority=metadata_jobs.PRIORITY_IMPORT, **wanted)
                             imported = myDB.match('select * from books where BookID=?', (result['bookid'],))
                             if imported:
                                 bookcount += 1
+                            elif job['Status'] in metadata_jobs.UNFINISHED:
+                                waitcount += 1
                             else:
                                 bookmatch = False
 
@@ -377,7 +417,9 @@ def import_CSV(search_dir=None, library='eBook'):
             logger.info(msg)
             msg = "Added %i new author%s, marked %i %s%s as 'Wanted', %i %s%s not found" % \
                   (authcount, plural(authcount), bookcount, library, plural(bookcount),
-                   skipcount, plural(skipcount), library)
+                   skipcount, library, plural(skipcount))
+            if waitcount:
+                msg += ", %i waiting for Google Books" % waitcount
             logger.info(msg)
             if bookbagofholding.CONFIG['DELETE_CSV']:
                 if skipcount == 0:

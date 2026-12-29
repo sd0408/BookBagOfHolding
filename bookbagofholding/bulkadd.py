@@ -28,10 +28,9 @@ import time
 import traceback
 
 import bookbagofholding
-from bookbagofholding import logger, database, gbquota
+from bookbagofholding import logger, database, metadata_jobs
 from bookbagofholding.formatter import formatAuthorName, plural
-from bookbagofholding.gb import NEVER_LOADED
-from bookbagofholding.importer import addAuthorToDB, find_existing_author, update_totals
+from bookbagofholding.importer import addAuthorToDB, autosearch, find_existing_author, never_loaded, update_totals
 
 THREAD_NAME = 'BULKADDAUTHORS'
 MAX_AUTHORS = 500
@@ -42,6 +41,7 @@ REPLACEABLE_AUDIO_STATUS = ('Skipped', '', None)
 
 _lock = threading.Lock()
 _job = {}
+_loading = {}  # AuthorID: audiobooks marked Wanted, for authors the running bulk job is waiting for
 
 
 def _empty_job():
@@ -100,7 +100,7 @@ def is_running():
         return _job['running']
 
 
-def start_bulk_add(text):
+def start_bulk_add(text, requester=''):
     """ Validate input and start the bulk job in a background thread.
         Returns (started, message).
     """
@@ -121,7 +121,7 @@ def start_bulk_add(text):
         _job['total'] = len(names)
         _job['started'] = time.time()
 
-    threading.Thread(target=bulk_add_authors, name=THREAD_NAME, args=[names]).start()
+    threading.Thread(target=bulk_add_authors, name=THREAD_NAME, args=[names, requester]).start()
     return True, 'Adding %s author%s' % (len(names), plural(len(names)))
 
 
@@ -140,12 +140,6 @@ def _book_count(myDB, authorid):
     return res['cnt'] if res else 0
 
 
-def _never_loaded(myDB, authorid):
-    """ True if we've added this author but never managed to get their list of books """
-    res = myDB.match('SELECT DateAdded FROM authors WHERE AuthorID=?', (authorid,))
-    return bool(res) and res['DateAdded'] == NEVER_LOADED
-
-
 def mark_audiobooks_wanted(authorid):
     """ Set every audiobook for an author to Wanted, unless it's already in the
         library, snatched, ignored, or wanted. Books whose eBook is Ignored (wrong
@@ -162,81 +156,101 @@ def mark_audiobooks_wanted(authorid):
     return bookids
 
 
-def add_one_author(name):
-    """ Add a single author and mark their audiobooks Wanted.
-        Returns (result, info) where result is 'added', 'existing', 'waiting' or
-        'not_found' and info is a dict of details for the report.
+def author_loaded(authorid):
+    """ Called by the metadata job when the books of an author we queued have loaded,
+        which can be long after the bulk add finished """
+    wanted = mark_audiobooks_wanted(authorid)
+    with _lock:
+        if authorid in _loading:
+            _loading[authorid] = wanted  # bulk_add_authors will report it and start one search for them all
+            return
+    autosearch(wanted, 'AudioBook')
+
+
+def queue_author(name, requester=''):
+    """ Queue a single author, whose audiobooks will be Wanted when their books load.
+        Returns (result, info) where result is 'queued', 'existing' or 'not_found'
+        and info is a dict of details for the report.
     """
-    myDB = database.DBConnection()
     authorname = formatAuthorName(name)
     if not authorname or len(authorname) < 2 or authorname == 'Unknown':
         return 'not_found', {'name': name}
 
     existing = find_existing_author(authorname)
-    if existing and not _never_loaded(myDB, existing['AuthorID']):
-        authorid = existing['AuthorID']
-        wanted = mark_audiobooks_wanted(authorid)
-        return 'existing', {'name': existing['AuthorName'], 'authorid': authorid,
-                            'books': 0, 'audio_wanted': wanted}
-
     if existing:
         authorname = existing['AuthorName']
+        authorid = existing['AuthorID']
+        if not never_loaded(authorid):
+            return 'existing', {'name': authorname, 'authorid': authorid,
+                                'books': 0, 'audio_wanted': mark_audiobooks_wanted(authorid)}
 
-    # addAuthorToDB runs synchronously here, so the author's books have finished
-    # loading by the time it returns.
-    addAuthorToDB(authorname=authorname, refresh=False, addbooks=True)
-
-    match = myDB.match('SELECT AuthorID, AuthorName FROM authors WHERE AuthorName=?', (authorname,))
-    if not match:
-        return 'not_found', {'name': name}
-
-    authorid = match['AuthorID']
-    books = _book_count(myDB, authorid)
-    if _never_loaded(myDB, authorid):
-        # Not the same as an unknown author. Keep the entry, and authorUpdate will load it later
-        return 'waiting', {'name': match['AuthorName'], 'authorid': authorid}
-
-    if books == 0:
-        # The metadata source didn't know this author, don't leave an empty entry behind
-        logger.info('Bulk add: no books found for [%s], removing' % authorname)
-        myDB.action('DELETE FROM authors WHERE AuthorID=?', (authorid,))
-        return 'not_found', {'name': name}
-
-    wanted = mark_audiobooks_wanted(authorid)
-    return 'added', {'name': match['AuthorName'], 'authorid': authorid,
-                     'books': books, 'audio_wanted': wanted}
+    jobid = addAuthorToDB(authorname=authorname, wait=False, priority=metadata_jobs.PRIORITY_BULK,
+                          requester=requester, audio_wanted=True, remove_if_empty=True)
+    job = metadata_jobs.get_job(jobid)
+    return 'queued', {'name': authorname, 'authorid': job['JobKey'], 'jobid': jobid}
 
 
-def bulk_add_authors(names):
+def wait_for_author(info):
+    """ Wait for a queued author. Returns (result, info) like queue_author, where
+        result is 'added', 'not_found' or 'waiting'
+    """
+    jobid = info.pop('jobid')
+    job = metadata_jobs.wait(jobid)
+    if job and job['Status'] == metadata_jobs.NOT_FOUND:
+        return 'not_found', info
+    if not job or job['Status'] != metadata_jobs.DONE:
+        return 'waiting', info
+    with _lock:
+        wanted = _loading.pop(info['authorid'], None) or []
+    info['books'] = _book_count(database.DBConnection(), info['authorid'])
+    info['audio_wanted'] = wanted
+    return 'added', info
+
+
+def _report(result, info, all_wanted):
+    if result == 'not_found':
+        _append('not_found', info['name'])
+    elif result == 'waiting':
+        _append('waiting', info)
+        _update(notice=metadata_jobs.held() or 'Google Books did not answer. These authors will be tried again.')
+    else:
+        wanted = info.pop('audio_wanted')
+        all_wanted.extend(wanted)
+        info['audio_wanted'] = len(wanted)
+        _append(result, info)
+        with _lock:
+            _job['books_added'] += info['books']
+            _job['audio_wanted'] += len(wanted)
+    with _lock:
+        _job['processed'] += 1
+
+
+def bulk_add_authors(names, requester=''):
     """ Run the bulk job over a list of names. Updates the module job state as it
         goes and returns the final status dict.
+        All the authors are saved in the queue first, so none are lost if we stop
     """
     all_wanted = []
+    queued = []
     try:
         for name in names:
             _update(current=name)
             try:
-                result, info = add_one_author(name)
+                result, info = queue_author(name, requester)
             except Exception:
                 logger.error('Bulk add failed for [%s]: %s' % (name, traceback.format_exc()))
                 result, info = 'not_found', {'name': name}
-
-            if result == 'not_found':
-                _append('not_found', info['name'])
-            elif result == 'waiting':
-                _append('waiting', info)
-                _update(notice=gbquota.pause_message() or 'Google Books did not answer.')
-            else:
-                wanted = info.pop('audio_wanted')
-                all_wanted.extend(wanted)
-                info['audio_wanted'] = len(wanted)
-                _append(result, info)
+            if result == 'queued':
+                queued.append(info)
                 with _lock:
-                    _job['books_added'] += info['books']
-                    _job['audio_wanted'] += len(wanted)
+                    _loading.setdefault(info['authorid'], None)
+            else:
+                _report(result, info, all_wanted)
 
-            with _lock:
-                _job['processed'] += 1
+        for info in queued:
+            _update(current=info['name'])
+            result, info = wait_for_author(info)
+            _report(result, info, all_wanted)
 
         status = get_status()
         logger.info('Bulk add complete: %s added, %s already in library, %s not found, '
@@ -247,28 +261,17 @@ def bulk_add_authors(names):
         if status['not_found']:
             logger.info('Bulk add authors not found: %s' % ', '.join(status['not_found']))
 
-        _start_audio_search(all_wanted)
-
     except Exception:
         msg = 'Unhandled exception in bulk_add_authors: %s' % traceback.format_exc()
         logger.error(msg)
         _update(error='Bulk add stopped unexpectedly, check the log for details.')
     finally:
+        with _lock:
+            # any that load after this start their own search
+            for wanted in _loading.values():
+                all_wanted.extend(wanted or [])
+            _loading.clear()
+        autosearch(all_wanted, 'AudioBook')
         _update(running=False, current='', finished=time.time())
 
     return get_status()
-
-
-def _start_audio_search(bookids):
-    """ Same behaviour as marking books Wanted by hand: search straight away if
-        IMP_AUTOSEARCH is on and there are providers, otherwise the scheduled
-        search will pick them up.
-    """
-    if not bookids or not bookbagofholding.CONFIG.get('IMP_AUTOSEARCH'):
-        return
-    if not (bookbagofholding.USE_NZB() or bookbagofholding.USE_TOR() or
-            bookbagofholding.USE_RSS() or bookbagofholding.USE_DIRECT()):
-        return
-    from bookbagofholding.searchbook import search_book
-    books = [{'bookid': bookid} for bookid in bookids]
-    threading.Thread(target=search_book, name='SEARCHBOOK', args=[books, 'AudioBook']).start()

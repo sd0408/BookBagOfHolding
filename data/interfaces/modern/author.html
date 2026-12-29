@@ -744,9 +744,13 @@
 
             $.ajax({
                 url: 'addBook',
-                data: { bookid: selectedGoogleBookId },
-                success: function() {
+                data: { bookid: selectedGoogleBookId, ajax: 1 },
+                success: function(problem) {
                     if (addBookDialog) addBookDialog.modal('hide');
+                    if (problem) {
+                        bootbox.alert(escapeHtml(problem));
+                        return;
+                    }
                     if (window.llToast) {
                         window.llToast.show('Book added successfully', 'success');
                     }

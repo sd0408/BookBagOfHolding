@@ -230,7 +230,8 @@ class TestWorker:
     def test_runs_a_job_as_soon_as_it_is_added(self, worker):
         ran = threading.Event()
         worker.side_effect = lambda params: ran.set()
-        with patch.object(dbupgrade, 'upgrade_needed', return_value=0):
+        with patch.object(dbupgrade, 'upgrade_needed', return_value=0), \
+                patch('bookbagofholding.importer.queue_unloaded_authors'):
             jobs.start()
             jobs.start()
             assert sum(t.name == jobs.THREAD_NAME for t in threading.enumerate()) == 1

@@ -35,7 +35,8 @@ from bookbagofholding.csvfile import import_CSV, export_CSV, dump_table
 from bookbagofholding.formatter import formatAuthorName, check_int, plural, makeUnicode, makeBytestr
 from bookbagofholding.gb import GoogleBooks
 from bookbagofholding.images import getAuthorImage, getAuthorImages, getBookCover, getBookCovers
-from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals
+from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, import_book, update_totals
+from bookbagofholding.metadata_jobs import PRIORITY_USER
 from bookbagofholding.librarysync import LibraryScan
 from bookbagofholding.manualbook import searchItem
 from bookbagofholding.postprocess import processDir, processAlternate, processOPF, processIMG, getDownloadProgress, delete_task
@@ -822,7 +823,7 @@ class Api(object):
         if 'refresh' in kwargs:
             refresh = True
         if 'wait' in kwargs:
-            self.data = aaUpdate(refresh=refresh)
+            self.data = aaUpdate(refresh=refresh, wait=True)
         else:
             threading.Thread(target=aaUpdate, name='API-AAUPDATE', args=[refresh]).start()
 
@@ -1213,8 +1214,8 @@ class Api(object):
             self.data = 'Missing parameter: id'
             return
 
-        GB = GoogleBooks(kwargs['id'])
-        threading.Thread(target=GB.find_book, name='API-GBRESULTS', args=[kwargs['id']]).start()
+        job = import_book(kwargs['id'], priority=PRIORITY_USER)
+        self.data = job['Status']
 
     def _moveBook(self, **kwargs):
         if 'id' not in kwargs:

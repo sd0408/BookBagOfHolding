@@ -28,15 +28,12 @@ import string
 import tempfile
 import shutil
 import time
-from unittest.mock import patch
 
 import pytest
 
 import bookbagofholding
-from bookbagofholding import common, gbquota, importer  # noqa: F401 common calls bookbagofholding.importer
+from bookbagofholding import common
 from bookbagofholding.database import DBConnection
-from bookbagofholding.formatter import today
-from bookbagofholding.gb import NEVER_LOADED
 
 
 class TestGetUserAgent:
@@ -525,68 +522,27 @@ class TestIsOverdue:
         assert callable(common.is_overdue)
 
 
-@pytest.fixture
-def authors_env(temp_db):
-    """Two authors, one of them never loaded, and a clean retry list."""
-    saved = bookbagofholding.CONFIG.get('CACHE_AGE')
-    bookbagofholding.CONFIG['CACHE_AGE'] = 30
-    common.AUTHOR_RETRY.clear()
-    db = DBConnection()
-    for authorid, name, added in [('old', 'Old Author', '2020-01-01'), ('never', 'Never Loaded', NEVER_LOADED)]:
-        db.action('INSERT INTO authors (AuthorID, AuthorName, Status, DateAdded) VALUES (?, ?, "Active", ?)',
-                  (authorid, name, added))
-    with patch('bookbagofholding.importer.addAuthorToDB') as add:
-        yield db, add
-    common.AUTHOR_RETRY.clear()
-    bookbagofholding.CONFIG['CACHE_AGE'] = saved
+class TestNextAuthorUpdate:
+    """Tests for choosing the next author to refresh. The rest is in test_metadata_queue.py."""
 
+    @pytest.fixture
+    def db(self, temp_db):
+        from bookbagofholding.dbupgrade import create_metadata_jobs
+        db = DBConnection()
+        create_metadata_jobs(db)
+        for authorid, added in [('old', '2020-01-01'), ('new', '2026-01-01')]:
+            db.action('INSERT INTO authors (AuthorID, AuthorName, Status, DateAdded) VALUES (?, ?, "Active", ?)',
+                      (authorid, authorid, added))
+        return db
 
-class TestAuthorUpdate:
-    """Tests for authorUpdate(), aaUpdate() and retry_authors_soon()."""
+    @pytest.mark.parametrize('status, days_ago, expected', [
+        ('Pending', 0, 'new'), ('Retrying', 0, 'new'), ('Cancelled', 0, 'new'), ('Not found', 0, 'new'),
+        ('Failed', 1, 'new'), ('Failed', 8, 'old'), ('Done', 0, 'old')])
+    def test_skips_authors_in_the_queue_and_recent_failures(self, db, status, days_ago, expected):
+        db.action('INSERT INTO metadata_jobs (JobType, JobKey, Status, Updated) VALUES ("author", "old", ?, ?)',
+                  (status, int(time.time()) - days_ago * 86400))
+        assert common.next_author_update()['AuthorID'] == expected
 
-    def test_failure_moves_on_to_the_next_author(self, authors_env):
-        _, add = authors_env  # does nothing, so the date doesn't change
-        assert 'Unable to update author Never Loaded' in common.authorUpdate(restart=False)
-        assert 'Unable to update author Old Author' in common.authorUpdate(restart=False)
-        assert [c.kwargs['authorid'] for c in add.call_args_list] == ['never', 'old']
-
-    def test_failed_author_is_tried_again_later(self, authors_env):
-        common.AUTHOR_RETRY['never'] = time.time() - 1
-        assert common.next_author_update()['AuthorID'] == 'never'
-
-    def test_success(self, authors_env):
-        db, add = authors_env
-        add.side_effect = lambda **kw: db.action('UPDATE authors SET DateAdded=? WHERE AuthorID=?',
-                                                 (today(), kw['authorid']))
-        assert common.authorUpdate(restart=False) == 'Updated author Never Loaded'
-        assert not common.AUTHOR_RETRY
-
-    def test_running_out_of_quota_does_not_delay_the_author(self, authors_env):
-        _, add = authors_env
-        add.side_effect = lambda **kw: gbquota.pause(3600, 'Queries per day')
-        common.authorUpdate(restart=False)
-        assert not common.AUTHOR_RETRY
-
-    def test_nothing_happens_while_paused(self, authors_env):
-        _, add = authors_env
-        gbquota.pause(3600, 'Queries per day')
-        assert 'daily limit' in common.authorUpdate(restart=False)
-        assert common.aaUpdate() == 'Updated 0 active authors'
-        add.assert_not_called()
-
-    def test_update_all_stops_when_quota_runs_out(self, authors_env):
-        _, add = authors_env
-        add.side_effect = lambda **kw: gbquota.pause(3600, 'Queries per day')
-        assert common.aaUpdate() == 'Updated 1 active author'
-        assert bookbagofholding.AUTHORS_UPDATE is False
-
-    def test_never_loaded_author_makes_the_job_run_often(self, authors_env):
-        with patch.object(bookbagofholding, 'SCHED') as sched:
-            common.retry_authors_soon()
-        assert sched.add_job.call_args.kwargs['minutes'] == 10
-
-    def test_stopped_job_stays_stopped(self, authors_env):
-        with patch.object(bookbagofholding, 'SCHED') as sched:
-            sched.get_job.return_value = None
-            common.retry_authors_soon()
-        sched.add_job.assert_not_called()
+    def test_nobody(self, db):
+        db.action('DELETE FROM authors')
+        assert not common.next_author_update()

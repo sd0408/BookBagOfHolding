@@ -146,14 +146,9 @@ def search_wishlist():
                             controlValueDict = {"BookID": book['rss_bookid']}
                             myDB.upsert("books", newValueDict, controlValueDict)
                 else:
-                    import_book(book['rss_bookid'], ebook_status, audio_status)
+                    import_book(book['rss_bookid'], ebook_status, audio_status, wishlist=book["dispname"],
+                                title=book['rss_title'])
                     new_books += 1
-                    newValueDict = {"Requester": book["dispname"] + ' '}
-                    controlValueDict = {"BookID": book['rss_bookid']}
-                    myDB.upsert("books", newValueDict, controlValueDict)
-                    newValueDict = {"AudioRequester": book["dispname"] + ' '}
-                    controlValueDict = {"BookID": book['rss_bookid']}
-                    myDB.upsert("books", newValueDict, controlValueDict)
             else:
                 item = {}
                 results = None
@@ -253,13 +248,9 @@ def search_wishlist():
                         if result['isbn_fuzz'] > check_int(bookbagofholding.CONFIG['MATCH_RATIO'], 90):
                             logger.info("Found (%s%%) %s: %s" %
                                         (result['isbn_fuzz'], result['authorname'], result['bookname']))
-                            import_book(result['bookid'], ebook_status, audio_status)
+                            import_book(result['bookid'], ebook_status, audio_status, wishlist=book["dispname"],
+                                        title=result['bookname'])
                             new_books += 1
-                            newValueDict = {"Requester": book["dispname"] + ' '}
-                            controlValueDict = {"BookID": result['bookid']}
-                            myDB.upsert("books", newValueDict, controlValueDict)
-                            newValueDict = {"AudioRequester": book["dispname"] + ' '}
-                            myDB.upsert("books", newValueDict, controlValueDict)
                             bookmatch = True
                     if not results:
                         searchterm = "%s <ll> %s" % (item['Title'], formatAuthorName(book['rss_author']))
@@ -270,13 +261,9 @@ def search_wishlist():
                                 and result['book_fuzz'] > check_int(bookbagofholding.CONFIG['MATCH_RATIO'], 90):
                             logger.info("Found (%s%% %s%%) %s: %s" % (result['author_fuzz'], result['book_fuzz'],
                                                                       result['authorname'], result['bookname']))
-                            import_book(result['bookid'], ebook_status, audio_status)
+                            import_book(result['bookid'], ebook_status, audio_status, wishlist=book["dispname"],
+                                        title=result['bookname'])
                             new_books += 1
-                            newValueDict = {"Requester": book["dispname"] + ' '}
-                            controlValueDict = {"BookID": result['bookid']}
-                            myDB.upsert("books", newValueDict, controlValueDict)
-                            newValueDict = {"AudioRequester": book["dispname"] + ' '}
-                            myDB.upsert("books", newValueDict, controlValueDict)
                             bookmatch = True
 
                     if not bookmatch:

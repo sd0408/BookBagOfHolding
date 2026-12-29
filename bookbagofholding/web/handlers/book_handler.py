@@ -41,9 +41,9 @@ def deleteEmptySeries():
     pass
 from bookbagofholding.calibre import calibredb
 from bookbagofholding.formatter import check_int, getList, cleanName, unaccented, unaccented_str, check_year
-from bookbagofholding.gb import GoogleBooks
 from bookbagofholding.images import getBookCover
-from bookbagofholding.importer import update_totals
+from bookbagofholding.importer import import_book, update_totals
+from bookbagofholding.metadata_jobs import PRIORITY_USER
 from bookbagofholding.searchbook import search_book
 from bookbagofholding.web.templates import serve_template
 
@@ -132,10 +132,8 @@ class BookHandler:
             author_id = match['AuthorID']
             update_totals(author_id)
         else:
-            GB = GoogleBooks(bookid)
-            t = threading.Thread(target=GB.find_book, name='GB-BOOK', args=[bookid, "Wanted"])
-            t.start()
-            t.join(timeout=10)
+            import_book(bookid, "Wanted", wait=10, priority=PRIORITY_USER, search=True)
+            raise cherrypy.HTTPRedirect("books")
 
         if bookbagofholding.CONFIG['IMP_AUTOSEARCH']:
             books = [{"bookid": bookid}]
