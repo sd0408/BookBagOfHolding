@@ -228,6 +228,8 @@ author whose books couldn't be loaded stays in your library and is tried again a
 The **Blocked Providers** button in Settings shows the pause and can clear it, for example after your quota
 has been raised.
 
+If Google rejects the API key itself, searches say so and ask for an admin to check the key in Settings.
+
 #### LibraryThing (Optional)
 1. Get a developer key from [LibraryThing](https://www.librarything.com/services/keys.php)
 2. Add to Config → API Keys → LibraryThing Developer Key

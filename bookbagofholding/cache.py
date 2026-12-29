@@ -62,10 +62,13 @@ def fetchURL(URL, headers=None, retry=True, raw=None):
                 result = r.content.decode('latin-1')
             return result, True
 
-        elif r.status_code in (403, 429) and 'googleapis' in URL:
+        elif r.status_code in (400, 403, 429) and 'googleapis' in URL:
             msg = makeUnicode(r.content)
             logger.debug(msg)
-            gbquota.handle_refusal(r.status_code, msg, r.headers.get('Retry-After'))
+            if gbquota.is_key_error(msg):
+                gbquota.reject_key()
+            elif r.status_code != 400:
+                gbquota.handle_refusal(r.status_code, msg, r.headers.get('Retry-After'))
 
         # noinspection PyBroadException
         try:

@@ -24,7 +24,7 @@ import sqlite3
 
 import cherrypy
 from bookbagofholding import logger, database, postprocess, searchbook, searchrss, \
-    importer, webServe
+    importer, webServe, metadata_jobs
 from bookbagofholding.cache import fetchURL
 from bookbagofholding.common import restartJobs, logHeader, scheduleJob
 from bookbagofholding.formatter import getList, plural, unaccented, check_int, unaccented_str, makeUnicode
@@ -1392,6 +1392,7 @@ def start():
     if __INITIALIZED__:
         # Crons and scheduled jobs started here
         SCHED.start()
+        metadata_jobs.start()
         started = True
         if not UPDATE_MSG:
             restartJobs(start='Start')
@@ -1421,6 +1422,7 @@ def shutdown(restart=False):
     cherrypy.engine.exit()
     if SCHED:
         SCHED.shutdown(wait=False)
+    metadata_jobs.stop()
     # config_write() don't automatically rewrite config on exit
 
     if not restart:

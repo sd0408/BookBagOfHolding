@@ -35,9 +35,11 @@ STATE_FILE = 'googlebooks_quota.json'
 SHORT_PAUSE = 60  # seconds, for a per-minute limit when google doesn't say how long
 FORBIDDEN_PAUSE = 3600  # seconds, when refused for a reason that isn't a limit
 RESET_MARGIN = 60  # seconds to wait after midnight, in case the clocks differ
+KEY_RECHECK = 6 * 3600  # seconds before trying a rejected key again, in case it was fixed at google's end
 
 _lock = threading.RLock()
 _state = {'loaded_from': None, 'day': '', 'calls': 0}
+_rejected = {'key': None, 'until': 0}  # not saved, a restart costs one request to find out again
 
 
 def _pacific_now(now=None):
@@ -180,6 +182,29 @@ def pause_message():
     if time.strftime('%Y%j', when) != time.strftime('%Y%j'):
         clock += ' tomorrow'
     return '%s Bookbag will start using it again at %s.' % (msg, clock)
+
+
+def is_key_error(body):
+    """ True if google's error means the API key is wrong, blocked, or not enabled for books """
+    body = body.lower()
+    return any(text in body for text in ('api_key_invalid', 'keyinvalid', 'api key not valid', 'api key expired',
+                                         'accessnotconfigured', 'service_disabled', 'api_key_service_blocked'))
+
+
+def reject_key():
+    _rejected.update({'key': bookbagofholding.CONFIG['GB_API'], 'until': time.time() + KEY_RECHECK})
+    logger.warn('Google Books rejected the API key, check it in Settings')
+
+
+def key_problem():
+    """ Something we can show to the user if the API key needs attention, or empty string.
+        Changing the key clears a rejection """
+    key = bookbagofholding.CONFIG['GB_API']
+    if not key:
+        return 'There is no Google Books API key. An admin can add one in Settings.'
+    if key == _rejected['key'] and time.time() < _rejected['until']:
+        return 'Google Books rejected the API key. An admin needs to check it in Settings.'
+    return ''
 
 
 def is_daily_limit(text):

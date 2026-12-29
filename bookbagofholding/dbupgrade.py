@@ -97,8 +97,9 @@ def upgrade_needed():
     # 51 add PasswordResetToken and PasswordResetExpiry columns for password reset functionality
     # 52 collapse duplicate blacklist rows that accumulated when Prowlarr-style ephemeral
     #    NZBurls bypassed the URL-only dedupe in add_to_blacklist
+    # 53 add metadata_jobs table for metadata lookups waiting to be done
 
-    db_current_version = 52
+    db_current_version = 53
 
     if db_version < db_current_version:
         return db_current_version
@@ -211,6 +212,7 @@ def dbupgrade(db_current_version):
                                 'ExtractedGRID TEXT, ExtractedGBID TEXT, FileExtension TEXT, ' +
                                 'Status TEXT DEFAULT "Unmatched", DateAdded TEXT, DateScanned TEXT, ' +
                                 'ScanCount INTEGER DEFAULT 1, MatchedBookID TEXT, Notes TEXT)')
+                    create_metadata_jobs(myDB)
 
                     # pastissues table has same layout as wanted table, code below is to save typos if columns change
                     res = myDB.match("SELECT sql FROM sqlite_master WHERE type='table' AND name='wanted'")
@@ -1417,3 +1419,30 @@ def db_v52(myDB, upgradelog):
     upgradelog.write("%s v52: %s\n" % (time.ctime(), msg))
     upgradelog.write("%s v52: complete\n" % time.ctime())
 
+
+def create_metadata_jobs(myDB):
+    """ See metadata_jobs.py for what the columns mean """
+    myDB.action('CREATE TABLE IF NOT EXISTS metadata_jobs ('
+                'JobID INTEGER PRIMARY KEY, '
+                'JobType TEXT NOT NULL, '
+                'JobKey TEXT NOT NULL, '
+                'Title TEXT, '
+                'Params TEXT, '
+                'Priority INTEGER DEFAULT 0, '
+                'Requester TEXT, '
+                'Status TEXT NOT NULL, '
+                'Reason TEXT, '
+                'Attempts INTEGER DEFAULT 0, '
+                'NextTry INTEGER DEFAULT 0, '
+                'Created INTEGER, '
+                'Updated INTEGER)')
+    myDB.action('CREATE INDEX IF NOT EXISTS metadata_jobs_status_index ON metadata_jobs (Status, Priority)')
+    myDB.action('CREATE INDEX IF NOT EXISTS metadata_jobs_key_index ON metadata_jobs (JobType, JobKey)')
+
+
+def db_v53(myDB, upgradelog):
+    # Add metadata_jobs table, so lookups that can't be done yet are saved instead of lost
+    bookbagofholding.UPDATE_MSG = 'Creating metadata_jobs table for pending lookups'
+    upgradelog.write("%s v53: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
+    create_metadata_jobs(myDB)
+    upgradelog.write("%s v53: complete\n" % time.ctime())

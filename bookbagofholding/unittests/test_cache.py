@@ -376,3 +376,23 @@ class TestGoogleBooksPause:
             cache.fetchURL('https://example.com/')
         assert gbquota.paused_until() == 0
         assert gbquota.calls_today() == 0
+
+    def test_rejected_key_is_reported_and_does_not_pause(self):
+        # what google really sends for a bad key
+        body = json.dumps({'error': {'code': 400, 'message': 'API key not valid. Please pass a valid API key.',
+                                     'errors': [{'reason': 'badRequest'}],
+                                     'details': [{'reason': 'API_KEY_INVALID'}]}}).encode()
+        with patch.dict(bookbagofholding.CONFIG, {'GB_API': 'bad'}), \
+                patch('bookbagofholding.cache.requests.get',
+                      return_value=Mock(status_code=400, content=body, headers={})):
+            cache.fetchURL('https://www.googleapis.com/books/v1/volumes?q=x')
+            assert 'rejected the API key' in gbquota.key_problem()
+        assert gbquota.paused_until() == 0
+
+    def test_other_bad_request_is_not_a_key_problem(self):
+        with patch.dict(bookbagofholding.CONFIG, {'GB_API': 'good'}), \
+                patch('bookbagofholding.cache.requests.get',
+                      return_value=Mock(status_code=400, content=b'{"error": {"message": "Invalid Value"}}', headers={})):
+            cache.fetchURL('https://www.googleapis.com/books/v1/volumes?q=x')
+            assert gbquota.key_problem() == ''
+        assert gbquota.paused_until() == 0

@@ -156,3 +156,34 @@ class TestCallCount:
         assert gbquota.calls_today() == 0
         gbquota.record_call()
         assert gbquota.calls_today() == 1
+
+
+class TestKeyProblem:
+    @pytest.fixture(autouse=True)
+    def key(self):
+        saved = dict(bookbagofholding.CONFIG)
+        bookbagofholding.CONFIG['GB_API'] = 'bad'
+        yield
+        bookbagofholding.CONFIG.clear()
+        bookbagofholding.CONFIG.update(saved)
+
+    def test_no_key(self):
+        bookbagofholding.CONFIG['GB_API'] = ''
+        assert 'no Google Books API key' in gbquota.key_problem()
+
+    def test_rejection_lasts_until_the_key_changes(self):
+        assert gbquota.key_problem() == ''
+        gbquota.reject_key()
+        assert 'rejected' in gbquota.key_problem()
+        bookbagofholding.CONFIG['GB_API'] = 'good'
+        assert gbquota.key_problem() == ''
+
+    def test_rejected_key_is_tried_again_later(self, monkeypatch):
+        gbquota.reject_key()
+        later = time.time() + gbquota.KEY_RECHECK + 1
+        monkeypatch.setattr(gbquota.time, 'time', lambda: later)
+        assert gbquota.key_problem() == ''
+
+    def test_quota_errors_are_not_key_errors(self):
+        assert not gbquota.is_key_error(DAILY)
+        assert not gbquota.is_key_error(PER_MINUTE)

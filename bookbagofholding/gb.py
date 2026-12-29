@@ -70,7 +70,8 @@ class GoogleBooks:
             self.params['key'] = bookbagofholding.CONFIG['GB_API']
 
     def _request_failed(self):
-        self.error = gbquota.pause_message() or 'Google Books did not answer. Please try again later.'
+        self.error = gbquota.key_problem() or gbquota.pause_message() or \
+            'Google Books did not answer. Please try again later.'
         logger.warn(self.error)
 
     def _get_items(self, query, useCache=True, max_pages=GB_PAGE_LIMIT):

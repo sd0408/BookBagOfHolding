@@ -122,6 +122,7 @@ def fresh_gbquota():
     def forget():
         bookbagofholding.PROVIDER_BLOCKLIST = []
         gbquota._state.update({'loaded_from': None, 'day': '', 'calls': 0})
+        gbquota._rejected.update({'key': None, 'until': 0})
         path = gbquota._state_path()
         if path and os.path.exists(path):
             os.unlink(path)
