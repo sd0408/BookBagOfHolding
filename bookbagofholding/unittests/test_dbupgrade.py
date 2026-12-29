@@ -189,10 +189,7 @@ class TestDbV52BlacklistDedupe:
         rows = DBConnection().select('SELECT * FROM blacklist')
         assert len(rows) == 2
 
-    def test_current_version_bumped_to_52(self):
-        """upgrade_needed should now return 52 for a fresh-version-0 db."""
-        # We can't easily run upgrade_needed against a fresh db here, but we can
-        # at least confirm the db_v52 migration function exists.
+    def test_v52_migration_exists(self):
         from bookbagofholding import dbupgrade
         assert hasattr(dbupgrade, 'db_v52'), 'db_v52 migration must exist'
 
@@ -215,3 +212,31 @@ class TestCheckDb:
 
         names = [row['AuthorName'] for row in db.select('SELECT AuthorName FROM authors ORDER BY AuthorName')]
         assert names == ['Loaded', 'Waiting']
+
+
+class TestDbV53MetadataJobs:
+    """Tests for db_v53, and for creating a new database."""
+
+    def _tables(self, db):
+        return {row['name']: row['sql'] for row in
+                db.select("SELECT name, sql FROM sqlite_master WHERE name LIKE 'metadata_jobs%'")}
+
+    def test_upgrade_matches_a_new_database(self, temp_db, tmp_path):
+        from unittest.mock import patch
+        import bookbagofholding
+        from bookbagofholding import dbupgrade
+        from bookbagofholding.database import DBConnection
+        old = DBConnection()
+        old.action('PRAGMA user_version=52')
+        assert dbupgrade.upgrade_needed() == 53
+        with open(str(tmp_path / 'log.txt'), 'w') as log:
+            dbupgrade.db_v53(old, log)
+            dbupgrade.db_v53(old, log)  # running it twice does no harm
+        bookbagofholding.UPDATE_MSG = ''
+
+        with patch.object(bookbagofholding, 'DBFILE', str(tmp_path / 'new.db')), \
+                patch.object(dbupgrade, 'restartJobs'):
+            dbupgrade.dbupgrade(dbupgrade.upgrade_needed())
+            assert dbupgrade.upgrade_needed() == 0
+            assert self._tables(DBConnection()) == self._tables(old)
+        assert len(self._tables(old)) == 3

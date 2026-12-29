@@ -1,0 +1,226 @@
+#  This file is part of Bookbag of Holding.
+#  Bookbag of Holding is free software':'you can redistribute it and/or modify
+#  it under the terms of the GNU General Public License as published by
+#  the Free Software Foundation, either version 3 of the License, or
+#  (at your option) any later version.
+#  Bookbag of Holding is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  GNU General Public License for more details.
+#  You should have received a copy of the GNU General Public License
+#  along with Bookbag of Holding.  If not, see <http://www.gnu.org/licenses/>.
+"""
+A queue of metadata lookups, saved in the metadata_jobs table.
+
+Lookups go through the queue so that running out of quota, a source being down, or
+a restart delays them and never loses them. One worker thread runs the jobs in order
+of priority, and does nothing while Google Books is paused or its key is rejected.
+
+Each type of job has a handler, a function that takes the job's params. It returns
+when the work is done, or raises:
+    NotFound       every source answered, and none of them know this author or book
+    SourceError    a source didn't answer, so try again later
+Any other exception is logged and tried again later too.
+
+Columns of metadata_jobs:
+    JobType, JobKey   what to do and to which item. Only one unfinished job for each
+    Title             name of the author or book, for people to read
+    Params            json dict passed to the handler
+    Priority          lowest runs first
+    Requester         UserID who asked, empty for scheduled jobs
+    Status, Reason    see below, and why it's waiting or failed
+    Attempts          how many times it failed. Waiting for quota doesn't count
+    NextTry           unix time of the next try, if we know it
+"""
+
+import json
+import threading
+import time
+import traceback
+
+import bookbagofholding
+from bookbagofholding import logger, database, gbquota
+
+PENDING = 'Pending'  # not started, or interrupted by a restart
+RUNNING = 'Running'
+WAITING = 'Waiting'  # for the source's rate limit
+RETRYING = 'Retrying'  # failed, will try again at NextTry
+ATTENTION = 'Needs attention'  # an admin has to fix the API key
+DONE = 'Done'
+NOT_FOUND = 'Not found'
+FAILED = 'Failed'
+CANCELLED = 'Cancelled'
+
+UNFINISHED = (PENDING, RUNNING, WAITING, RETRYING, ATTENTION)
+
+PRIORITY_USER = 10  # someone asked for this one
+PRIORITY_BULK = 20  # part of a bulk add or an import
+PRIORITY_REFRESH = 30  # scheduled
+
+RETRY_DELAYS = (60, 5 * 60, 15 * 60, 60 * 60)  # seconds, and then
+RETRY_LAST_DELAY = 6 * 60 * 60
+MAX_ATTEMPTS = 8
+
+KEEP_FINISHED = 30 * 24 * 60 * 60  # seconds before finished jobs are deleted
+IDLE_WAIT = 30  # seconds between checks when there is nothing to do
+
+THREAD_NAME = 'METADATAJOBS'
+
+HANDLERS = {}  # job type: function(params)
+
+_lock = threading.Lock()  # so nobody can join a job while it's being marked finished
+_wake = threading.Event()
+_stop = threading.Event()
+
+
+class NotFound(Exception):
+    pass
+
+
+class SourceError(Exception):
+    pass
+
+
+def _in(statuses):
+    return 'Status IN (%s)' % ', '.join('"%s"' % status for status in statuses)
+
+
+def enqueue(job_type, key, title, params=None, priority=PRIORITY_USER, requester=''):
+    """ Add a job, or join the unfinished job for the same item. Returns the JobID.
+        Joining adds our params to the job's, and never makes it less urgent """
+    myDB = database.DBConnection()
+    now = int(time.time())
+    with _lock:
+        job = myDB.match('SELECT * FROM metadata_jobs WHERE JobType=? AND JobKey=? AND ' + _in(UNFINISHED),
+                         (job_type, key))
+        if job:
+            jobid = job['JobID']
+            params = dict(json.loads(job['Params']), **(params or {}))
+            # don't touch Status, the worker may have changed it since we looked
+            myDB.action('UPDATE metadata_jobs SET Params=?, Priority=min(Priority, ?), Updated=? WHERE JobID=?',
+                        (json.dumps(params, sort_keys=True), priority, now, jobid))
+            if priority <= PRIORITY_USER:
+                # someone is asking again, so don't make them wait hours for the next try
+                myDB.action('UPDATE metadata_jobs SET NextTry=0 WHERE JobID=? AND Status=?', (jobid, RETRYING))
+        else:
+            # the new job replaces any finished ones for the same item
+            myDB.action('DELETE FROM metadata_jobs WHERE JobType=? AND JobKey=?', (job_type, key))
+            jobid = myDB.action('INSERT INTO metadata_jobs (JobType, JobKey, Title, Params, Priority, Requester, '
+                                'Status, Reason, Created, Updated) VALUES (?, ?, ?, ?, ?, ?, ?, "", ?, ?)',
+                                (job_type, key, title, json.dumps(params or {}, sort_keys=True), priority,
+                                 requester, PENDING, now, now)).lastrowid
+    _wake.set()
+    return jobid
+
+
+def recover():
+    """ Put back jobs that were interrupted by a restart, and forget old finished ones """
+    myDB = database.DBConnection()
+    myDB.action('UPDATE metadata_jobs SET Status=? WHERE Status=?', (PENDING, RUNNING))
+    myDB.action('DELETE FROM metadata_jobs WHERE Updated < ? AND NOT ' + _in(UNFINISHED),
+                (int(time.time()) - KEEP_FINISHED,))
+
+
+def _next_job(myDB):
+    # We only get here if google isn't paused and the key is good, so anything
+    # that was held up by those can go now, whatever its NextTry says
+    return myDB.match('SELECT * FROM metadata_jobs WHERE ' + _in((PENDING, WAITING, ATTENTION)) +
+                      ' OR (Status=? AND NextTry<=?) ORDER BY Priority, JobID LIMIT 1',
+                      (RETRYING, int(time.time())))
+
+
+def _finish(myDB, job, status, reason='', attempts=0, next_try=0):
+    """ Record how a job went, unless it was cancelled while it was running """
+    with _lock:
+        myDB.action('UPDATE metadata_jobs SET Status=?, Reason=?, Attempts=?, NextTry=?, Updated=? '
+                    'WHERE JobID=? AND Status=?',
+                    (status, reason, attempts, next_try, int(time.time()), job['JobID'], RUNNING))
+        if status in (DONE, NOT_FOUND):
+            # someone may have joined with different params after we started, so run it again with those
+            myDB.action('UPDATE metadata_jobs SET Status=? WHERE JobID=? AND Status=? AND Params!=?',
+                        (PENDING, job['JobID'], status, job['Params']))
+    logger.debug('Metadata job %s for [%s]: %s %s' % (job['JobType'], job['Title'], status, reason))
+
+
+def _failed(myDB, job, reason, attempts=None):
+    if attempts is None:
+        attempts = job['Attempts'] + 1
+    if attempts >= MAX_ATTEMPTS:
+        logger.warn('Giving up on %s for [%s] after %s attempts: %s' %
+                    (job['JobType'], job['Title'], attempts, reason))
+        _finish(myDB, job, FAILED, reason, attempts)
+        return
+    delay = RETRY_DELAYS[attempts - 1] if attempts <= len(RETRY_DELAYS) else RETRY_LAST_DELAY
+    _finish(myDB, job, RETRYING, reason, attempts, int(time.time()) + delay)
+
+
+def run_next():
+    """ Run the next job that is ready. Returns False if there wasn't one """
+    if gbquota.key_problem() or gbquota.paused_until():
+        return False
+    myDB = database.DBConnection()
+    job = _next_job(myDB)
+    if not job:
+        return False
+    claimed = myDB.action('UPDATE metadata_jobs SET Status=?, Reason="", Updated=? WHERE JobID=? AND Status=?',
+                          (RUNNING, int(time.time()), job['JobID'], job['Status']))
+    if not claimed.rowcount:  # cancelled since we looked
+        return True
+
+    # noinspection PyBroadException
+    try:
+        handler = HANDLERS.get(job['JobType'])
+        if not handler:
+            _finish(myDB, job, FAILED, 'Unknown type of job', job['Attempts'])
+            return True
+        handler(json.loads(job['Params']))
+    except NotFound as e:
+        _finish(myDB, job, NOT_FOUND, str(e), job['Attempts'])
+    except SourceError as e:
+        if gbquota.key_problem():
+            _finish(myDB, job, ATTENTION, gbquota.key_problem(), job['Attempts'])
+        elif gbquota.paused_until():
+            _finish(myDB, job, WAITING, gbquota.pause_message(), job['Attempts'], gbquota.paused_until())
+        else:
+            _failed(myDB, job, str(e))
+    except Exception:
+        logger.error('Unhandled exception in metadata job %s for [%s]: %s' %
+                     (job['JobType'], job['Title'], traceback.format_exc()))
+        _failed(myDB, job, 'Something went wrong, check the log for details.')
+    else:
+        _finish(myDB, job, DONE, '', job['Attempts'])
+    return True
+
+
+def _worker():
+    from bookbagofholding.dbupgrade import upgrade_needed  # dbupgrade imports modules that use the queue
+    ready = False
+    while not _stop.is_set():
+        _wake.clear()  # before looking for jobs, so we can't miss one that's added while we look
+        ran = False
+        # noinspection PyBroadException
+        try:
+            if not ready and not upgrade_needed():  # the table may not exist until the upgrade is done
+                recover()
+                ready = True
+            if ready:
+                ran = run_next()
+        except Exception:
+            logger.error('Unhandled exception in metadata jobs: %s' % traceback.format_exc())
+        if not ran:
+            _wake.wait(IDLE_WAIT)
+
+
+def start():
+    """ Start the worker, if it isn't running already """
+    if any(t.name == THREAD_NAME for t in threading.enumerate()):
+        return
+    _stop.clear()
+    threading.Thread(target=_worker, name=THREAD_NAME, daemon=True).start()
+
+
+def stop():
+    """ Tell the worker to stop after the current job. If the app exits first, recover()
+        puts that job back in the queue next time """
+    _stop.set()
+    _wake.set()

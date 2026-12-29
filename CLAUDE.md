@@ -16,7 +16,7 @@ Bookbag of Holding is an open-source book/magazine metadata aggregation and down
 |------|---------|
 | **Entry Point** | `BookBagOfHolding.py` |
 | **Config File** | `config.ini` (INI format) |
-| **Database** | SQLite 3 with WAL mode (schema version 44) |
+| **Database** | SQLite 3 with WAL mode (schema version 53) |
 | **Web Framework** | CherryPy + Mako templates |
 | **Scheduler** | APScheduler |
 | **Python Version** | Python 3.10+ |
@@ -84,11 +84,12 @@ BookBagOfHolding/
 │   ├── webServe.py               # Web interface routes (226KB, 154+ handlers)
 │   ├── api.py                    # REST API endpoints (100+ commands)
 │   ├── database.py               # SQLite abstraction layer
-│   ├── dbupgrade.py              # Schema versioning (v1-v44)
+│   ├── dbupgrade.py              # Schema versioning (v1-v53)
 │   ├── common.py                 # Utilities & scheduler management
 │   ├── logger.py                 # Rotating log system
 │   ├── cache.py                  # HTTP caching & requests
 │   ├── gbquota.py                # Google Books daily quota tracking and pause
+│   ├── metadata_jobs.py          # Saved queue of metadata lookups, with retries
 │   ├── formatter.py              # Text/data formatting utilities
 │   ├── classes.py                # Data model classes (NZB, torrent results)
 │   │
@@ -253,12 +254,13 @@ BookBagOfHolding.py
 | PostProcessor | Download post-processing |
 | checkForUpdates | Version checking |
 | sync_to_gr | Goodreads sync |
+| METADATAJOBS | Runs the saved metadata lookups |
 
 ---
 
 ## Database Schema
 
-**Database Version:** 44 (stored as `PRAGMA user_version`)
+**Database Version:** 53 (stored as `PRAGMA user_version`)
 
 ### Core Tables
 
@@ -373,6 +375,7 @@ SendTo          TEXT          -- Email destination
 - **stats** - Metadata statistics
 - **downloads** - Provider download counts
 - **pastissues** - Historical magazine issues
+- **metadata_jobs** - Metadata lookups waiting to be done (see metadata_jobs.py)
 
 ---
 
@@ -823,7 +826,7 @@ See [UNITTESTING.md](UNITTESTING.md) for details.
 
 ## Version History
 
-- **Database Schema:** v44 (current)
+- **Database Schema:** v53 (current)
 - **Branch:** master
 - Auto-updates from GitLab repository
 
