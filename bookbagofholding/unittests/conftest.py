@@ -159,6 +159,8 @@ def temp_db():
             AuthorName TEXT,
             AuthorImg TEXT,
             AuthorLink TEXT,
+            AuthorBorn TEXT,
+            AuthorDeath TEXT,
             LastBookImg TEXT,
             Status TEXT DEFAULT 'Active',
             HaveBooks INTEGER DEFAULT 0,
@@ -286,6 +288,10 @@ def temp_db():
         );
     ''')
     conn.commit()
+
+    from bookbagofholding import dbupgrade
+    from bookbagofholding.database import DBConnection
+    dbupgrade.create_metadata_jobs(DBConnection())
 
     yield db_path, conn
 

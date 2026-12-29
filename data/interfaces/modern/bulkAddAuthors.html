@@ -98,6 +98,8 @@
         </div>
     </div>
 
+    <%include file="queuebanner.html"/>
+
     <div class="ll-card" id="bulkFormCard">
         <div class="ll-card-body">
             <form class="ll-bulk-form" id="bulkForm">
@@ -118,6 +120,7 @@
                     <input type="file" id="bulkFile" accept=".txt,.csv,text/plain,text/csv" style="display: none;">
                     <span class="ll-bulk-count" id="bulkCount">0 authors</span>
                 </div>
+                <p class="ll-text-muted" id="bulkEstimate" role="status" style="font-size: 0.875rem; margin: 0.75rem 0 0;"></p>
             </form>
             <div style="margin-top: 1.5rem; padding: 1rem; background: var(--bg-secondary); border-radius: 8px;">
                 <p class="ll-text-muted" style="font-size: 0.875rem; margin: 0;">
@@ -166,6 +169,7 @@
                     These authors are saved. Their books will load automatically, and their audiobooks will be
                     marked Wanted then.
                 </p>
+                <a href="metadataQueue">View the queue</a>
                 <ul class="ll-bulk-list" id="waitingList"></ul>
             </div>
 
@@ -200,6 +204,8 @@
     'use strict';
 
     var pollTimer = null;
+    var estimateTimer = null;
+    var estimatedFor = 0;
     var textarea = document.getElementById('bulkAuthors');
 
     function parseNames(text) {
@@ -220,6 +226,14 @@
     function updateCount() {
         var n = parseNames(textarea.value).length;
         document.getElementById('bulkCount').textContent = n + (n === 1 ? ' author' : ' authors');
+        if (n === estimatedFor) return;
+        estimatedFor = n;
+        clearTimeout(estimateTimer);
+        estimateTimer = setTimeout(function() {
+            $.getJSON('bulkAddEstimate', { count: n }, function(response) {
+                if (n === estimatedFor) document.getElementById('bulkEstimate').textContent = response.message;
+            });
+        }, 400);
     }
 
     function toast(msg, type) {

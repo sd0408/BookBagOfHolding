@@ -36,7 +36,7 @@ from bookbagofholding.formatter import formatAuthorName, check_int, plural, make
 from bookbagofholding.gb import GoogleBooks
 from bookbagofholding.images import getAuthorImage, getAuthorImages, getBookCover, getBookCovers
 from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, import_book, update_totals
-from bookbagofholding.metadata_jobs import PRIORITY_USER
+from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, held, list_jobs
 from bookbagofholding.librarysync import LibraryScan
 from bookbagofholding.manualbook import searchItem
 from bookbagofholding.postprocess import processDir, processAlternate, processOPF, processIMG, getDownloadProgress, delete_task
@@ -67,6 +67,10 @@ cmd_dict = {'help': 'list available commands. ' +
             'getToRead': 'list to-read books for current user',
             'getSnatched': 'list snatched books',
             'getHistory': 'list history',
+            'getMetadataQueue': '[&show=unfinished/problems/finished/all] list metadata lookups, and why they are waiting',
+            'retryMetadataJob': '&id= try a metadata lookup again by JobID (admin only)',
+            'cancelMetadataJob': '&id= cancel a metadata lookup by JobID (admin only)',
+            'prioritizeMetadataJob': '&id= move a metadata lookup to the front of the queue by JobID (admin only)',
             'getActiveDownloads': 'list active downloads with real-time progress',
             'cancelDownload': '&rowid= [&blacklist=0/1] cancel a download and optionally blacklist it',
             'cancelAllDownloads': '[&blacklist=0/1] cancel all active downloads',
@@ -355,6 +359,33 @@ class Api(object):
 
     def _help(self):
         self.data = dict(cmd_dict)
+
+    def _getMetadataQueue(self, **kwargs):
+        show = kwargs.get('show', 'unfinished')
+        if show not in FILTERS:
+            self.data = 'Invalid show: %s, use one of %s' % (show, ', '.join(FILTERS))
+            return
+        jobs, total = list_jobs(show)
+        self.data = {'held': held(), 'total': total, 'jobs': jobs}
+
+    def _metadata_job(self, action, **kwargs):
+        if self.user_perms != bookbagofholding.perm_admin:
+            self.data = 'Only admins can change the queue'
+        elif 'id' not in kwargs:
+            self.data = 'Missing parameter: id'
+        elif ACTIONS[action](kwargs['id']):
+            self.data = 'OK'
+        else:
+            self.data = "Invalid id: %s, or its status doesn't allow this" % kwargs['id']
+
+    def _retryMetadataJob(self, **kwargs):
+        self._metadata_job('retry', **kwargs)
+
+    def _cancelMetadataJob(self, **kwargs):
+        self._metadata_job('cancel', **kwargs)
+
+    def _prioritizeMetadataJob(self, **kwargs):
+        self._metadata_job('front', **kwargs)
 
     def _getHistory(self):
         self.data = self._dic_from_query(

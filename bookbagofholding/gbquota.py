@@ -35,6 +35,7 @@ STATE_FILE = 'googlebooks_quota.json'
 SHORT_PAUSE = 60  # seconds, for a per-minute limit when google doesn't say how long
 FORBIDDEN_PAUSE = 3600  # seconds, when refused for a reason that isn't a limit
 RESET_MARGIN = 60  # seconds to wait after midnight, in case the clocks differ
+DAILY_LIMIT = 1000  # requests, what google gives a new key. We can't ask it what this key's limit is
 KEY_RECHECK = 6 * 3600  # seconds before trying a rejected key again, in case it was fixed at google's end
 
 _lock = threading.RLock()

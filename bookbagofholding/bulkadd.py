@@ -28,8 +28,9 @@ import time
 import traceback
 
 import bookbagofholding
-from bookbagofholding import logger, database, metadata_jobs
+from bookbagofholding import logger, database, gbquota, metadata_jobs
 from bookbagofholding.formatter import formatAuthorName, plural
+from bookbagofholding.gb import AUTHOR_REQUESTS
 from bookbagofholding.importer import addAuthorToDB, autosearch, find_existing_author, never_loaded, update_totals
 
 THREAD_NAME = 'BULKADDAUTHORS'
@@ -87,6 +88,29 @@ def parse_author_list(text):
         seen.add(key)
         names.append(name)
     return names
+
+
+def estimate(count):
+    """ Say how many requests a bulk add of count authors needs, and how long that takes.
+        We can't know how many books they have, so it's a range """
+    if count < 1:
+        return ''
+    ahead = metadata_jobs.count_unfinished(metadata_jobs.PRIORITY_BULK)
+    least, most = [count * requests for requests in AUTHOR_REQUESTS]
+    used = gbquota.calls_today()
+    limit = gbquota.DAILY_LIMIT
+    left = 0 if metadata_jobs.held() else max(0, limit - used)
+    msg = 'This needs between {:,} and {:,} requests to Google Books. '.format(least, most)
+    msg += 'The standard limit is {:,} a day, and {:,} {} been used today. '.format(limit, used,
+                                                                                   'has' if used == 1 else 'have')
+    if ahead:
+        msg += '{:,} lookup{} ahead of these authors. '.format(ahead, ' is' if ahead == 1 else 's are')
+    short = most + ahead * AUTHOR_REQUESTS[1] - left
+    if short <= 0:
+        return msg + 'All of them should load today.'
+    days = -(-short // limit)
+    return msg + ('It could take up to %s more day%s for all of them to load, and you can leave it to run.' %
+                  (days, plural(days)))
 
 
 def get_status():

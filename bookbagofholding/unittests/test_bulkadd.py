@@ -204,3 +204,23 @@ class TestBulkAddAuthors:
         assert mock_thread.call_count == enabled
         if enabled:
             assert mock_thread.call_args.kwargs['args'] == [[{'bookid': 'b1'}], 'AudioBook']
+
+
+class TestEstimate:
+    @pytest.mark.parametrize('count, used, ahead, paused, expected', [
+        (0, 0, 0, False, ['']),
+        (10, 0, 0, False, ['between 40 and 300 requests', '0 have been used', 'load today']),
+        (100, 1, 0, False, ['between 400 and 3,000', '1 has been used', 'up to 3 more days']),
+        (33, 0, 0, False, ['load today']),
+        (33, 11, 0, False, ['up to 1 more day for']),
+        (33, 0, 1, False, ['1 lookup is ahead', 'up to 1 more day for']),
+        (10, 0, 0, True, ['up to 1 more day for'])])
+    def test_estimate(self, bulk_env, count, used, ahead, paused, expected):
+        from bookbagofholding import metadata_jobs
+        for number in range(ahead):
+            metadata_jobs.enqueue('author', str(number), 'Someone')
+        with patch('bookbagofholding.gbquota.calls_today', return_value=used), \
+                patch('bookbagofholding.metadata_jobs.held', return_value='Paused' if paused else ''):
+            message = bulkadd.estimate(count)
+        assert all(part in message for part in expected)
+        assert bool(message) == bool(count)

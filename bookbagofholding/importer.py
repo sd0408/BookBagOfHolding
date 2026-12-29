@@ -172,6 +172,25 @@ def never_loaded(authorid):
     return bool(res) and res['DateAdded'] == NEVER_LOADED
 
 
+def author_notice(authorid):
+    """ What to say on the author page if their books haven't loaded, or the last refresh is held up.
+        Returns (heading, details), empty strings if all is well """
+    job = metadata_jobs.find_job('author', authorid)
+    unfinished = job and job['Status'] in metadata_jobs.UNFINISHED
+    if job and job['Status'] == metadata_jobs.RUNNING:
+        return '', ''  # the page says so already
+    reason = job['Reason'] if job else ''
+    if unfinished:
+        reason = reason or metadata_jobs.held()
+        if reason or never_loaded(authorid):
+            return 'Waiting for Google Books', reason or 'The books are in the queue to load.'
+    elif never_loaded(authorid):
+        if job and job['Status'] == metadata_jobs.CANCELLED:
+            reason = 'The lookup was cancelled.'
+        return 'Never loaded', reason or "The books haven't been looked up yet. Refresh the author to do that."
+    return '', ''
+
+
 def queue_unloaded_authors():
     """ Queue any author who has no books yet and isn't in the queue, for example
         because they were added before there was one """

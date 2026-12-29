@@ -684,3 +684,34 @@ class TestApiHistory:
 
         parsed = json.loads(result)
         assert len(parsed) == 0
+
+
+class TestApiMetadataQueue:
+    @pytest.fixture
+    def jobid(self, api_config, temp_db):
+        from bookbagofholding import metadata_jobs
+        api_config['GB_API'] = 'test-key'
+        db = DBConnection()
+        db.action('INSERT INTO users (UserID, UserName, Perms, ApiKey) VALUES ("u1", "guest", 4320, ?)', ('b' * 32,))
+        with patch('cherrypy.request') as request:
+            request.headers = {}
+            yield metadata_jobs.enqueue('author', 'a1', 'Alma Quill', {'x': 1})
+
+    def call(self, cmd, key='a', **kwargs):
+        api = Api()
+        api.checkParams(apikey=key * 32, cmd=cmd, **kwargs)
+        return api.fetchData
+
+    def test_list(self, jobid):
+        data = json.loads(self.call('getMetadataQueue', key='b'))
+        assert data['total'] == 1 and data['jobs'][0]['JobID'] == jobid
+        assert json.loads(self.call('getMetadataQueue', show='finished'))['jobs'] == []
+        assert 'Invalid show' in self.call('getMetadataQueue', show='nonsense')
+
+    def test_manage(self, jobid):
+        assert self.call('prioritizeMetadataJob', id=jobid) == 'OK'
+        assert 'Only admins' in self.call('cancelMetadataJob', key='b', id=jobid)
+        assert self.call('cancelMetadataJob', id=jobid) == 'OK'
+        assert 'Invalid id' in self.call('cancelMetadataJob', id=jobid)
+        assert self.call('retryMetadataJob', id=jobid) == 'OK'
+        assert 'Missing parameter' in self.call('retryMetadataJob')

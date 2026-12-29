@@ -247,3 +247,67 @@ class TestWorker:
             time.sleep(0.2)
         recover.assert_not_called()
         worker.assert_not_called()
+
+
+class TestQueuePage:
+    """Listing and managing jobs, for the queue page and the API"""
+
+    @pytest.fixture(autouse=True)
+    def user(self, queue):
+        DBConnection().action('INSERT INTO users (UserID, UserName) VALUES ("u1", "seth")')
+
+    def names(self, *args, **kwargs):
+        return [job['JobKey'] for job in jobs.list_jobs(*args, **kwargs)[0]]
+
+    def test_order_filters_and_pages(self):
+        ids = {key: add(key, priority=priority, requester='u1' if key == 'user' else '')
+               for key, priority in [('refresh', 30), ('user', 10), ('bulk', 20), ('old', 10), ('new', 10), ('bad', 10)]}
+        set_job(ids['old'], Status=jobs.DONE, Updated=100)
+        set_job(ids['new'], Status=jobs.CANCELLED, Updated=200)
+        set_job(ids['bad'], Status=jobs.FAILED, Updated=50, Reason='No answer')
+        assert self.names() == ['user', 'bulk', 'refresh']
+        assert self.names('all') == ['user', 'bulk', 'refresh', 'new', 'old', 'bad']
+        assert self.names('finished') == ['new', 'old', 'bad']
+        assert self.names('problems') == ['bad']
+        assert self.names('all', start=2, limit=2) == ['refresh', 'new']
+        assert jobs.list_jobs('all', limit=2)[1] == 6
+        assert self.names('all', search='no answer') == ['bad']
+        assert self.names(search='SETH') == ['user']
+        assert jobs.list_jobs()[0][0]['Requester'] == 'seth'
+        assert jobs.count_unfinished() == 3
+        assert jobs.count_unfinished(jobs.PRIORITY_BULK) == 2
+
+    def test_running_job_is_first(self):
+        add('first')
+        set_job(add('last', priority=30), Status=jobs.RUNNING)
+        assert self.names() == ['last', 'first']
+
+    @pytest.mark.parametrize('status, retry, cancel, front', [
+        (jobs.PENDING, False, True, True), (jobs.RUNNING, False, True, False), (jobs.WAITING, False, True, True),
+        (jobs.RETRYING, True, True, True), (jobs.ATTENTION, True, True, True), (jobs.DONE, False, False, False),
+        (jobs.NOT_FOUND, True, False, False), (jobs.FAILED, True, False, False), (jobs.CANCELLED, True, False, False)])
+    def test_what_each_status_allows(self, status, retry, cancel, front):
+        jobid = add()
+        for action, allowed in [(jobs.retry, retry), (jobs.cancel, cancel), (jobs.move_to_front, front)]:
+            set_job(jobid, Status=status)
+            assert action(jobid) is allowed
+
+    def test_retry_starts_afresh(self):
+        jobid = add()
+        set_job(jobid, Status=jobs.FAILED, Attempts=8, NextTry=99, Reason='No answer')
+        jobs.retry(jobid)
+        job = get(jobid)
+        assert (job['Status'], job['Attempts'], job['NextTry'], job['Reason']) == (jobs.PENDING, 0, 0, '')
+
+    def test_moved_job_runs_next(self, queue):
+        queue.side_effect = lambda params: None
+        for key in 'abc':
+            jobs.enqueue('author', key, key, {'key': key})
+        jobid = jobs.enqueue('author', 'd', 'd', {'key': 'd'}, jobs.PRIORITY_REFRESH)
+        set_job(jobid, Status=jobs.RETRYING, NextTry=int(time.time()) + 999)
+        assert jobs.move_to_front(jobid)
+        jobs.run_next()
+        assert keys_run(queue) == ['d']
+
+    def test_unknown_job(self):
+        assert not any(action('nope') for action in jobs.ACTIONS.values())

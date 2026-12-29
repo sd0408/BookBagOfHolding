@@ -26,6 +26,9 @@ from unittest.mock import patch
 import pytest
 
 import bookbagofholding
+from bookbagofholding import metadata_jobs as jobs
+from bookbagofholding.database import DBConnection
+from bookbagofholding.dbupgrade import create_metadata_jobs
 from bookbagofholding import importer
 
 
@@ -55,3 +58,28 @@ class TestSearchWithError:
             results, error = importer.search_with_error('anything')
         assert results == []
         assert error
+
+
+class TestAuthorNotice:
+    @pytest.mark.parametrize('added, status, reason, heading, details', [
+        ('1970-01-01', jobs.PENDING, '', 'Waiting for Google Books', 'in the queue'),
+        ('1970-01-01', jobs.RETRYING, 'No answer', 'Waiting for Google Books', 'No answer'),
+        ('1970-01-01', jobs.FAILED, 'No answer', 'Never loaded', 'No answer'),
+        ('1970-01-01', jobs.CANCELLED, '', 'Never loaded', 'cancelled'),
+        ('1970-01-01', None, '', 'Never loaded', 'Refresh the author'),
+        ('1970-01-01', jobs.RUNNING, '', '', ''),
+        ('2026-01-01', jobs.WAITING, 'No answer', 'Waiting for Google Books', 'No answer'),
+        ('2026-01-01', jobs.PENDING, '', '', ''),
+        ('2026-01-01', jobs.DONE, '', '', ''),
+        ('2026-01-01', None, '', '', '')])
+    def test_notice(self, temp_db, added, status, reason, heading, details):
+        bookbagofholding.CONFIG['GB_API'] = 'test-key'
+        db = DBConnection()
+        create_metadata_jobs(db)
+        db.action('INSERT INTO authors (AuthorID, AuthorName, DateAdded) VALUES ("a1", "Alma Quill", ?)', (added,))
+        if status:
+            db.upsert('metadata_jobs', {'Status': status, 'Reason': reason},
+                      {'JobID': jobs.enqueue('author', 'a1', 'Alma Quill')})
+        result = importer.author_notice('a1')
+        assert result[0] == heading
+        assert details in result[1] and bool(result[1]) == bool(details)

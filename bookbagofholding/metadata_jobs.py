@@ -53,6 +53,14 @@ CANCELLED = 'Cancelled'
 
 UNFINISHED = (PENDING, RUNNING, WAITING, RETRYING, ATTENTION)
 
+# what the queue page can show
+FILTERS = {
+    'unfinished': UNFINISHED,
+    'problems': (RETRYING, ATTENTION, NOT_FOUND, FAILED),
+    'finished': (DONE, NOT_FOUND, FAILED, CANCELLED),
+    'all': (),
+}
+
 PRIORITY_USER = 10  # someone asked for this one
 PRIORITY_IMPORT = 15  # an import or scan can't continue without it
 PRIORITY_BULK = 20  # one of many, and nothing is waiting for it
@@ -199,6 +207,76 @@ def run_next():
 
 def get_job(jobid):
     return database.DBConnection().match('SELECT * FROM metadata_jobs WHERE JobID=?', (jobid,))
+
+
+def find_job(job_type, key):
+    """ The latest job for an item, there's never more than one that's unfinished """
+    return database.DBConnection().match('SELECT * FROM metadata_jobs WHERE JobType=? AND JobKey=? '
+                                         'ORDER BY JobID DESC LIMIT 1', (job_type, key))
+
+
+def count_unfinished(priority=PRIORITY_REFRESH):
+    """ How many jobs are waiting that are at least this urgent """
+    return database.DBConnection().match('SELECT count(*) AS n FROM metadata_jobs WHERE Priority<=? AND ' +
+                                         _in(UNFINISHED), (priority,))['n']
+
+
+def list_jobs(show='unfinished', search='', start=0, limit=-1):
+    """ One page of the queue as (list of dicts, number of matching jobs). Unfinished jobs
+        are first, in the order they will run, then the most recently finished """
+    where = _in(FILTERS[show]) if FILTERS[show] else '1'
+    args = []
+    if search:
+        where += ' AND (Title LIKE ? OR Reason LIKE ? OR UserName LIKE ?)'
+        args = ['%' + search + '%'] * 3
+    query = ' FROM metadata_jobs LEFT JOIN users ON users.UserID=metadata_jobs.Requester WHERE ' + where
+    myDB = database.DBConnection()
+    total = myDB.match('SELECT count(*) AS n' + query, args)['n']
+    done = 'NOT ' + _in(UNFINISHED)
+    rows = myDB.select('SELECT metadata_jobs.*, users.UserName' + query +
+                       ' ORDER BY %s, CASE WHEN %s THEN -Updated ELSE 0 END, Status!="%s", Priority, JobID '
+                       'LIMIT ? OFFSET ?' % (done, done, RUNNING), args + [limit, start])
+    jobs = []
+    for row in rows:
+        job = dict(row)
+        del job['Params']
+        job['Requester'] = job.pop('UserName') or job['Requester']
+        jobs.append(job)
+    return jobs, total
+
+
+def retry(jobid):
+    """ Run a job again as soon as possible, with a fresh set of attempts. Returns True if we could """
+    with _lock:
+        res = database.DBConnection().action(
+            'UPDATE metadata_jobs SET Status=?, Reason="", Attempts=0, NextTry=0, Updated=? WHERE JobID=? AND ' +
+            _in((RETRYING, ATTENTION, NOT_FOUND, FAILED, CANCELLED)), (PENDING, int(time.time()), jobid))
+    _wake.set()
+    return res.rowcount > 0
+
+
+def cancel(jobid):
+    """ Returns True if we could. One that's running carries on, but isn't tried again """
+    with _lock:
+        res = database.DBConnection().action('UPDATE metadata_jobs SET Status=?, Reason="", Updated=? WHERE JobID=? '
+                                             'AND ' + _in(UNFINISHED), (CANCELLED, int(time.time()), jobid))
+    with _finished:
+        _finished.notify_all()
+    return res.rowcount > 0
+
+
+def move_to_front(jobid):
+    """ Make this the next job to run. Returns True if we could """
+    with _lock:
+        res = database.DBConnection().action(
+            'UPDATE metadata_jobs SET NextTry=0, Updated=?, '
+            'Priority=(SELECT min(Priority) FROM metadata_jobs WHERE ' + _in(UNFINISHED) + ')-1 WHERE JobID=? AND ' +
+            _in((PENDING, WAITING, RETRYING, ATTENTION)), (int(time.time()), jobid))
+    _wake.set()
+    return res.rowcount > 0
+
+
+ACTIONS = {'retry': retry, 'cancel': cancel, 'front': move_to_front}
 
 
 def held():
