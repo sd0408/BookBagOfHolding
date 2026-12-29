@@ -20,6 +20,7 @@ import bookbagofholding
 from bookbagofholding import logger, database
 from bookbagofholding.common import restartJobs, pwd_generator
 from bookbagofholding.formatter import plural, makeUnicode, makeBytestr, md5_utf8
+from bookbagofholding.gb import NEVER_LOADED
 from bookbagofholding.importer import addAuthorToDB, update_totals
 
 
@@ -309,8 +310,9 @@ def check_db(myDB):
                 authorid = author["AuthorID"]
                 myDB.action('DELETE from authors WHERE AuthorID=?', (authorid,))
 
-        # remove authors with no books
-        authors = myDB.select('SELECT AuthorID FROM authors WHERE TotalBooks=0')
+        # remove authors with no books, unless we're still waiting to load them
+        authors = myDB.select('SELECT AuthorID FROM authors WHERE TotalBooks=0 AND '
+                              '(DateAdded IS NULL OR DateAdded != ?)', (NEVER_LOADED,))
         if authors:
             cnt += len(authors)
             msg = 'Removing %s author%s with no books' % (len(authors), plural(len(authors)))

@@ -195,3 +195,23 @@ class TestDbV52BlacklistDedupe:
         # at least confirm the db_v52 migration function exists.
         from bookbagofholding import dbupgrade
         assert hasattr(dbupgrade, 'db_v52'), 'db_v52 migration must exist'
+
+
+class TestCheckDb:
+    """check_db runs every time the app starts."""
+
+    def test_author_waiting_for_books_is_kept(self, temp_db):
+        from bookbagofholding import dbupgrade
+        from bookbagofholding.database import DBConnection
+        from bookbagofholding.gb import NEVER_LOADED
+        db = DBConnection()
+        db.action('CREATE TABLE languages (isbn TEXT, lang TEXT)')
+        for name, added, total in [('Waiting', NEVER_LOADED, 0), ('Empty', '2026-01-01', 0),
+                                   ('Undated', None, 0), ('Loaded', '2026-01-01', 3)]:
+            db.action('INSERT INTO authors (AuthorID, AuthorName, DateAdded, TotalBooks) VALUES (?, ?, ?, ?)',
+                      (name, name, added, total))
+
+        dbupgrade.check_db(db)
+
+        names = [row['AuthorName'] for row in db.select('SELECT AuthorName FROM authors ORDER BY AuthorName')]
+        assert names == ['Loaded', 'Waiting']
