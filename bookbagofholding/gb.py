@@ -20,7 +20,7 @@ import traceback
 import requests
 
 import bookbagofholding
-from bookbagofholding import logger, database, gbquota
+from bookbagofholding import logger, database, gbquota, metadata_jobs
 from bookbagofholding.bookwork import getWorkPage, setStatus, thingLang
 from bookbagofholding.images import getBookCover
 from bookbagofholding.cache import gb_json_request, cache_img
@@ -683,9 +683,10 @@ class GoogleBooks:
                 }
                 myDB.upsert("authors", newValueDict, controlValueDict)
                 if load_books:
-                    self.get_author_books(AuthorID, authorname, entrystatus=bookbagofholding.CONFIG['NEWAUTHOR_STATUS'])
-                    if not self.error:
-                        myDB.upsert("authors", {"DateAdded": today()}, controlValueDict)
+                    # only this book was asked for, so don't mark the others as wanted
+                    metadata_jobs.enqueue('author', AuthorID, authorname,
+                                          {'authorid': AuthorID, 'bookstatus': 'Skipped', 'audiostatus': 'Skipped'},
+                                          metadata_jobs.PRIORITY_BULK)
 
         controlValueDict = {"BookID": bookid}
         newValueDict = {

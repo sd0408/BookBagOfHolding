@@ -28,7 +28,8 @@ from bookbagofholding.api_v2.base import ApiBase, api_endpoint, require_param
 from bookbagofholding.cache import cache_img
 from bookbagofholding.gb import GoogleBooks
 from bookbagofholding.images import getBookCover
-from bookbagofholding.importer import update_totals
+from bookbagofholding.importer import import_book, update_totals
+from bookbagofholding.metadata_jobs import FAILED, NOT_FOUND, PRIORITY_USER
 from bookbagofholding.searchbook import search_book
 
 
@@ -305,11 +306,9 @@ class BookApi(ApiBase):
         if existing:
             return self.error("Book already exists: %s" % book_id)
 
-        GB = GoogleBooks(book_id)
-        t = threading.Thread(target=GB.find_book, name='GB-BOOK', args=[book_id, "Wanted"])
-        t.start()
-        t.join(timeout=30)
-
+        job = import_book(book_id, "Wanted", wait=30, priority=PRIORITY_USER)
+        if job['Status'] in (NOT_FOUND, FAILED):
+            return self.error(job['Reason'])
         return self.success(message="Adding book: %s" % book_id)
 
     @api_endpoint("List books with unknown language")

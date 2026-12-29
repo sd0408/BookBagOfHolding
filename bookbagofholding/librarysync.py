@@ -19,7 +19,7 @@ import zipfile
 from urllib.parse import quote_plus, urlencode
 
 import bookbagofholding
-from bookbagofholding import logger, database
+from bookbagofholding import logger, database, metadata_jobs
 from bookbagofholding.database import add_unmatched_file, cleanup_unmatched_files, dedupe_unmatched_files
 from bookbagofholding.bookwork import setWorkPages
 from bookbagofholding.bookrename import bookRename, audioProcess, id3read
@@ -27,8 +27,8 @@ from bookbagofholding.cache import cache_img
 from bookbagofholding.common import opf_file, any_file
 from bookbagofholding.formatter import plural, is_valid_isbn, is_valid_booktype, getList, unaccented, \
     cleanName, replace_all, split_title, now, makeUnicode, makeBytestr
-from bookbagofholding.gb import GoogleBooks
-from bookbagofholding.importer import update_totals, addAuthorNameToDB
+from bookbagofholding.importer import update_totals, addAuthorNameToDB, addAuthorToDB, import_book, \
+    never_loaded, scan_param
 from fuzzywuzzy import fuzz
 from bookbagofholding.mobi import Mobi
 
@@ -710,7 +710,8 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
                                 else:
                                     logger.debug("Already cached Lang [%s] ISBN [%s]" % (language, isbnhead))
 
-                            newauthor, authorid, new = addAuthorNameToDB(author)  # get the author name as we know it...
+                            newauthor, authorid, new = addAuthorNameToDB(
+                                author, priority=metadata_jobs.PRIORITY_IMPORT)  # get the author name as we know it...
 
                             if last_authorid and last_authorid != authorid:
                                 update_totals(last_authorid)
@@ -732,6 +733,7 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
                                 # First try and find it under author and bookname
                                 # as we may have it under a different bookid or isbn to goodreads/googlebooks
                                 # which might have several bookid/isbn for the same book
+                                waiting = False  # for google, so we'll scan this folder again
                                 bookid, mtype = find_book_in_db(author, book)
                                 if bookid and mtype == "Ignored":
                                     logger.warn("Book %s by %s is marked Ignored in database, importing anyway" %
@@ -752,8 +754,11 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
                                                 msg += "GoogleBooks ID " + gb_id
                                             logger.debug(msg % (book, author))
                                             if gb_id:
-                                                GB_ID = GoogleBooks(gb_id)
-                                                GB_ID.find_book(gb_id)
+                                                job = import_book(gb_id, wait=True, title=book,
+                                                                  priority=metadata_jobs.PRIORITY_IMPORT)
+                                                if job['Status'] in metadata_jobs.UNFINISHED:
+                                                    import_book(gb_id, **scan_param(library, rootdir))
+                                                    waiting = True
                                             # see if it's there now...
                                             match = myDB.match('SELECT BookID from books where BookID=?', (bookid,))
                                             if not match:
@@ -785,7 +790,15 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
 
                                 # at this point if we still have no bookid, it looks like we
                                 # have author and book title but no database entry for it
-                                if not bookid:
+                                if not bookid and never_loaded(authorid):
+                                    addAuthorToDB(authorid=authorid, wait=False,
+                                                  priority=metadata_jobs.PRIORITY_IMPORT,
+                                                  **scan_param(library, rootdir))
+                                    waiting = True
+                                if waiting and not bookid:
+                                    logger.info("Will look for %s by %s again when Google Books has answered" %
+                                                (book, author))
+                                elif not bookid:
                                     # GoogleBooks doesn't have the book. No point in looking for it again.
                                     logger.warn("GoogleBooks doesn't know about %s" % book)
 
@@ -896,7 +909,7 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
                                                 coverimg = any_file(bookdir, '.jpg')
                                             if coverimg:
                                                 shutil.copyfile(coverimg, cacheimg)
-                                else:
+                                elif not waiting:
                                     # Track unmatched file for manual review
                                     file_path = os.path.join(rootdir, files)
                                     add_unmatched_file(

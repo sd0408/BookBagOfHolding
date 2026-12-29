@@ -39,9 +39,10 @@ from bookbagofholding.downloadmethods import NZBDownloadMethod, TORDownloadMetho
 from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, today, check_int, replace_all, \
     safe_unicode, cleanName, surnameFirst, sortDefinite, getList, makeUnicode, makeBytestr, md5_utf8, dateFormat, \
     check_year, dispName
-from bookbagofholding.gb import GoogleBooks
 from bookbagofholding.images import getBookCover, createMagCover
-from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, search_for, search_with_error
+from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, search_for, \
+    search_with_error, import_book, job_message
+from bookbagofholding.metadata_jobs import PRIORITY_USER, UNFINISHED, held
 from bookbagofholding.librarysync import LibraryScan
 from bookbagofholding.manualbook import searchItem
 from bookbagofholding.postprocess import processAlternate, processDir, delete_task, getDownloadProgress
@@ -519,6 +520,13 @@ class WebInterface(object):
                       'aaData': rows,
                       }
             return mydict
+
+    @staticmethod
+    def requester():
+        """ UserID of whoever is asking, for the metadata jobs queue """
+        from bookbagofholding.web.auth import get_current_user
+        user = get_current_user()
+        return user['UserID'] if user else ''
 
     @staticmethod
     def label_thread(name=None):
@@ -1588,13 +1596,13 @@ If you did not request this reset, you can ignore this email.
                 myDB.action('UPDATE authors SET Status="Loading" WHERE AuthorID=?', (AuthorID,))
 
             # Start background thread to refresh author
-            threading.Thread(target=addAuthorToDB, name='REFRESHAUTHOR', args=[None, True, AuthorID]).start()
+            addAuthorToDB(refresh=True, authorid=AuthorID, wait=False, requester=self.requester())
 
             # If AJAX request, return JSON response
             if ajax or cherrypy.request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return {
                     'success': True,
-                    'message': 'Refreshing author: %s' % authorsearch['AuthorName'],
+                    'message': ('Refreshing author: %s. %s' % (authorsearch['AuthorName'], held())).strip(' .'),
                     'authorid': AuthorID
                 }
             # Otherwise redirect back to author page
@@ -1676,12 +1684,14 @@ If you did not request this reset, you can ignore this email.
 
     @cherrypy.expose
     def addAuthor(self, AuthorName):
-        threading.Thread(target=addAuthorNameToDB, name='ADDAUTHOR', args=[AuthorName, False]).start()
+        threading.Thread(target=addAuthorNameToDB, name='ADDAUTHOR', args=[AuthorName, False],
+                         kwargs={'requester': self.requester()}).start()
         raise cherrypy.HTTPRedirect("home")
 
     @cherrypy.expose
     def addAuthorID(self, AuthorID):
-        threading.Thread(target=addAuthorToDB, name='ADDAUTHOR', args=['', False, AuthorID]).start()
+        threading.Thread(target=addAuthorToDB, name='ADDAUTHOR', args=['', False, AuthorID],
+                         kwargs={'requester': self.requester()}).start()
         time.sleep(2)  # so we get some data before going to authorpage
         raise cherrypy.HTTPRedirect("authorPage?AuthorID=%s" % AuthorID)
         # raise cherrypy.HTTPRedirect("home")
@@ -1704,7 +1714,7 @@ If you did not request this reset, you can ignore this email.
         """Start a bulk author import from a newline separated list of names."""
         if cherrypy.request.method != 'POST':
             return {'success': False, 'message': 'POST required'}
-        started, message = bulkadd.start_bulk_add(authors)
+        started, message = bulkadd.start_bulk_add(authors, self.requester())
         return {'success': started, 'message': message, 'status': bulkadd.get_status()}
 
     @cherrypy.expose
@@ -2257,7 +2267,7 @@ If you did not request this reset, you can ignore this email.
         lst.sort(key=sort_key, reverse=reverse)
 
     @cherrypy.expose
-    def addBook(self, bookid=None):
+    def addBook(self, bookid=None, ajax=None):
         myDB = database.DBConnection()
         AuthorID = ""
         match = myDB.match('SELECT AuthorID from books WHERE BookID=?', (bookid,))
@@ -2266,12 +2276,17 @@ If you did not request this reset, you can ignore this email.
             AuthorID = match['AuthorID']
             update_totals(AuthorID)
         else:
-            GB = GoogleBooks(bookid)
-            t = threading.Thread(target=GB.find_book, name='GB-BOOK', args=[bookid, "Wanted"])
-            t.start()
-            t.join(timeout=10)  # 10 s to add book before redirect
-            if GB.error and not myDB.match('SELECT BookID from books WHERE BookID=?', (bookid,)):
-                return serve_template(templatename="response.html", title="Unable to add book", message=GB.error)
+            # 10 s to add book before redirect
+            job = import_book(bookid, "Wanted", wait=10, priority=PRIORITY_USER, requester=self.requester(),
+                              search=True)
+            if not myDB.match('SELECT BookID from books WHERE BookID=?', (bookid,)):
+                if ajax:
+                    return job_message(job)
+                title = "Book not added yet" if job['Status'] in UNFINISHED else "Unable to add book"
+                return serve_template(templatename="response.html", title=title, message=job_message(job))
+            if ajax:
+                return ''
+            raise cherrypy.HTTPRedirect("books")
         if bookbagofholding.CONFIG['IMP_AUTOSEARCH']:
             books = [{"bookid": bookid}]
             self.startBookSearch(books)
@@ -3084,8 +3099,8 @@ If you did not request this reset, you can ignore this email.
         already_running = 'AAUPDATE' in [n.name for n in [t for t in threading.enumerate()]]
 
         if not already_running:
-            threading.Thread(target=aaUpdate, name='AAUPDATE', args=[False]).start()
-            message = 'Author refresh started'
+            threading.Thread(target=aaUpdate, name='AAUPDATE', args=[False, False, self.requester()]).start()
+            message = ('Author refresh started. %s' % held()).strip(' .')
         else:
             logger.debug('AAUPDATE already running')
             message = 'Author refresh already in progress'

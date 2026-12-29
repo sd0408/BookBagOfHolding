@@ -36,7 +36,7 @@ import requests
 import urllib3
 
 import bookbagofholding
-from bookbagofholding import logger, database, gbquota
+from bookbagofholding import logger, database, gbquota, metadata_jobs
 from bookbagofholding.formatter import plural, next_run, is_valid_booktype, datecompare, check_int, \
     getList, makeUnicode, makeBytestr, unaccented, replace_all
 
@@ -618,8 +618,6 @@ def scheduleJob(action='Start', target=None):
                     minutes = maxage * 60 * 24
                     minutes = int(minutes / total)
                     minutes -= 5  # average update time
-                    if days > NEVER_LOADED_DAYS:
-                        minutes = 10  # some authors have no books yet, don't make them wait their turn
 
                 if minutes < 10:  # set a minimum interval of 10 minutes so we don't upset librarything api
                     minutes = 10
@@ -665,94 +663,68 @@ def cron_session_cleanup():
 # is_overdue counts from 1970 for authors whose books have never loaded (gb.NEVER_LOADED)
 NEVER_LOADED_DAYS = 10000
 
-# authors that failed to update, and when to try them again, so that one
-# author who always fails can't stop everyone behind them being updated
-AUTHOR_RETRY = {}
-AUTHOR_RETRY_DELAY = 6 * 60 * 60
-
-
-def retry_authors_soon():
-    """ A new author's books didn't load. The update job might not be due for a day, so
-        reschedule it to run every few minutes, unless the user has stopped it """
-    if bookbagofholding.SCHED and bookbagofholding.SCHED.get_job(JOB_TARGET_MAP['authorUpdate']):
-        scheduleJob('Restart', 'authorUpdate')
+# seconds before the scheduled update asks again for an author the queue gave up on
+AUTHOR_RETRY_DELAY = 7 * 24 * 60 * 60
 
 
 def next_author_update():
-    """ Return the author most in need of an update, skipping recent failures """
+    """ Return the author most in need of an update who isn't in the queue already """
     myDB = database.DBConnection()
-    cmd = 'SELECT AuthorID, AuthorName, DateAdded from authors WHERE Status="Active" or Status="Loading"'
-    cmd += ' or Status="Wanted" and DateAdded is not null order by DateAdded ASC'
-    for author in myDB.select(cmd):
-        if AUTHOR_RETRY.get(author['AuthorID'], 0) <= time.time():
-            return author
-    return None
+    cmd = 'SELECT AuthorID, AuthorName, DateAdded from authors WHERE (Status="Active" or Status="Loading"'
+    cmd += ' or Status="Wanted") and DateAdded is not null and AuthorID not in'
+    cmd += ' (SELECT JobKey from metadata_jobs WHERE JobType="author" and Status != ? and (Status != ? or Updated > ?))'
+    cmd += ' order by DateAdded ASC'
+    return myDB.match(cmd, (metadata_jobs.DONE, metadata_jobs.FAILED, int(time.time()) - AUTHOR_RETRY_DELAY))
 
 
 def authorUpdate(restart=True):
+    """ Queue an update for the author with the oldest information, if it's overdue """
     threadname = threading.currentThread().name
     if "Thread-" in threadname:
         threading.currentThread().name = "AUTHORUPDATE"
     # noinspection PyBroadException
     try:
-        msg = gbquota.pause_message()
-        if msg:
+        msg = metadata_jobs.held()
+        if msg:  # don't fill the queue with refreshes that can't run
             logger.debug('Not updating authors. %s' % msg)
             return msg
         author = next_author_update()
+        msg = 'No authors need updating'
         if author and check_int(bookbagofholding.CONFIG['CACHE_AGE'], 0):
             dtnow = datetime.datetime.now()
             diff = datecompare(dtnow.strftime("%Y-%m-%d"), author['DateAdded'])
             msg = 'Oldest author info (%s) is %s day%s old' % (author['AuthorName'], diff, plural(diff))
             if diff > check_int(bookbagofholding.CONFIG['CACHE_AGE'], 0):
-                msg = 'Starting update for %s' % author['AuthorName']
+                bookbagofholding.importer.addAuthorToDB(refresh=True, authorid=author['AuthorID'], wait=False,
+                                                        priority=metadata_jobs.PRIORITY_REFRESH)
+                msg = 'Queued update for author %s' % author['AuthorName']
                 logger.info(msg)
-                bookbagofholding.importer.addAuthorToDB(refresh=True, authorid=author['AuthorID'])
-                myDB = database.DBConnection()
-                updated = myDB.match('SELECT DateAdded from authors WHERE AuthorID=?', (author['AuthorID'],))
-                if updated and updated['DateAdded'] == author['DateAdded']:
-                    # if google is paused it isn't this author's fault, so they go first when it resumes
-                    if not gbquota.paused_until():
-                        AUTHOR_RETRY[author['AuthorID']] = time.time() + AUTHOR_RETRY_DELAY
-                    msg = 'Unable to update author %s, will try again later' % author['AuthorName']
-                else:
-                    AUTHOR_RETRY.pop(author['AuthorID'], None)
-                    msg = 'Updated author %s' % author['AuthorName']
             else:
                 logger.debug(msg)
             if restart:
                 scheduleJob("Restart", "authorUpdate")
-            return msg
+        return msg
     except Exception:
         logger.error('Unhandled exception in AuthorUpdate: %s' % traceback.format_exc())
         return "Unhandled exception in AuthorUpdate"
 
 
-def aaUpdate(refresh=False):
+def aaUpdate(refresh=False, wait=False, requester=''):
+    """ Queue an update for every active author """
     # noinspection PyBroadException
     try:
         myDB = database.DBConnection()
         cmd = 'SELECT AuthorID from authors WHERE Status="Active" or Status="Loading" or Status="Wanted"'
         cmd += ' order by DateAdded ASC'
-        activeauthors = myDB.select(cmd)
-        bookbagofholding.AUTHORS_UPDATE = True
-        logger.info('Starting update for %i active author%s' % (len(activeauthors), plural(len(activeauthors))))
-        updated = 0
-        for author in activeauthors:
-            paused = gbquota.pause_message()
-            if paused:
-                logger.warn('Active author update stopped with %i left to do. %s' %
-                            (len(activeauthors) - updated, paused))
-                break
-            bookbagofholding.importer.addAuthorToDB(refresh=refresh, authorid=author['AuthorID'])
-            updated += 1
-        else:
-            logger.info('Active author update complete')
-        bookbagofholding.AUTHORS_UPDATE = False
-        msg = 'Updated %i active author%s' % (updated, plural(updated))
-        logger.debug(msg)
+        jobs = [bookbagofholding.importer.addAuthorToDB(refresh=refresh, authorid=author['AuthorID'], wait=False,
+                                                        priority=metadata_jobs.PRIORITY_BULK, requester=requester)
+                for author in myDB.select(cmd)]
+        msg = 'Queued updates for %i active author%s' % (len(jobs), plural(len(jobs)))
+        logger.info(msg)
+        if wait:
+            for jobid in jobs:
+                metadata_jobs.wait(jobid)
     except Exception:
-        bookbagofholding.AUTHORS_UPDATE = False
         msg = 'Unhandled exception in aaUpdate: %s' % traceback.format_exc()
         logger.error(msg)
     return msg

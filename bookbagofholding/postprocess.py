@@ -37,6 +37,7 @@ from bookbagofholding.common import scheduleJob, book_file, opf_file, setperm, b
 from bookbagofholding.formatter import unaccented_str, unaccented, plural, now, today, is_valid_booktype, \
     replace_all, getList, surnameFirst, makeUnicode, makeBytestr, check_int, is_valid_type, multibook
 from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals
+from bookbagofholding.metadata_jobs import PRIORITY_IMPORT
 from bookbagofholding.librarysync import get_book_info, find_book_in_db, LibraryScan
 from bookbagofholding.deluge_client import DelugeRPCClient
 from fuzzywuzzy import fuzz
@@ -518,7 +519,7 @@ def processAlternate(source_dir=None, library='eBook'):
                 logger.debug("Author %s found in database" % authorname)
             else:
                 logger.debug("Author %s not found, adding to database" % authorname)
-                addAuthorNameToDB(author=authorname)
+                addAuthorNameToDB(author=authorname, priority=PRIORITY_IMPORT)
 
             bookid, _ = find_book_in_db(authorname, bookname, ignored=False, library=library)
             if bookid:

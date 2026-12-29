@@ -1229,11 +1229,14 @@ class TestGoogleBooksPausePages:
         page = web.bulkAddAuthors()
         assert 'id="waitingList"' in page
 
-    def test_add_book_failure_is_shown(self, web):
-        def fail(self, *args):
-            self.error = TestGoogleBooksPausePages.ERROR
-        with patch('bookbagofholding.webServe.GoogleBooks.find_book', autospec=True, side_effect=fail):
-            assert self.ERROR in web.addBook('b1')
+    @pytest.mark.parametrize('status, title', [('Waiting', 'Book not added yet'), ('Not found', 'Unable to add book')])
+    def test_add_book_says_why_it_is_not_there(self, web, status, title):
+        job = {'Status': status, 'Reason': self.ERROR}
+        with patch('bookbagofholding.webServe.import_book', return_value=job) as add:
+            page = web.addBook('b1')
+            assert title in page and self.ERROR in page
+            assert self.ERROR in web.addBook('b1', ajax=1)
+        assert add.call_args.kwargs['requester'] == 'admin'
 
     def test_clearblocked_clears_the_saved_pause(self, web):
         from bookbagofholding import gbquota

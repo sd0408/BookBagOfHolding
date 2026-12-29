@@ -54,7 +54,8 @@ CANCELLED = 'Cancelled'
 UNFINISHED = (PENDING, RUNNING, WAITING, RETRYING, ATTENTION)
 
 PRIORITY_USER = 10  # someone asked for this one
-PRIORITY_BULK = 20  # part of a bulk add or an import
+PRIORITY_IMPORT = 15  # an import or scan can't continue without it
+PRIORITY_BULK = 20  # one of many, and nothing is waiting for it
 PRIORITY_REFRESH = 30  # scheduled
 
 RETRY_DELAYS = (60, 5 * 60, 15 * 60, 60 * 60)  # seconds, and then
@@ -63,6 +64,7 @@ MAX_ATTEMPTS = 8
 
 KEEP_FINISHED = 30 * 24 * 60 * 60  # seconds before finished jobs are deleted
 IDLE_WAIT = 30  # seconds between checks when there is nothing to do
+SHORT_WAIT = 120  # seconds, wait() sits out a rate limit up to this long
 
 THREAD_NAME = 'METADATAJOBS'
 
@@ -71,6 +73,7 @@ HANDLERS = {}  # job type: function(params)
 _lock = threading.Lock()  # so nobody can join a job while it's being marked finished
 _wake = threading.Event()
 _stop = threading.Event()
+_finished = threading.Condition()  # notified when any job finishes
 
 
 class NotFound(Exception):
@@ -139,6 +142,8 @@ def _finish(myDB, job, status, reason='', attempts=0, next_try=0):
             # someone may have joined with different params after we started, so run it again with those
             myDB.action('UPDATE metadata_jobs SET Status=? WHERE JobID=? AND Status=? AND Params!=?',
                         (PENDING, job['JobID'], status, job['Params']))
+    with _finished:
+        _finished.notify_all()
     logger.debug('Metadata job %s for [%s]: %s %s' % (job['JobType'], job['Title'], status, reason))
 
 
@@ -192,8 +197,47 @@ def run_next():
     return True
 
 
+def get_job(jobid):
+    return database.DBConnection().match('SELECT * FROM metadata_jobs WHERE JobID=?', (jobid,))
+
+
+def held():
+    """ Why no jobs are running, to show to the user. Empty string if they are """
+    return gbquota.key_problem() or gbquota.pause_message()
+
+
+def _worker_thread():
+    for thread in threading.enumerate():
+        if thread.name == THREAD_NAME:
+            return thread
+    return None
+
+
+def wait(jobid, timeout=None):
+    """ Wait for a job to finish, for callers that need the result. Returns the job.
+        Check its Status, as we don't wait for one that will take a long time: it has
+        failed and will be retried, or the queue is held for more than a few minutes.
+        The worker never waits, because it would be waiting for itself """
+    started = time.time()
+    while True:
+        job = get_job(jobid)
+        if not job or job['Status'] not in (PENDING, RUNNING, WAITING):
+            return job
+        if job['Status'] != RUNNING and (gbquota.key_problem() or
+                                         gbquota.paused_until() - time.time() > SHORT_WAIT):
+            return job
+        if _stop.is_set() or _worker_thread() in (None, threading.current_thread()):
+            return job
+        if timeout is not None and time.time() - started >= timeout:
+            return job
+        with _finished:
+            _finished.wait(1)
+
+
 def _worker():
-    from bookbagofholding.dbupgrade import upgrade_needed  # dbupgrade imports modules that use the queue
+    # these import modules that use the queue
+    from bookbagofholding.dbupgrade import upgrade_needed
+    from bookbagofholding.importer import queue_unloaded_authors
     ready = False
     while not _stop.is_set():
         _wake.clear()  # before looking for jobs, so we can't miss one that's added while we look
@@ -202,6 +246,7 @@ def _worker():
         try:
             if not ready and not upgrade_needed():  # the table may not exist until the upgrade is done
                 recover()
+                queue_unloaded_authors()
                 ready = True
             if ready:
                 ran = run_next()
@@ -213,7 +258,7 @@ def _worker():
 
 def start():
     """ Start the worker, if it isn't running already """
-    if any(t.name == THREAD_NAME for t in threading.enumerate()):
+    if _worker_thread():
         return
     _stop.clear()
     threading.Thread(target=_worker, name=THREAD_NAME, daemon=True).start()

@@ -223,8 +223,14 @@ BookBagOfHolding uses multiple sources to gather comprehensive metadata:
 
 Google allows each API key 1,000 requests a day by default, and resets the count at midnight Pacific
 time. When the limit is reached BookBagOfHolding stops calling Google until the reset, and searches
-show when that will be. The pause and the number of calls made today are kept across restarts. An
-author whose books couldn't be loaded stays in your library and is tried again automatically.
+show when that will be. The pause and the number of calls made today are kept across restarts.
+
+Adding authors and books, bulk adds, CSV imports, library scans and author refreshes all go through a
+saved queue, so running out of quota or restarting delays them and never loses them. Things people ask
+for run before scheduled refreshes. If Google doesn't answer, a lookup is tried again after 1, 5, 15 and
+60 minutes and then every 6 hours, up to 8 times. Files that a library scan couldn't match because
+Google was unavailable are scanned again when the lookup is done.
+
 The **Blocked Providers** button in Settings shows the pause and can clear it, for example after your quota
 has been raised.
 
@@ -302,7 +308,7 @@ The web interface provides full control over BookBagOfHolding:
 Notes:
 - Authors already in your library aren't reloaded, but their audiobooks are still marked Wanted
 - Authors with no books found are skipped and not left in your library
-- If Google Books can't be reached, or its daily limit runs out, the remaining authors are saved and listed as **Waiting for Google Books**. Their books load automatically later, but their audiobooks aren't marked Wanted. Once the books have loaded, bulk add those names again to do that
+- If Google Books can't be reached, or its daily limit runs out, the remaining authors are saved and listed as **Waiting for Google Books**. Their books load automatically later, and their audiobooks are marked Wanted then
 - If **Search when added** (`IMP_AUTOSEARCH`) is on in Settings, an audiobook search starts when the batch finishes; otherwise the scheduled search picks them up
 - A GoogleBooks API key is required. Up to 500 authors per batch, one batch at a time. You can leave the page and come back; progress is kept until the next batch starts
 

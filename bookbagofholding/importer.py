@@ -15,17 +15,20 @@ import traceback
 from operator import itemgetter
 
 import bookbagofholding
-from bookbagofholding import logger, database
+from bookbagofholding import logger, database, metadata_jobs
 from bookbagofholding.images import getAuthorImage
 from bookbagofholding.cache import cache_img
-from bookbagofholding.common import retry_authors_soon
-from bookbagofholding.formatter import today, unaccented, formatAuthorName, makeUnicode
+from bookbagofholding.formatter import today, unaccented, formatAuthorName, makeUnicode, md5_utf8
 from bookbagofholding.gb import GoogleBooks, NEVER_LOADED
 from fuzzywuzzy import fuzz
 import queue
 
+AUTHOR_STATUSES = ('Active', 'Wanted', 'Ignored', 'Paused')
+SCAN_PARAM = 'scan '
 
-def addAuthorNameToDB(author=None, refresh=False, addbooks=True):
+
+def addAuthorNameToDB(author=None, refresh=False, addbooks=True, priority=metadata_jobs.PRIORITY_USER,
+                      requester=''):
     # get authors name in a consistent format, look them up in the database
     # if not in database, try to import them.
     # return authorname,authorid,new where new=False if author already in db, new=True if added
@@ -51,7 +54,8 @@ def addAuthorNameToDB(author=None, refresh=False, addbooks=True):
         if author != "Unknown":
             logger.info("Adding new author [%s]" % author)
             try:
-                addAuthorToDB(authorname=author, refresh=refresh, addbooks=addbooks)
+                addAuthorToDB(authorname=author, refresh=refresh, addbooks=addbooks, priority=priority,
+                              requester=requester)
                 check_exist_author = myDB.match('SELECT AuthorID FROM authors where AuthorName=?', (author,))
                 if check_exist_author:
                     new = True
@@ -89,25 +93,18 @@ def find_existing_author(authorname):
     return None
 
 
-def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True):
+def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True, wait=True,
+                  priority=metadata_jobs.PRIORITY_USER, requester='', **params):
     """
-    Add an author to the database by name or id, and optionally get a list of all their books
-    If author already exists in database, refresh their details and optionally booklist
-    Uses GoogleBooks API for book data.
+    Add an author to the database, or load their books again if they're already there.
+    The lookup goes through the metadata jobs queue, so it's never lost if Google Books
+    can't be reached. By default we wait for it, see metadata_jobs.wait()
+    Extra params are passed to author_job.
+    Returns a message to say how it went, or the JobID if wait is False
     """
-    threadname = threading.currentThread().name
-    if "Thread-" in threadname:
-        threading.currentThread().name = "AddAuthorToDB"
     # noinspection PyBroadException
     try:
-        from bookbagofholding.formatter import md5_utf8
         myDB = database.DBConnection()
-        authorimg = 'images/nophoto.png'
-        new_author = not refresh
-        entry_status = ''
-        loaded = True
-
-        # If authorid provided without authorname, look up author by id first
         dbauthor = None
         if authorid:
             dbauthor = myDB.match("SELECT * from authors WHERE AuthorID=?", (authorid,))
@@ -117,98 +114,171 @@ def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True):
         # Ensure authorname is valid before proceeding
         if not authorname:
             logger.error("addAuthorToDB called without authorname or valid authorid")
-            return
+            return None
 
         authorname = ' '.join(authorname.split())  # ensure no extra whitespace
-
-        # Check if author already exists by name (if we didn't already find by id)
         if not dbauthor:
             dbauthor = myDB.match("SELECT * from authors WHERE AuthorName=?", (authorname,))
 
         if dbauthor:
-            entry_status = dbauthor['Status']
             authorid = dbauthor['AuthorID']
-            logger.debug("Updating author %s" % authorname)
-            new_author = False
-            first_load = dbauthor['DateAdded'] == NEVER_LOADED
         else:
-            # Generate a new author ID based on author name
             authorid = "GB:" + md5_utf8(authorname)
             logger.debug("Adding new author: %s to database" % authorname)
             entry_status = bookbagofholding.CONFIG['NEWAUTHOR_STATUS']
-            new_author = True
-            first_load = True
+            if entry_status not in AUTHOR_STATUSES:
+                entry_status = 'Active'
+            myDB.upsert("authors", {"AuthorName": authorname, "AuthorImg": 'images/nophoto.png',
+                                    "DateAdded": NEVER_LOADED, "Status": entry_status}, {"AuthorID": authorid})
 
-        controlValueDict = {"AuthorID": authorid}
-        newValueDict = {
-            "AuthorName": authorname,
-            "Status": "Loading"
-        }
-        if new_author:
-            newValueDict["DateAdded"] = NEVER_LOADED
-            newValueDict["AuthorImg"] = authorimg
-        myDB.upsert("authors", newValueDict, controlValueDict)
-
-        # Try to get an author image
-        if new_author or refresh:
-            match = myDB.match("SELECT Manual from authors WHERE AuthorID=?", (authorid,))
-            if not match or not match['Manual']:
-                newimg = getAuthorImage(authorid)
-                if newimg:
-                    authorimg = newimg
-                    # cache the image
-                    if authorimg.startswith('http'):
-                        cached, success, _ = cache_img("author", authorid, authorimg, refresh=refresh)
-                        if success:
-                            authorimg = cached
-                    controlValueDict = {"AuthorID": authorid}
-                    newValueDict = {"AuthorImg": authorimg}
-                    myDB.upsert("authors", newValueDict, controlValueDict)
-
-        if addbooks:
-            if first_load:
-                bookstatus = bookbagofholding.CONFIG['NEWAUTHOR_STATUS']
-                audiostatus = bookbagofholding.CONFIG['NEWAUTHOR_AUDIO']
-            else:
-                bookstatus = bookbagofholding.CONFIG['NEWBOOK_STATUS']
-                audiostatus = bookbagofholding.CONFIG['NEWAUDIO_STATUS']
-
-            if entry_status not in ['Active', 'Wanted', 'Ignored', 'Paused']:
-                entry_status = 'Active'  # default for invalid/unknown or "loading"
-
-            # process books using GoogleBooks
-            if bookbagofholding.CONFIG['GB_API']:
-                book_api = GoogleBooks()
-                book_api.get_author_books(authorid, authorname, bookstatus=bookstatus,
-                                          audiostatus=audiostatus, entrystatus=entry_status,
-                                          refresh=refresh)
-                loaded = not book_api.error
-
-            update_totals(authorid)
-        else:
+        if not addbooks:
             # if we're not loading any books, mark author as ignored
-            entry_status = 'Ignored'
+            update_author_image(authorid, refresh)
+            myDB.upsert("authors", {"Status": 'Ignored', "DateAdded": today()}, {"AuthorID": authorid})
+            return "[%s] Author added without books, status Ignored" % authorname
 
-        controlValueDict = {"AuthorID": authorid}
-        newValueDict = {"Status": entry_status}
-        if loaded:
-            # leave the date alone if the books didn't load, so the author is still due an update
-            newValueDict["DateAdded"] = today()
-        myDB.upsert("authors", newValueDict, controlValueDict)
-
-        if loaded:
-            msg = "[%s] Author update complete, status %s" % (authorname, entry_status)
-            logger.info(msg)
+        params['authorid'] = authorid
+        if refresh:
+            params['refresh'] = True
+        jobid = metadata_jobs.enqueue('author', authorid, authorname, params, priority, requester)
+        if not wait:
+            return jobid
+        job = metadata_jobs.wait(jobid)
+        if job and job['Status'] == metadata_jobs.DONE:
+            msg = "[%s] Author update complete" % authorname
         else:
-            msg = "[%s] Author update incomplete, will try again later. %s" % (authorname, book_api.error)
-            logger.warn(msg)
-            if new_author:
-                retry_authors_soon()
+            msg = "[%s] Author update not complete. %s" % (authorname, job_message(job))
+        logger.info(msg)
         return msg
     except Exception:
         msg = 'Unhandled exception in addAuthorToDB: %s' % traceback.format_exc()
         logger.error(msg)
         return msg
+
+
+def job_message(job):
+    """ Something we can show to the user about a job that isn't done yet, or didn't work """
+    if not job:
+        return ''
+    if job['Status'] in metadata_jobs.UNFINISHED:
+        reason = job['Reason'] or metadata_jobs.held()
+        return ('It is saved in the queue and will be done automatically. %s' % reason).strip()
+    return job['Reason']
+
+
+def never_loaded(authorid):
+    """ True if we've added this author but never managed to get their list of books """
+    res = database.DBConnection().match('SELECT DateAdded FROM authors WHERE AuthorID=?', (authorid,))
+    return bool(res) and res['DateAdded'] == NEVER_LOADED
+
+
+def queue_unloaded_authors():
+    """ Queue any author who has no books yet and isn't in the queue, for example
+        because they were added before there was one """
+    cmd = 'SELECT AuthorID, AuthorName FROM authors WHERE DateAdded=? AND Status != "Ignored" AND AuthorID NOT IN '
+    cmd += '(SELECT JobKey FROM metadata_jobs WHERE JobType="author")'
+    for author in database.DBConnection().select(cmd, (NEVER_LOADED,)):
+        metadata_jobs.enqueue('author', author['AuthorID'], author['AuthorName'], {'authorid': author['AuthorID']},
+                              metadata_jobs.PRIORITY_BULK)
+
+
+def update_author_image(authorid, refresh=False):
+    myDB = database.DBConnection()
+    match = myDB.match("SELECT Manual from authors WHERE AuthorID=?", (authorid,))
+    if match and match['Manual']:
+        return
+    authorimg = getAuthorImage(authorid)
+    if authorimg:
+        if authorimg.startswith('http'):
+            cached, success, _ = cache_img("author", authorid, authorimg, refresh=refresh)
+            if success:
+                authorimg = cached
+        myDB.upsert("authors", {"AuthorImg": authorimg}, {"AuthorID": authorid})
+
+
+def load_author(authorid, refresh=False, bookstatus=None, audiostatus=None):
+    """ Fetch the books of an author in our database. Only call this from a metadata job,
+        or the database upgrade. Raises NotFound or SourceError if there aren't any """
+    threadname = threading.currentThread().name
+    if "Thread-" in threadname:
+        threading.currentThread().name = "AddAuthorToDB"
+    myDB = database.DBConnection()
+    dbauthor = myDB.match("SELECT * from authors WHERE AuthorID=?", (authorid,))
+    if not dbauthor:
+        raise metadata_jobs.NotFound('The author has been deleted.')
+
+    authorname = dbauthor['AuthorName']
+    logger.debug("Updating author %s" % authorname)
+    entry_status = dbauthor['Status']
+    if entry_status not in AUTHOR_STATUSES:
+        entry_status = 'Active'  # default for invalid/unknown or "loading"
+    first_load = dbauthor['DateAdded'] == NEVER_LOADED
+    if first_load:
+        bookstatus = bookstatus or bookbagofholding.CONFIG['NEWAUTHOR_STATUS']
+        audiostatus = audiostatus or bookbagofholding.CONFIG['NEWAUTHOR_AUDIO']
+    else:
+        bookstatus = bookbagofholding.CONFIG['NEWBOOK_STATUS']
+        audiostatus = bookbagofholding.CONFIG['NEWAUDIO_STATUS']
+
+    newValueDict = {"Status": entry_status}
+    myDB.upsert("authors", {"Status": "Loading"}, {"AuthorID": authorid})
+    try:
+        if first_load or refresh:
+            update_author_image(authorid, refresh)
+        book_api = GoogleBooks()
+        book_api.get_author_books(authorid, authorname, bookstatus=bookstatus, audiostatus=audiostatus,
+                                  entrystatus=entry_status, refresh=refresh)
+        update_totals(authorid)
+        if not book_api.error:
+            # leave the date alone if the books didn't load, so the author is still due an update
+            newValueDict["DateAdded"] = today()
+    finally:
+        myDB.action('UPDATE authors SET %s WHERE AuthorID=?' % ', '.join(myDB.genParams(newValueDict)),
+                    list(newValueDict.values()) + [authorid])
+
+    if book_api.error:
+        logger.warn("[%s] Author update incomplete. %s" % (authorname, book_api.error))
+        raise metadata_jobs.SourceError(book_api.error)
+    if not myDB.match('SELECT BookID FROM books WHERE AuthorID=?', (authorid,)):
+        raise metadata_jobs.NotFound('Google Books has no books by this author.')
+    logger.info("[%s] Author update complete, status %s" % (authorname, entry_status))
+
+
+def author_job(params):
+    """ Metadata job to load an author's books. Params are:
+            authorid, refresh, bookstatus, audiostatus   see load_author
+            audio_wanted      then mark their audiobooks as Wanted
+            remove_if_empty   delete the author if there are no books
+            scan ...          see scan_param
+    """
+    authorid = params['authorid']
+    try:
+        load_author(authorid, params.get('refresh', False), params.get('bookstatus'), params.get('audiostatus'))
+    except metadata_jobs.NotFound:
+        if any(param.startswith(SCAN_PARAM) for param in params):
+            run_scans(params)  # to list the files as unmatched
+        elif params.get('remove_if_empty'):
+            logger.info('No books found for author %s, removing' % authorid)
+            database.DBConnection().action('DELETE FROM authors WHERE AuthorID=?', (authorid,))
+        raise
+    if params.get('audio_wanted'):
+        from bookbagofholding.bulkadd import author_loaded
+        author_loaded(authorid)
+    run_scans(params)
+
+
+def scan_param(library, folder):
+    """ A param for a job, to scan a folder again when the job is done. Each folder is
+        a param of its own, so joining a job adds to the list """
+    return {'%s%s:%s' % (SCAN_PARAM, library, folder): True}
+
+
+def run_scans(params):
+    from bookbagofholding.librarysync import LibraryScan
+    for param in params:
+        if param.startswith(SCAN_PARAM):
+            library, folder = param[len(SCAN_PARAM):].split(':', 1)
+            LibraryScan(folder, library, None, False)
 
 
 def update_totals(AuthorID):
@@ -257,14 +327,75 @@ def update_totals(AuthorID):
     logger.debug('Updated totals for [%s]' % res['AuthorName'])
 
 
-def import_book(bookid, ebook=None, audio=None, wait=False):
-    """ search GoogleBooks for a bookid and import the book
-        ebook/audio=None makes find_book use configured default """
-    GB = GoogleBooks(bookid)
-    if not wait:
-        _ = threading.Thread(target=GB.find_book, name='GB-IMPORT', args=[bookid, ebook, audio]).start()
+def import_book(bookid, ebook=None, audio=None, wait=False, title='', priority=metadata_jobs.PRIORITY_BULK,
+                requester='', **params):
+    """ Add a book to the database by its GoogleBooks ID, through the metadata jobs queue
+        ebook/audio=None uses the configured default status
+        wait can be True, or the most seconds to wait. Extra params are passed to book_job
+        Returns the job """
+    params['bookid'] = bookid
+    if ebook:
+        params['ebook'] = ebook
+    if audio:
+        params['audio'] = audio
+    jobid = metadata_jobs.enqueue('book', bookid, title or bookid, params, priority, requester)
+    if wait:
+        return metadata_jobs.wait(jobid, None if wait is True else wait)
+    return metadata_jobs.get_job(jobid)
+
+
+def book_job(params):
+    """ Metadata job to add a book. Params are:
+            bookid
+            ebook, audio   status for the new book
+            wishlist       name of the wishlist it's on
+            search         then search for a download, if IMP_AUTOSEARCH is on
+            scan ...       see scan_param
+    """
+    myDB = database.DBConnection()
+    bookid = params['bookid']
+    book = myDB.match('SELECT * FROM books WHERE BookID=?', (bookid,))
+    if book:
+        # it arrived while we were waiting, probably with the author's other books
+        for column, status in [('Status', params.get('ebook')), ('AudioStatus', params.get('audio'))]:
+            if status == 'Wanted' and book[column] in ('Skipped', 'Ignored', '', None):
+                myDB.upsert('books', {column: status}, {'BookID': bookid})
     else:
-        GB.find_book(bookid, ebook, audio)
+        GB = GoogleBooks(bookid)
+        GB.find_book(bookid, params.get('ebook'), params.get('audio'))
+        book = myDB.match('SELECT * FROM books WHERE BookID=?', (bookid,))
+        if not book:
+            if GB.error:
+                raise metadata_jobs.SourceError(GB.error)
+            raise metadata_jobs.NotFound('Google Books does not have this book.')
+    update_totals(book['AuthorID'])
+
+    wishlist = params.get('wishlist')
+    if wishlist:
+        for column in ('Requester', 'AudioRequester'):
+            if wishlist not in (book[column] or ''):
+                myDB.upsert('books', {column: (book[column] or '') + wishlist + ' '}, {'BookID': bookid})
+    if params.get('search'):
+        autosearch([bookid])
+    run_scans(params)
+
+
+def autosearch(bookids, library=None):
+    """ Same behaviour as marking books Wanted by hand: search straight away if
+        IMP_AUTOSEARCH is on and there are providers, otherwise the scheduled
+        search will pick them up.
+    """
+    if not bookids or not bookbagofholding.CONFIG.get('IMP_AUTOSEARCH'):
+        return
+    if not (bookbagofholding.USE_NZB() or bookbagofholding.USE_TOR() or
+            bookbagofholding.USE_RSS() or bookbagofholding.USE_DIRECT()):
+        return
+    from bookbagofholding.searchbook import search_book
+    books = [{'bookid': bookid} for bookid in bookids]
+    threading.Thread(target=search_book, name='SEARCHBOOK', args=[books, library]).start()
+
+
+metadata_jobs.HANDLERS.update({'author': author_job, 'book': book_job})
 
 
 def search_for(searchterm):

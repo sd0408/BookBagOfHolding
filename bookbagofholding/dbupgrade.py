@@ -17,11 +17,11 @@ import time
 import traceback
 
 import bookbagofholding
-from bookbagofholding import logger, database
+from bookbagofholding import logger, database, metadata_jobs
 from bookbagofholding.common import restartJobs, pwd_generator
 from bookbagofholding.formatter import plural, makeUnicode, makeBytestr, md5_utf8
 from bookbagofholding.gb import NEVER_LOADED
-from bookbagofholding.importer import addAuthorToDB, update_totals
+from bookbagofholding.importer import load_author, update_totals
 
 
 def upgrade_needed():
@@ -1001,7 +1001,10 @@ def db_v29(myDB, upgradelog):
                 bookbagofholding.UPDATE_MSG = "Updating %s (%s books): %s" % (author['AuthorName'], expected_books,
                                                                            calc_eta(start_time, start_count,
                                                                                     entries_done))
-                addAuthorToDB(authorname=None, refresh=True, authorid=author['AuthorID'], addbooks=True)
+                try:
+                    load_author(author['AuthorID'], refresh=True)
+                except (metadata_jobs.NotFound, metadata_jobs.SourceError):
+                    pass  # already logged
                 entries_done += int(expected_books)  # may have extra books now, don't overcount
                 entries_done += 1   # one less author
 

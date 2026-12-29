@@ -20,8 +20,8 @@ Tests cover:
 - parse_author_list() input cleaning
 - start_bulk_add() validation
 - mark_audiobooks_wanted() status rules
-- add_one_author() found / existing / not found handling
-- bulk_add_authors() totals and not-found report
+- queue_author() existing / not found handling
+- bulk_add_authors() failures and audio search
 """
 
 from unittest.mock import patch
@@ -29,9 +29,8 @@ from unittest.mock import patch
 import pytest
 
 import bookbagofholding
-from bookbagofholding import bulkadd, gbquota
+from bookbagofholding import bulkadd
 from bookbagofholding.database import DBConnection
-from bookbagofholding.gb import NEVER_LOADED
 
 
 @pytest.fixture
@@ -57,20 +56,6 @@ def add_author_row(db, authorid, name):
 def add_book_row(db, bookid, authorid, status='Skipped', audiostatus='Skipped'):
     db.action('INSERT INTO books (BookID, AuthorID, BookName, Status, AudioStatus) VALUES (?, ?, ?, ?, ?)',
               (bookid, authorid, 'Book %s' % bookid, status, audiostatus))
-
-
-def fake_add_author(books_per_author):
-    """ Build a stand-in for importer.addAuthorToDB that inserts an author and
-        a number of books, keyed by author name. Names missing from the dict get
-        an author row with no books, like GoogleBooks returning nothing.
-    """
-    def _add(authorname=None, refresh=False, authorid=None, addbooks=True):
-        db = DBConnection()
-        aid = 'GB:' + authorname
-        add_author_row(db, aid, authorname)
-        for i in range(books_per_author.get(authorname, 0)):
-            add_book_row(db, '%s-%s' % (aid, i), aid)
-    return _add
 
 
 class TestParseAuthorList:
@@ -126,7 +111,7 @@ class TestStartBulkAdd:
         started, message = bulkadd.start_bulk_add('Neil Gaiman\nTerry Pratchett')
         assert started is True
         mock_thread.assert_called_once()
-        assert mock_thread.call_args.kwargs['args'] == [['Neil Gaiman', 'Terry Pratchett']]
+        assert mock_thread.call_args.kwargs['args'] == [['Neil Gaiman', 'Terry Pratchett'], '']
         status = bulkadd.get_status()
         assert status['running'] is True
         assert status['total'] == 2
@@ -169,33 +154,14 @@ class TestMarkAudiobooksWanted:
         assert db.match('SELECT AudioStatus FROM books WHERE BookID="b2"')['AudioStatus'] == 'Skipped'
 
 
-class TestAddOneAuthor:
-
-    def test_new_author_with_books_is_added(self, bulk_env):
-        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=fake_add_author({'Neil Gaiman': 3})):
-            result, info = bulkadd.add_one_author('Neil Gaiman')
-        assert result == 'added'
-        assert info['books'] == 3
-        assert len(info['audio_wanted']) == 3
-
-    def test_author_with_no_books_is_not_found_and_removed(self, bulk_env):
-        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=fake_add_author({})):
-            result, info = bulkadd.add_one_author('Nobody Real')
-        assert result == 'not_found'
-        assert info['name'] == 'Nobody Real'
-        assert not bulk_env.match('SELECT * FROM authors WHERE AuthorName="Nobody Real"')
-
-    def test_author_add_failure_is_not_found(self, bulk_env):
-        with patch('bookbagofholding.bulkadd.addAuthorToDB', return_value=None):
-            result, _ = bulkadd.add_one_author('Neil Gaiman')
-        assert result == 'not_found'
+class TestQueueAuthor:
 
     def test_existing_author_is_not_reloaded_but_audio_is_wanted(self, bulk_env):
         db = bulk_env
         add_author_row(db, 'a1', 'Neil Gaiman')
         add_book_row(db, 'b1', 'a1')
         with patch('bookbagofholding.bulkadd.addAuthorToDB') as mock_add:
-            result, info = bulkadd.add_one_author('Neil Gaiman')
+            result, info = bulkadd.queue_author('Neil Gaiman')
         mock_add.assert_not_called()
         assert result == 'existing'
         assert info['books'] == 0
@@ -203,93 +169,38 @@ class TestAddOneAuthor:
 
     def test_invalid_name_is_not_found(self, bulk_env):
         with patch('bookbagofholding.bulkadd.addAuthorToDB') as mock_add:
-            result, _ = bulkadd.add_one_author('x')
+            result, _ = bulkadd.queue_author('x')
         mock_add.assert_not_called()
         assert result == 'not_found'
 
-    def test_author_is_kept_when_google_cannot_be_reached(self, bulk_env):
-        def quota_gone(authorname=None, **kwargs):
-            add_author_row(bulk_env, 'a1', authorname)
-            bulk_env.action('UPDATE authors SET DateAdded=?', (NEVER_LOADED,))
-
-        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=quota_gone):
-            result, info = bulkadd.add_one_author('Neil Gaiman')
-        assert result == 'waiting'
-        assert info == {'name': 'Neil Gaiman', 'authorid': 'a1'}
-        assert bulk_env.match('SELECT * FROM authors WHERE AuthorID="a1"')
-
-    def test_waiting_author_is_loaded_when_added_again(self, bulk_env):
-        add_author_row(bulk_env, 'a1', 'Neil Gaiman')
-        bulk_env.action('UPDATE authors SET DateAdded=?', (NEVER_LOADED,))
-
-        def load(authorname=None, **kwargs):
-            add_book_row(bulk_env, 'b1', 'a1')
-            bulk_env.action('UPDATE authors SET DateAdded="2026-12-29"')
-
-        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=load):
-            result, info = bulkadd.add_one_author('Neil Gaiman')
-        assert result == 'added'
-        assert info['audio_wanted'] == ['b1']
-
 
 class TestBulkAddAuthors:
-
-    def test_reports_waiting_authors_and_why(self, bulk_env):
-        gbquota.pause(3600, 'Queries per day')
-        with patch('bookbagofholding.bulkadd.add_one_author',
-                   return_value=('waiting', {'name': 'Neil Gaiman', 'authorid': 'a1'})):
-            status = bulkadd.bulk_add_authors(['Neil Gaiman'])
-        assert status['waiting'] == [{'name': 'Neil Gaiman', 'authorid': 'a1'}]
-        assert status['not_found'] == []
-        assert 'daily limit' in status['notice']
-
-    def test_reports_totals_and_not_found(self, bulk_env):
-        add_author_row(bulk_env, 'existing1', 'Terry Pratchett')
-        add_book_row(bulk_env, 'tp1', 'existing1')
-        books = {'Neil Gaiman': 4, 'Ursula K. Le Guin': 2}
-        bulkadd._job['running'] = True
-        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=fake_add_author(books)):
-            status = bulkadd.bulk_add_authors(['Neil Gaiman', 'Fake Person', 'Ursula K. Le Guin',
-                                               'Terry Pratchett'])
-
-        assert status['running'] is False
-        assert status['processed'] == 4
-        assert status['not_found'] == ['Fake Person']
-        assert [a['name'] for a in status['added']] == ['Neil Gaiman', 'Ursula K. Le Guin']
-        assert [a['name'] for a in status['existing']] == ['Terry Pratchett']
-        assert status['books_added'] == 6
-        assert status['audio_wanted'] == 7  # 6 new + 1 from the existing author
-        assert status['finished'] is not None
+    """Whole batches are in test_metadata_queue.py."""
 
     def test_one_failure_does_not_stop_the_batch(self, bulk_env):
-        good = fake_add_author({'Neil Gaiman': 1})
+        add_author_row(bulk_env, 'a1', 'Neil Gaiman')
+        real = bulkadd.queue_author
 
-        def flaky(authorname=None, **kwargs):
-            if authorname == 'Broken Author':
+        def flaky(name, requester):
+            if name == 'Broken Author':
                 raise RuntimeError('boom')
-            return good(authorname=authorname, **kwargs)
+            return real(name, requester)
 
-        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=flaky):
+        with patch('bookbagofholding.bulkadd.queue_author', side_effect=flaky):
             status = bulkadd.bulk_add_authors(['Broken Author', 'Neil Gaiman'])
-
         assert status['not_found'] == ['Broken Author']
-        assert status['books_added'] == 1
+        assert [a['name'] for a in status['existing']] == ['Neil Gaiman']
         assert status['error'] == ''
+        assert status['running'] is False
 
-    def test_starts_audio_search_when_autosearch_enabled(self, bulk_env):
-        bookbagofholding.CONFIG['IMP_AUTOSEARCH'] = 1
-        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=fake_add_author({'Neil Gaiman': 2})), \
-                patch.object(bookbagofholding, 'USE_NZB', return_value=1, create=True), \
-                patch('bookbagofholding.bulkadd.threading.Thread') as mock_thread:
+    @pytest.mark.parametrize('enabled', [0, 1])
+    def test_audio_search_follows_autosearch_setting(self, bulk_env, enabled):
+        bookbagofholding.CONFIG['IMP_AUTOSEARCH'] = enabled
+        add_author_row(bulk_env, 'a1', 'Neil Gaiman')
+        add_book_row(bulk_env, 'b1', 'a1')
+        with patch.object(bookbagofholding, 'USE_NZB', return_value=1, create=True), \
+                patch('bookbagofholding.importer.threading.Thread') as mock_thread:
             bulkadd.bulk_add_authors(['Neil Gaiman'])
-
-        mock_thread.assert_called_once()
-        books, library = mock_thread.call_args.kwargs['args']
-        assert library == 'AudioBook'
-        assert len(books) == 2
-
-    def test_no_search_when_autosearch_disabled(self, bulk_env):
-        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=fake_add_author({'Neil Gaiman': 2})), \
-                patch('bookbagofholding.bulkadd.threading.Thread') as mock_thread:
-            bulkadd.bulk_add_authors(['Neil Gaiman'])
-        mock_thread.assert_not_called()
+        assert mock_thread.call_count == enabled
+        if enabled:
+            assert mock_thread.call_args.kwargs['args'] == [[{'bookid': 'b1'}], 'AudioBook']

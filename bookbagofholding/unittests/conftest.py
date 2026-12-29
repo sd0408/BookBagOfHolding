@@ -296,6 +296,85 @@ def temp_db():
         os.unlink(db_path)
 
 
+class FakeGoogle:
+    """Stands in for the Google Books API, underneath cache.fetchURL.
+
+    library is {author: [titles]}. A book's id is its title without the spaces.
+    limit is how many more requests it answers before the daily quota is spent.
+    """
+
+    def __init__(self):
+        self.library = {}
+        self.limit = None
+        self.down = False
+        self.calls = 0
+
+    def reset_quota(self):
+        from bookbagofholding import gbquota
+        self.limit = None
+        gbquota.clear()
+
+    def get(self, url, **kwargs):
+        import json
+        from unittest.mock import Mock
+        from urllib.parse import parse_qs, urlparse
+        self.calls += 1
+        if self.down:
+            return Mock(status_code=503, content=b'', headers={})
+        if self.limit is not None:
+            if self.limit <= 0:
+                body = {'error': {'message': "Quota exceeded for quota metric 'Queries' and limit 'Queries per day'"}}
+                return Mock(status_code=429, content=json.dumps(body).encode(), headers={})
+            self.limit -= 1
+        books = [{'id': title.replace(' ', ''),
+                  'volumeInfo': {'title': title, 'authors': [author], 'language': 'en', 'publishedDate': '2001'}}
+                 for author, titles in self.library.items() for title in titles]
+        parsed = urlparse(url)
+        query = parse_qs(parsed.query)
+        if 'q' not in query:
+            found = [book for book in books if parsed.path.endswith('/' + book['id'])]
+            return Mock(status_code=200 if found else 404, content=json.dumps(found[0] if found else {}).encode(),
+                        headers={})
+        words = query['q'][0].replace('"', '').lower()
+        found = [book for book in books if book['volumeInfo']['authors'][0].lower() in words]
+        if int(query.get('startIndex', ['0'])[0]):
+            found = []
+        return Mock(status_code=200, content=json.dumps({'totalItems': len(found), 'items': found}).encode(),
+                    headers={})
+
+
+@pytest.fixture
+def google(tmp_path, monkeypatch):
+    """The app's own database and default settings, with a running metadata queue and a fake Google Books."""
+    import threading
+    from unittest.mock import patch
+    from bookbagofholding import dbupgrade, metadata_jobs
+    saved = dict(bookbagofholding.CONFIG)
+    for key, (_, _, default) in bookbagofholding.CONFIG_DEFINITIONS.items():
+        bookbagofholding.CONFIG[key] = default
+    bookbagofholding.CONFIG.update({'GB_API': 'test-key', 'IMP_PREFLANG': 'en', 'LOGDIR': str(tmp_path),
+                                    'NEWAUTHOR_AUDIO': 'Skipped'})
+    monkeypatch.setattr(bookbagofholding, 'DBFILE', str(tmp_path / 'test.db'))
+    monkeypatch.setattr(bookbagofholding, 'CACHEDIR', str(tmp_path))
+    for folder in ('book', 'author'):
+        (tmp_path / folder).mkdir()
+    fake = FakeGoogle()
+    with patch.object(dbupgrade, 'restartJobs'):
+        dbupgrade.dbupgrade(dbupgrade.upgrade_needed())
+    with patch('bookbagofholding.cache.requests.get', side_effect=fake.get), \
+            patch('bookbagofholding.importer.getAuthorImage', return_value=''), \
+            patch('bookbagofholding.gb.getBookCover', return_value=('', '')), \
+            patch('bookbagofholding.gb.getWorkPage', return_value=''):
+        metadata_jobs.start()
+        yield fake
+        metadata_jobs.stop()
+        for thread in threading.enumerate():
+            if thread.name == metadata_jobs.THREAD_NAME:
+                thread.join(10)
+    bookbagofholding.CONFIG.clear()
+    bookbagofholding.CONFIG.update(saved)
+
+
 @pytest.fixture
 def mock_config():
     """
