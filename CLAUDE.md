@@ -88,6 +88,7 @@ BookBagOfHolding/
 │   ├── common.py                 # Utilities & scheduler management
 │   ├── logger.py                 # Rotating log system
 │   ├── cache.py                  # HTTP caching & requests
+│   ├── gbquota.py                # Google Books daily quota tracking and pause
 │   ├── formatter.py              # Text/data formatting utilities
 │   ├── classes.py                # Data model classes (NZB, torrent results)
 │   │

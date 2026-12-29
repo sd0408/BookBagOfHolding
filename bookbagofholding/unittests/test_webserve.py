@@ -1189,3 +1189,57 @@ class TestGetInteractiveSearchResults:
         assert result['used_fallback'] is True
         assert mock_search.call_args_list[0][0][2] == 'audio'
         assert mock_search.call_args_list[1][0][2] == 'general'
+
+
+class TestGoogleBooksPausePages:
+    """What users see when Google Books can't be reached."""
+
+    ERROR = 'Google Books has reached its daily limit.'
+    BOOK = {'bookid': 'b1', 'bookname': 'Sabriel', 'authorname': 'Garth Nix', 'authorid': '', 'highest_fuzz': 100,
+            'num_reviews': 1, 'booksub': '', 'bookimg': '', 'booklink': '', 'bookdate': '', 'bookrate': 0}
+
+    @pytest.fixture
+    def web(self, api_config, authenticated_user):
+        from bookbagofholding.webServe import WebInterface
+        api_config.update({'AUTH_METHOD': 'None', 'GB_API': 'test-key'})
+        with patch('cherrypy.request') as request, patch('cherrypy.response'):
+            request.cookie = {}
+            yield WebInterface()
+
+    def search(self, web, results, error):
+        with patch('bookbagofholding.webServe.search_with_error', return_value=(results, error)):
+            return web.search('sabriel')
+
+    def test_failed_search_says_why(self, web):
+        page = self.search(web, [], self.ERROR)
+        assert 'Search Unavailable' in page and self.ERROR in page
+        assert 'No Results Found' not in page
+
+    def test_empty_search(self, web):
+        page = self.search(web, [], '')
+        assert 'No Results Found' in page
+        assert 'Search Unavailable' not in page
+
+    def test_partial_search(self, web):
+        page = self.search(web, [self.BOOK], self.ERROR)
+        assert 'may be incomplete' in page and 'Sabriel' in page
+        assert 'may be incomplete' not in self.search(web, [self.BOOK], '')
+
+    def test_bulk_add_page_has_waiting_list(self, web):
+        page = web.bulkAddAuthors()
+        assert 'id="waitingList"' in page
+
+    def test_add_book_failure_is_shown(self, web):
+        def fail(self, *args):
+            self.error = TestGoogleBooksPausePages.ERROR
+        with patch('bookbagofholding.webServe.GoogleBooks.find_book', autospec=True, side_effect=fail):
+            assert self.ERROR in web.addBook('b1')
+
+    def test_clearblocked_clears_the_saved_pause(self, web):
+        from bookbagofholding import gbquota
+        gbquota.pause(3600, 'Queries per day')
+        assert 'googleapis blocked' in web.showblocked()
+        assert web.clearblocked() == 'Cleared 1 blocked provider'
+        bookbagofholding.PROVIDER_BLOCKLIST = []
+        gbquota._state['loaded_from'] = None
+        assert web.showblocked() == 'No blocked providers'

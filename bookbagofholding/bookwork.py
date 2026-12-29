@@ -339,14 +339,14 @@ def get_book_desc(isbn=None, author=None, title=None):
     title = cleanName(title)
     baseurl = 'https://www.googleapis.com/books/v1/volumes?q='
 
-    urls = [baseurl + quote_plus('inauthor:%s intitle:%s' % (author, title))]
-    if isbn:
-        urls.insert(0, baseurl + quote_plus('isbn:' + isbn))
+    # Google Books stopped answering inauthor:, intitle: and isbn: queries in late September 2026,
+    # so search with plain text and only accept a close match
+    urls = [baseurl + quote_plus('%s %s' % (title, author))]
 
     for url in urls:
         if bookbagofholding.CONFIG['GB_API']:
             url += '&key=' + bookbagofholding.CONFIG['GB_API']
-        if bookbagofholding.CONFIG['GB_COUNTRY'] and len(bookbagofholding.CONFIG['GB_COUNTRY'] == 2):
+        if bookbagofholding.CONFIG['GB_COUNTRY'] and len(bookbagofholding.CONFIG['GB_COUNTRY']) == 2:
             url += '&country=' + bookbagofholding.CONFIG['GB_COUNTRY']
         results, cached = gb_json_request(url)
         if results is None:  # there was an error

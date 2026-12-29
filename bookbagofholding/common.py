@@ -36,7 +36,7 @@ import requests
 import urllib3
 
 import bookbagofholding
-from bookbagofholding import logger, database
+from bookbagofholding import logger, database, gbquota
 from bookbagofholding.formatter import plural, next_run, is_valid_booktype, datecompare, check_int, \
     getList, makeUnicode, makeBytestr, unaccented, replace_all
 
@@ -618,6 +618,8 @@ def scheduleJob(action='Start', target=None):
                     minutes = maxage * 60 * 24
                     minutes = int(minutes / total)
                     minutes -= 5  # average update time
+                    if days > NEVER_LOADED_DAYS:
+                        minutes = 10  # some authors have no books yet, don't make them wait their turn
 
                 if minutes < 10:  # set a minimum interval of 10 minutes so we don't upset librarything api
                     minutes = 10
@@ -660,16 +662,44 @@ def cron_session_cleanup():
         logger.error('Unhandled exception in session cleanup: %s' % traceback.format_exc())
 
 
+# is_overdue counts from 1970 for authors whose books have never loaded (gb.NEVER_LOADED)
+NEVER_LOADED_DAYS = 10000
+
+# authors that failed to update, and when to try them again, so that one
+# author who always fails can't stop everyone behind them being updated
+AUTHOR_RETRY = {}
+AUTHOR_RETRY_DELAY = 6 * 60 * 60
+
+
+def retry_authors_soon():
+    """ A new author's books didn't load. The update job might not be due for a day, so
+        reschedule it to run every few minutes, unless the user has stopped it """
+    if bookbagofholding.SCHED and bookbagofholding.SCHED.get_job(JOB_TARGET_MAP['authorUpdate']):
+        scheduleJob('Restart', 'authorUpdate')
+
+
+def next_author_update():
+    """ Return the author most in need of an update, skipping recent failures """
+    myDB = database.DBConnection()
+    cmd = 'SELECT AuthorID, AuthorName, DateAdded from authors WHERE Status="Active" or Status="Loading"'
+    cmd += ' or Status="Wanted" and DateAdded is not null order by DateAdded ASC'
+    for author in myDB.select(cmd):
+        if AUTHOR_RETRY.get(author['AuthorID'], 0) <= time.time():
+            return author
+    return None
+
+
 def authorUpdate(restart=True):
     threadname = threading.currentThread().name
     if "Thread-" in threadname:
         threading.currentThread().name = "AUTHORUPDATE"
     # noinspection PyBroadException
     try:
-        myDB = database.DBConnection()
-        cmd = 'SELECT AuthorID, AuthorName, DateAdded from authors WHERE Status="Active" or Status="Loading"'
-        cmd += ' or Status="Wanted" and DateAdded is not null order by DateAdded ASC'
-        author = myDB.match(cmd)
+        msg = gbquota.pause_message()
+        if msg:
+            logger.debug('Not updating authors. %s' % msg)
+            return msg
+        author = next_author_update()
         if author and check_int(bookbagofholding.CONFIG['CACHE_AGE'], 0):
             dtnow = datetime.datetime.now()
             diff = datecompare(dtnow.strftime("%Y-%m-%d"), author['DateAdded'])
@@ -678,7 +708,16 @@ def authorUpdate(restart=True):
                 msg = 'Starting update for %s' % author['AuthorName']
                 logger.info(msg)
                 bookbagofholding.importer.addAuthorToDB(refresh=True, authorid=author['AuthorID'])
-                msg = 'Updated author %s' % author['AuthorName']
+                myDB = database.DBConnection()
+                updated = myDB.match('SELECT DateAdded from authors WHERE AuthorID=?', (author['AuthorID'],))
+                if updated and updated['DateAdded'] == author['DateAdded']:
+                    # if google is paused it isn't this author's fault, so they go first when it resumes
+                    if not gbquota.paused_until():
+                        AUTHOR_RETRY[author['AuthorID']] = time.time() + AUTHOR_RETRY_DELAY
+                    msg = 'Unable to update author %s, will try again later' % author['AuthorName']
+                else:
+                    AUTHOR_RETRY.pop(author['AuthorID'], None)
+                    msg = 'Updated author %s' % author['AuthorName']
             else:
                 logger.debug(msg)
             if restart:
@@ -698,11 +737,19 @@ def aaUpdate(refresh=False):
         activeauthors = myDB.select(cmd)
         bookbagofholding.AUTHORS_UPDATE = True
         logger.info('Starting update for %i active author%s' % (len(activeauthors), plural(len(activeauthors))))
+        updated = 0
         for author in activeauthors:
+            paused = gbquota.pause_message()
+            if paused:
+                logger.warn('Active author update stopped with %i left to do. %s' %
+                            (len(activeauthors) - updated, paused))
+                break
             bookbagofholding.importer.addAuthorToDB(refresh=refresh, authorid=author['AuthorID'])
-        logger.info('Active author update complete')
+            updated += 1
+        else:
+            logger.info('Active author update complete')
         bookbagofholding.AUTHORS_UPDATE = False
-        msg = 'Updated %i active author%s' % (len(activeauthors), plural(len(activeauthors)))
+        msg = 'Updated %i active author%s' % (updated, plural(updated))
         logger.debug(msg)
     except Exception:
         bookbagofholding.AUTHORS_UPDATE = False
@@ -772,18 +819,13 @@ def checkRunningJobs():
 
 
 def showStats():
-    gb_status = "Active"
-    for entry in bookbagofholding.PROVIDER_BLOCKLIST:
-        if entry["name"] == 'googleapis':
-            if int(time.time()) < int(entry['resume']):
-                gb_status = "Blocked"
-            break
+    gb_status = "Blocked" if gbquota.paused_until() else "Active"
 
     result = ["Cache %i hit%s, %i miss, " % (check_int(bookbagofholding.CACHE_HIT, 0),
                                              plural(check_int(bookbagofholding.CACHE_HIT, 0)),
                                              check_int(bookbagofholding.CACHE_MISS, 0)),
               "Sleep %.3f librarything" % bookbagofholding.LT_SLEEP,
-              "GoogleBooks API %i calls, %s" % (bookbagofholding.GB_CALLS, gb_status)]
+              "GoogleBooks API %i calls today, %s" % (gbquota.calls_today(), gb_status)]
 
     myDB = database.DBConnection()
     snatched = myDB.match("SELECT count(*) as counter from wanted WHERE Status = 'Snatched'")
@@ -870,7 +912,10 @@ def showJobs():
         result.append(jobinfo)
 
     overdue, total, name, days = is_overdue()
-    result.append('Oldest author info (%s) is %s day%s old' % (name, days, plural(days)))
+    if days > NEVER_LOADED_DAYS:
+        result.append('Oldest author info (%s) has never been loaded' % name)
+    else:
+        result.append('Oldest author info (%s) is %s day%s old' % (name, days, plural(days)))
     if not overdue:
         result.append("There are no authors overdue update")
     else:

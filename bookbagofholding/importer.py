@@ -18,8 +18,9 @@ import bookbagofholding
 from bookbagofholding import logger, database
 from bookbagofholding.images import getAuthorImage
 from bookbagofholding.cache import cache_img
+from bookbagofholding.common import retry_authors_soon
 from bookbagofholding.formatter import today, unaccented, formatAuthorName, makeUnicode
-from bookbagofholding.gb import GoogleBooks
+from bookbagofholding.gb import GoogleBooks, NEVER_LOADED
 from fuzzywuzzy import fuzz
 import queue
 
@@ -104,6 +105,7 @@ def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True):
         authorimg = 'images/nophoto.png'
         new_author = not refresh
         entry_status = ''
+        loaded = True
 
         # If authorid provided without authorname, look up author by id first
         dbauthor = None
@@ -128,20 +130,22 @@ def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True):
             authorid = dbauthor['AuthorID']
             logger.debug("Updating author %s" % authorname)
             new_author = False
+            first_load = dbauthor['DateAdded'] == NEVER_LOADED
         else:
             # Generate a new author ID based on author name
             authorid = "GB:" + md5_utf8(authorname)
             logger.debug("Adding new author: %s to database" % authorname)
             entry_status = bookbagofholding.CONFIG['NEWAUTHOR_STATUS']
             new_author = True
+            first_load = True
 
         controlValueDict = {"AuthorID": authorid}
         newValueDict = {
             "AuthorName": authorname,
-            "Status": "Loading",
-            "DateAdded": today()
+            "Status": "Loading"
         }
         if new_author:
+            newValueDict["DateAdded"] = NEVER_LOADED
             newValueDict["AuthorImg"] = authorimg
         myDB.upsert("authors", newValueDict, controlValueDict)
 
@@ -162,7 +166,7 @@ def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True):
                     myDB.upsert("authors", newValueDict, controlValueDict)
 
         if addbooks:
-            if new_author:
+            if first_load:
                 bookstatus = bookbagofholding.CONFIG['NEWAUTHOR_STATUS']
                 audiostatus = bookbagofholding.CONFIG['NEWAUTHOR_AUDIO']
             else:
@@ -178,6 +182,7 @@ def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True):
                 book_api.get_author_books(authorid, authorname, bookstatus=bookstatus,
                                           audiostatus=audiostatus, entrystatus=entry_status,
                                           refresh=refresh)
+                loaded = not book_api.error
 
             update_totals(authorid)
         else:
@@ -186,10 +191,19 @@ def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True):
 
         controlValueDict = {"AuthorID": authorid}
         newValueDict = {"Status": entry_status}
+        if loaded:
+            # leave the date alone if the books didn't load, so the author is still due an update
+            newValueDict["DateAdded"] = today()
         myDB.upsert("authors", newValueDict, controlValueDict)
 
-        msg = "[%s] Author update complete, status %s" % (authorname, entry_status)
-        logger.info(msg)
+        if loaded:
+            msg = "[%s] Author update complete, status %s" % (authorname, entry_status)
+            logger.info(msg)
+        else:
+            msg = "[%s] Author update incomplete, will try again later. %s" % (authorname, book_api.error)
+            logger.warn(msg)
+            if new_author:
+                retry_authors_soon()
         return msg
     except Exception:
         msg = 'Unhandled exception in addAuthorToDB: %s' % traceback.format_exc()
@@ -256,6 +270,13 @@ def import_book(bookid, ebook=None, audio=None, wait=False):
 def search_for(searchterm):
     """ search GoogleBooks for a searchterm, return a list of results
     """
+    return search_with_error(searchterm)[0]
+
+
+def search_with_error(searchterm):
+    """ search GoogleBooks for a searchterm, return a list of results and a message
+        for the user if the search failed, which is not the same as finding nothing
+    """
     GB = GoogleBooks(searchterm)
     myqueue = queue.Queue()
     search_api = threading.Thread(target=GB.find_results, name='GB-RESULTS', args=[searchterm, myqueue])
@@ -263,4 +284,4 @@ def search_for(searchterm):
     search_api.join()
     searchresults = myqueue.get()
     sortedlist = sorted(searchresults, key=itemgetter('highest_fuzz', 'num_reviews'), reverse=True)
-    return sortedlist
+    return sortedlist, GB.error

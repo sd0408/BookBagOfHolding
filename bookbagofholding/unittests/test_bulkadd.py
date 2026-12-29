@@ -29,8 +29,9 @@ from unittest.mock import patch
 import pytest
 
 import bookbagofholding
-from bookbagofholding import bulkadd
+from bookbagofholding import bulkadd, gbquota
 from bookbagofholding.database import DBConnection
+from bookbagofholding.gb import NEVER_LOADED
 
 
 @pytest.fixture
@@ -206,8 +207,41 @@ class TestAddOneAuthor:
         mock_add.assert_not_called()
         assert result == 'not_found'
 
+    def test_author_is_kept_when_google_cannot_be_reached(self, bulk_env):
+        def quota_gone(authorname=None, **kwargs):
+            add_author_row(bulk_env, 'a1', authorname)
+            bulk_env.action('UPDATE authors SET DateAdded=?', (NEVER_LOADED,))
+
+        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=quota_gone):
+            result, info = bulkadd.add_one_author('Neil Gaiman')
+        assert result == 'waiting'
+        assert info == {'name': 'Neil Gaiman', 'authorid': 'a1'}
+        assert bulk_env.match('SELECT * FROM authors WHERE AuthorID="a1"')
+
+    def test_waiting_author_is_loaded_when_added_again(self, bulk_env):
+        add_author_row(bulk_env, 'a1', 'Neil Gaiman')
+        bulk_env.action('UPDATE authors SET DateAdded=?', (NEVER_LOADED,))
+
+        def load(authorname=None, **kwargs):
+            add_book_row(bulk_env, 'b1', 'a1')
+            bulk_env.action('UPDATE authors SET DateAdded="2026-12-29"')
+
+        with patch('bookbagofholding.bulkadd.addAuthorToDB', side_effect=load):
+            result, info = bulkadd.add_one_author('Neil Gaiman')
+        assert result == 'added'
+        assert info['audio_wanted'] == ['b1']
+
 
 class TestBulkAddAuthors:
+
+    def test_reports_waiting_authors_and_why(self, bulk_env):
+        gbquota.pause(3600, 'Queries per day')
+        with patch('bookbagofholding.bulkadd.add_one_author',
+                   return_value=('waiting', {'name': 'Neil Gaiman', 'authorid': 'a1'})):
+            status = bulkadd.bulk_add_authors(['Neil Gaiman'])
+        assert status['waiting'] == [{'name': 'Neil Gaiman', 'authorid': 'a1'}]
+        assert status['not_found'] == []
+        assert 'daily limit' in status['notice']
 
     def test_reports_totals_and_not_found(self, bulk_env):
         add_author_row(bulk_env, 'existing1', 'Terry Pratchett')

@@ -20,7 +20,7 @@ import traceback
 import requests
 
 import bookbagofholding
-from bookbagofholding import logger, database
+from bookbagofholding import logger, database, gbquota
 from bookbagofholding.bookwork import getWorkPage, setStatus, thingLang
 from bookbagofholding.images import getBookCover
 from bookbagofholding.cache import gb_json_request, cache_img
@@ -33,6 +33,10 @@ from urllib.parse import quote, quote_plus, urlencode
 # the number of api hits per query rather than the number of results
 GB_PAGE_LIMIT = 15  # pages per query when fetching all books by an author
 GB_SEARCH_PAGE_LIMIT = 5  # pages per query for a search
+
+# DateAdded for authors whose books we've never managed to load. It's the date of the
+# last complete load, so an old date keeps the author at the front of the update queue
+NEVER_LOADED = '1970-01-01'
 
 
 def normalise_author(name):
@@ -53,6 +57,7 @@ def author_matches(item, authorname):
 class GoogleBooks:
     def __init__(self, name=None):
         self.name = makeUnicode(name)
+        self.error = ''  # why the last request failed, empty if google answered
         if not bookbagofholding.CONFIG['GB_API']:
             logger.warn('No GoogleBooks API key, check config')
         self.url = 'https://www.googleapis.com/books/v1/volumes?q='
@@ -63,6 +68,10 @@ class GoogleBooks:
 
         if bookbagofholding.CONFIG['GB_API']:
             self.params['key'] = bookbagofholding.CONFIG['GB_API']
+
+    def _request_failed(self):
+        self.error = gbquota.pause_message() or 'Google Books did not answer. Please try again later.'
+        logger.warn(self.error)
 
     def _get_items(self, query, useCache=True, max_pages=GB_PAGE_LIMIT):
         """ Return (items, api_hits) for up to max_pages of results for an already quoted query.
@@ -83,6 +92,10 @@ class GoogleBooks:
                 else:
                     errmsg = str(err)
                 logger.warn('Google Books API Error [%s]: Check your API key or wait a while' % errmsg)
+                self._request_failed()
+                break
+            if jsonresults is None:
+                self._request_failed()
                 break
             if not jsonresults:
                 break
@@ -157,7 +170,7 @@ class GoogleBooks:
 
             resultcount = 0
             items, api_hits = self._get_items(query, max_pages=GB_SEARCH_PAGE_LIMIT)
-            if not items:
+            if not items and not self.error:
                 logger.warn('Found no results for %s with value: %s' % (api_value, searchterm))
             try:
                 for item in items:
@@ -264,9 +277,14 @@ class GoogleBooks:
 
         except Exception:
             logger.error('Unhandled exception in GB.find_results: %s' % traceback.format_exc())
+            self.error = 'The search failed, check the log for details.'
+            if queue:
+                queue.put([])  # whoever is waiting on the queue would wait forever
 
     def get_author_books(self, authorid=None, authorname=None, bookstatus="Skipped",
                          audiostatus="Skipped", entrystatus='Active', refresh=False):
+        """ Import the books by an author. If google couldn't give us the whole list,
+            self.error says why, and any books we did get are still imported """
         # noinspection PyBroadException
         try:
             logger.debug('[%s] Now processing books with Google Books API' % authorname)
@@ -295,7 +313,8 @@ class GoogleBooks:
             try:
                 items, api_hits = self.get_author_items(authorname, useCache=not refresh)
                 if not items:
-                    logger.warn('Found no results for %s' % authorname)
+                    if not self.error:
+                        logger.warn('Found no results for %s' % authorname)
                 else:
                     logger.debug('Found %s result%s for %s' % (len(items), plural(len(items)), authorname))
 
@@ -594,6 +613,7 @@ class GoogleBooks:
 
         except Exception:
             logger.error('Unhandled exception in GB.get_author_books: %s' % traceback.format_exc())
+            self.error = 'Loading the books failed, check the log for details.'
 
     def find_book(self, bookid=None, bookstatus=None, audiostatus=None):
         myDB = database.DBConnection()
@@ -603,6 +623,9 @@ class GoogleBooks:
               str(bookid) + "?key=" + bookbagofholding.CONFIG['GB_API']
         jsonresults, in_cache = gb_json_request(URL)
 
+        if jsonresults is None:
+            self._request_failed()
+            return
         if not jsonresults:
             logger.debug('No results found for %s' % bookid)
             return
@@ -646,6 +669,7 @@ class GoogleBooks:
             match = myDB.match('SELECT AuthorID from authors WHERE AuthorID=?', (AuthorID,))
             if not match:
                 # User hit "add book" button from a search or a wishlist import
+                load_books = bookbagofholding.CONFIG['NEWAUTHOR_BOOKS']
                 newauthor_status = 'Active'
                 if bookbagofholding.CONFIG['NEWAUTHOR_STATUS'] in ['Skipped', 'Ignored']:
                     newauthor_status = 'Paused'
@@ -653,12 +677,14 @@ class GoogleBooks:
                 newValueDict = {
                     "AuthorName": authorname,
                     "AuthorImg": "images/nophoto.png",
-                    "DateAdded": today(),
+                    "DateAdded": NEVER_LOADED if load_books else today(),
                     "Status": newauthor_status
                 }
                 myDB.upsert("authors", newValueDict, controlValueDict)
-                if bookbagofholding.CONFIG['NEWAUTHOR_BOOKS']:
+                if load_books:
                     self.get_author_books(AuthorID, authorname, entrystatus=bookbagofholding.CONFIG['NEWAUTHOR_STATUS'])
+                    if not self.error:
+                        myDB.upsert("authors", {"DateAdded": today()}, controlValueDict)
 
         controlValueDict = {"BookID": bookid}
         newValueDict = {

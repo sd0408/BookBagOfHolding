@@ -73,7 +73,6 @@ CACHE_HIT = 0
 CACHE_MISS = 0
 LAST_LIBRARYTHING = 0
 LT_SLEEP = 0.0
-GB_CALLS = 0
 MONTHNAMES = []
 CACHEDIR = ''
 NEWZNAB_PROV = []
@@ -486,7 +485,7 @@ def initialize():
         UPDATE_MSG, CURRENT_TAB, CACHE_HIT, CACHE_MISS, LAST_LIBRARYTHING, \
         SHOW_AUDIO, CACHEDIR, BOOKSTRAP_THEMELIST, MONTHNAMES, CONFIG_DEFINITIONS, isbn_979_dict, isbn_978_dict, \
         CONFIG_NONWEB, CONFIG_NONDEFAULT, AUDIO_UPDATE, EBOOK_UPDATE, POSTPROCESS_UPDATE, \
-        GROUP_CONCAT, LT_SLEEP, GB_CALLS
+        GROUP_CONCAT, LT_SLEEP
 
     with INIT_LOCK:
 
@@ -560,7 +559,6 @@ def initialize():
         time_now = int(time.time())
         LAST_LIBRARYTHING = time_now
         LT_SLEEP = 0.0
-        GB_CALLS = 0
 
         # Initialize the database
         try:

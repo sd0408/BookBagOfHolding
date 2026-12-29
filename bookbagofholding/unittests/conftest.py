@@ -114,6 +114,23 @@ def setup_bookbagofholding_globals():
         shutil.rmtree(bookbagofholding.DATADIR, ignore_errors=True)
 
 
+@pytest.fixture(autouse=True)
+def fresh_gbquota():
+    """Forget any Google Books pause or call count left by the previous test."""
+    from bookbagofholding import gbquota
+
+    def forget():
+        bookbagofholding.PROVIDER_BLOCKLIST = []
+        gbquota._state.update({'loaded_from': None, 'day': '', 'calls': 0})
+        path = gbquota._state_path()
+        if path and os.path.exists(path):
+            os.unlink(path)
+
+    forget()
+    yield
+    forget()
+
+
 @pytest.fixture
 def temp_db():
     """
@@ -151,7 +168,8 @@ def temp_db():
             LastBookID TEXT,
             LastBook TEXT,
             LastDate TEXT,
-            LastLink TEXT
+            LastLink TEXT,
+            DateAdded TEXT
         );
 
         CREATE TABLE IF NOT EXISTS books (
