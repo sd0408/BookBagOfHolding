@@ -231,6 +231,11 @@ for run before scheduled refreshes. If Google doesn't answer, a lookup is tried 
 60 minutes and then every 6 hours, up to 8 times. Files that a library scan couldn't match because
 Google was unavailable are scanned again when the lookup is done.
 
+**Activity → Metadata Queue** shows every lookup that is waiting, who asked for it, why it is waiting and
+when it will be tried next. Everyone who is signed in can see it, and admins can retry, cancel or move
+lookups to the front. The add-author, bulk-add and search pages say so when Google Books is paused, the
+bulk-add page estimates how long a list will take, and author pages say if their books haven't loaded.
+
 The **Blocked Providers** button in Settings shows the pause and can clear it, for example after your quota
 has been raised.
 
@@ -348,6 +353,10 @@ curl "http://localhost:5299/api?cmd=getAuthor&id=AUTHOR_ID&apikey=YOUR_API_KEY"
 | `forceBookSearch` | Trigger search |
 | `forceProcess` | Run post-processor |
 | `getLogs` | Get log entries |
+| `getMetadataQueue` | List metadata lookups and why they are waiting (`&show=unfinished`, `problems`, `finished` or `all`) |
+| `retryMetadataJob` | Try a lookup again, by `&id=` (admin key only) |
+| `cancelMetadataJob` | Cancel a lookup, by `&id=` (admin key only) |
+| `prioritizeMetadataJob` | Move a lookup to the front of the queue, by `&id=` (admin key only) |
 
 ### OPDS Catalog
 

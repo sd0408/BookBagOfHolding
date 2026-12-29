@@ -129,10 +129,19 @@
                 </a>
                 %endif
 
-                <!-- ACTIVITY Section (only show if user has any activity permissions) -->
-                %if perm&bookbagofholding.perm_managebooks or perm&bookbagofholding.perm_history:
+                <!-- ACTIVITY Section -->
                 <div class="ll-nav-section">Activity</div>
-                %endif
+                <a href="metadataQueue" class="ll-nav-item ${' active' if current_page == 'metadataqueue' else ''}" data-page="metadataqueue">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="8" y1="6" x2="21" y2="6"></line>
+                        <line x1="8" y1="12" x2="21" y2="12"></line>
+                        <line x1="8" y1="18" x2="21" y2="18"></line>
+                        <circle cx="4" cy="6" r="1"></circle>
+                        <circle cx="4" cy="12" r="1"></circle>
+                        <circle cx="4" cy="18" r="1"></circle>
+                    </svg>
+                    Metadata Queue
+                </a>
                 %if perm&bookbagofholding.perm_managebooks:
                 <a href="manage" class="ll-nav-item ${' active' if current_page == 'wanted' else ''}" data-page="wanted">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

@@ -33,6 +33,8 @@ from urllib.parse import quote, quote_plus, urlencode
 # the number of api hits per query rather than the number of results
 GB_PAGE_LIMIT = 15  # pages per query when fetching all books by an author
 GB_SEARCH_PAGE_LIMIT = 5  # pages per query for a search
+# requests to fetch all books by an author, from two queries. The last page is usually an empty one
+AUTHOR_REQUESTS = (4, 2 * GB_PAGE_LIMIT)
 
 # DateAdded for authors whose books we've never managed to load. It's the date of the
 # last complete load, so an old date keeps the author at the front of the update queue

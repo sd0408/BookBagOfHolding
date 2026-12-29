@@ -41,8 +41,8 @@ from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, 
     check_year, dispName
 from bookbagofholding.images import getBookCover, createMagCover
 from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, search_for, \
-    search_with_error, import_book, job_message
-from bookbagofholding.metadata_jobs import PRIORITY_USER, UNFINISHED, held
+    search_with_error, import_book, job_message, author_notice
+from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, UNFINISHED, held, list_jobs
 from bookbagofholding.librarysync import LibraryScan
 from bookbagofholding.manualbook import searchItem
 from bookbagofholding.postprocess import processAlternate, processDir, delete_task, getDownloadProgress
@@ -527,6 +527,12 @@ class WebInterface(object):
         from bookbagofholding.web.auth import get_current_user
         user = get_current_user()
         return user['UserID'] if user else ''
+
+    @staticmethod
+    def is_admin():
+        from bookbagofholding.web.auth import get_current_user
+        user = get_current_user()
+        return bool(user) and (user['Role'] == 'admin' or user['Perms'] == bookbagofholding.perm_admin)
 
     @staticmethod
     def label_thread(name=None):
@@ -1538,7 +1544,8 @@ If you did not request this reset, you can ignore this email.
         return serve_template(
             templatename="author.html", title=quote_plus(authorname),
             author=author, languages=languages, booklang=BookLang, types=types, library=library, ignored=Ignored,
-            firstpage=firstpage, ebook_stats=ebook_stats, audio_stats=audio_stats)
+            firstpage=firstpage, ebook_stats=ebook_stats, audio_stats=audio_stats,
+            notice=author_notice(AuthorID))
 
     @cherrypy.expose
     def setAuthor(self, AuthorID, status):
@@ -1722,6 +1729,51 @@ If you did not request this reset, you can ignore this email.
     def bulkAddAuthorsStatus(self, **kwargs):
         """Return progress and results of the current or last bulk author import."""
         return bulkadd.get_status()
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def bulkAddEstimate(self, count='0', **kwargs):
+        """Say how many Google Books requests a bulk add needs, and how long that takes."""
+        return {'message': bulkadd.estimate(min(check_int(count, 0), bulkadd.MAX_AUTHORS))}
+
+    # METADATA QUEUE ####################################################
+
+    @cherrypy.expose
+    def metadataQueue(self):
+        """Serve the page that shows what is waiting for Google Books."""
+        return serve_template(templatename="metadataqueue.html", title="Metadata Queue",
+                              current_page='metadataqueue', manage=self.is_admin())
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def getMetadataQueue(self, show='unfinished', search='', start='0', **kwargs):
+        """Return a page of the queue. Everyone who is signed in can see it."""
+        if not self.requester():
+            cherrypy.response.status = 403
+            return {'jobs': [], 'total': 0, 'held': ''}
+        jobs, total = list_jobs(show if show in FILTERS else 'unfinished', search, max(0, check_int(start, 0)),
+                                self.QUEUE_PAGE)
+        return {'jobs': jobs, 'total': total, 'held': held(), 'page': self.QUEUE_PAGE}
+
+    QUEUE_PAGE = 50
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def metadataQueueAction(self, action='', jobid='', **kwargs):
+        """Retry, cancel or move a job to the front. Only for admins."""
+        if cherrypy.request.method != 'POST':
+            return {'success': False, 'message': 'POST required'}
+        if not self.is_admin():
+            cherrypy.response.status = 403
+            return {'success': False, 'message': 'Only admins can change the queue.'}
+        if action not in ACTIONS:
+            return {'success': False, 'message': 'Unknown action'}
+        if not ACTIONS[action](jobid):
+            return {'success': False, 'message': 'That job has changed since the page loaded.'}
+        message = {'retry': 'It will be tried again.', 'cancel': 'Cancelled.', 'front': 'Moved to the front.'}[action]
+        if action != 'cancel':
+            message = ('%s %s' % (message, held())).strip()
+        return {'success': True, 'message': message}
 
     @cherrypy.expose
     def toggleAuth(self):

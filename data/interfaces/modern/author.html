@@ -270,6 +270,14 @@
                         %endif
                     </div>
 
+                    <% heading, details = context.get('notice') or ('', '') %>
+                    %if heading:
+                    <div style="margin-bottom: 1rem;" role="status">
+                        <span class="ll-badge ll-badge-warning">${heading | h}</span>
+                        ${details | h}
+                        <a href="metadataQueue">View the queue</a>
+                    </div>
+                    %endif
                     %if author['Status'] == 'Loading':
                     <div class="ll-alert ll-alert-info" style="margin-bottom: 1rem;">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20" style="animation: spin 1s linear infinite;">

@@ -1246,3 +1246,87 @@ class TestGoogleBooksPausePages:
         bookbagofholding.PROVIDER_BLOCKLIST = []
         gbquota._state['loaded_from'] = None
         assert web.showblocked() == 'No blocked providers'
+
+
+class TestMetadataQueuePages:
+    HELD = 'Google Books has reached its daily limit.'
+
+    @pytest.fixture
+    def web(self, api_config, authenticated_user):
+        """ Signed in with Forms as an admin, unless a test changes the user """
+        from bookbagofholding import dbupgrade
+        from bookbagofholding.webServe import WebInterface
+        api_config.update({'AUTH_METHOD': 'Forms', 'GB_API': 'test-key', 'AUTHOR_IMG': 1, 'BOOK_IMG': 1})
+        dbupgrade.create_metadata_jobs(DBConnection())
+        self.user = {'UserID': 'u1', 'UserName': 'u1', 'Name': 'u1', 'Perms': 65535, 'Role': 'admin'}
+        with patch('cherrypy.request') as request, patch('cherrypy.response'), \
+                patch('bookbagofholding.web.auth.get_session_from_cookie', return_value='s1'), \
+                patch('bookbagofholding.web.auth.get_user_by_session', side_effect=lambda _: self.user):
+            request.cookie = {}
+            request.method = 'POST'
+            self.request = request
+            yield WebInterface()
+
+    def add(self, title='Alma Quill'):
+        from bookbagofholding import metadata_jobs
+        return metadata_jobs.enqueue('author', 'a1', title, requester='u1')
+
+    def guest(self):
+        self.user.update({'Perms': 4320, 'Role': 'guest'})
+
+    def test_everyone_signed_in_can_view(self, web):
+        self.add()
+        self.guest()
+        assert 'var manage = false' in web.metadataQueue()
+        data = web.getMetadataQueue()
+        assert data['jobs'][0]['Title'] == 'Alma Quill' and data['total'] == 1
+
+    def test_signed_out_sees_nothing(self, web):
+        self.add()
+        self.user = None
+        assert 'var manage' not in web.metadataQueue()
+        assert web.getMetadataQueue()['jobs'] == []
+
+    def test_only_admins_manage(self, web):
+        jobid = self.add()
+        assert 'var manage = true' in web.metadataQueue()
+        self.guest()
+        assert not web.metadataQueueAction('cancel', jobid)['success']
+        self.user = None
+        assert not web.metadataQueueAction('cancel', jobid)['success']
+        assert DBConnection().match('SELECT Status FROM metadata_jobs')[0] == 'Pending'
+
+    def test_actions(self, web):
+        jobid = self.add()
+        assert web.metadataQueueAction('front', jobid)['success']
+        assert web.metadataQueueAction('cancel', jobid)['success']
+        assert not web.metadataQueueAction('cancel', jobid)['success']
+        assert web.metadataQueueAction('retry', jobid)['success']
+        assert not web.metadataQueueAction('explode', jobid)['success']
+        self.request.method = 'GET'
+        assert not web.metadataQueueAction('cancel', jobid)['success']
+
+    def test_bad_parameters(self, web):
+        self.add()
+        assert web.getMetadataQueue(show='nonsense', start='-5x')['total'] == 1
+        assert web.bulkAddEstimate('x') == {'message': ''}
+
+    def test_banner(self, web):
+        self.add()
+        with patch('bookbagofholding.metadata_jobs.held', return_value=self.HELD):
+            for page in (web.searchForAuthor(), web.bulkAddAuthors()):
+                assert self.HELD in page and '1 lookup is waiting' in ' '.join(page.split())
+            with patch('bookbagofholding.webServe.search_with_error', return_value=([], self.HELD)):
+                page = web.search('sabriel')
+                assert page.count(self.HELD) == 1 and '1 lookup is' in page
+
+        assert 'lookup is' not in web.searchForAuthor()
+
+    def test_author_page_notice(self, web):
+        DBConnection().action('INSERT INTO authors (AuthorID, AuthorName, Status, DateAdded) '
+                              'VALUES ("a1", "Alma Quill", "Active", "1970-01-01")')
+        assert 'Never loaded' in web.authorPage('a1')
+        self.add()
+        with patch('bookbagofholding.metadata_jobs.held', return_value='<b>x</b>'):
+            page = web.authorPage('a1')
+        assert 'Waiting for Google Books' in page and '&lt;b&gt;x' in page
