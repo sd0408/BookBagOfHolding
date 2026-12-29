@@ -36,7 +36,7 @@ import requests
 import urllib3
 
 import bookbagofholding
-from bookbagofholding import logger, database, gbquota, metadata_jobs
+from bookbagofholding import logger, database, gbquota
 from bookbagofholding.formatter import plural, next_run, is_valid_booktype, datecompare, check_int, \
     getList, makeUnicode, makeBytestr, unaccented, replace_all
 
@@ -669,6 +669,7 @@ AUTHOR_RETRY_DELAY = 7 * 24 * 60 * 60
 
 def next_author_update():
     """ Return the author most in need of an update who isn't in the queue already """
+    from bookbagofholding import metadata_jobs  # which imports us
     myDB = database.DBConnection()
     cmd = 'SELECT AuthorID, AuthorName, DateAdded from authors WHERE (Status="Active" or Status="Loading"'
     cmd += ' or Status="Wanted") and DateAdded is not null and AuthorID not in'
@@ -679,6 +680,7 @@ def next_author_update():
 
 def authorUpdate(restart=True):
     """ Queue an update for the author with the oldest information, if it's overdue """
+    from bookbagofholding import metadata_jobs  # which imports us
     threadname = threading.currentThread().name
     if "Thread-" in threadname:
         threading.currentThread().name = "AUTHORUPDATE"
@@ -711,6 +713,7 @@ def authorUpdate(restart=True):
 
 def aaUpdate(refresh=False, wait=False, requester=''):
     """ Queue an update for every active author """
+    from bookbagofholding import metadata_jobs  # which imports us
     # noinspection PyBroadException
     try:
         myDB = database.DBConnection()

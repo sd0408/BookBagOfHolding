@@ -12,16 +12,14 @@
 
 import threading
 import traceback
-from operator import itemgetter
 
 import bookbagofholding
 from bookbagofholding import logger, database, metadata_jobs
 from bookbagofholding.images import getAuthorImage
 from bookbagofholding.cache import cache_img
-from bookbagofholding.formatter import today, unaccented, formatAuthorName, makeUnicode, md5_utf8
-from bookbagofholding.gb import GoogleBooks, NEVER_LOADED
+from bookbagofholding.formatter import today, formatAuthorName, makeUnicode
+from bookbagofholding.metadata import NEVER_LOADED, library, search
 from fuzzywuzzy import fuzz
-import queue
 
 AUTHOR_STATUSES = ('Active', 'Wanted', 'Ignored', 'Paused')
 SCAN_PARAM = 'scan '
@@ -123,7 +121,7 @@ def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True, 
         if dbauthor:
             authorid = dbauthor['AuthorID']
         else:
-            authorid = "GB:" + md5_utf8(authorname)
+            authorid = library.new_author_id(authorname)
             logger.debug("Adding new author: %s to database" % authorname)
             entry_status = bookbagofholding.CONFIG['NEWAUTHOR_STATUS']
             if entry_status not in AUTHOR_STATUSES:
@@ -244,20 +242,19 @@ def load_author(authorid, refresh=False, bookstatus=None, audiostatus=None):
     try:
         if first_load or refresh:
             update_author_image(authorid, refresh)
-        book_api = GoogleBooks()
-        book_api.get_author_books(authorid, authorname, bookstatus=bookstatus, audiostatus=audiostatus,
-                                  entrystatus=entry_status, refresh=refresh)
+        error = library.load_author_books(authorid, authorname, bookstatus=bookstatus, audiostatus=audiostatus,
+                                          entrystatus=entry_status, refresh=refresh)
         update_totals(authorid)
-        if not book_api.error:
+        if not error:
             # leave the date alone if the books didn't load, so the author is still due an update
             newValueDict["DateAdded"] = today()
     finally:
         myDB.action('UPDATE authors SET %s WHERE AuthorID=?' % ', '.join(myDB.genParams(newValueDict)),
                     list(newValueDict.values()) + [authorid])
 
-    if book_api.error:
-        logger.warn("[%s] Author update incomplete. %s" % (authorname, book_api.error))
-        raise metadata_jobs.SourceError(book_api.error)
+    if error:
+        logger.warn("[%s] Author update incomplete. %s" % (authorname, error))
+        raise metadata_jobs.SourceError(error)
     if not myDB.match('SELECT BookID FROM books WHERE AuthorID=?', (authorid,)):
         raise metadata_jobs.NotFound('Google Books has no books by this author.')
     logger.info("[%s] Author update complete, status %s" % (authorname, entry_status))
@@ -348,7 +345,7 @@ def update_totals(AuthorID):
 
 def import_book(bookid, ebook=None, audio=None, wait=False, title='', priority=metadata_jobs.PRIORITY_BULK,
                 requester='', **params):
-    """ Add a book to the database by its GoogleBooks ID, through the metadata jobs queue
+    """ Add a book to the database by its ID, through the metadata jobs queue
         ebook/audio=None uses the configured default status
         wait can be True, or the most seconds to wait. Extra params are passed to book_job
         Returns the job """
@@ -380,12 +377,11 @@ def book_job(params):
             if status == 'Wanted' and book[column] in ('Skipped', 'Ignored', '', None):
                 myDB.upsert('books', {column: status}, {'BookID': bookid})
     else:
-        GB = GoogleBooks(bookid)
-        GB.find_book(bookid, params.get('ebook'), params.get('audio'))
+        error = library.add_book(bookid, params.get('ebook'), params.get('audio'))
         book = myDB.match('SELECT * FROM books WHERE BookID=?', (bookid,))
         if not book:
-            if GB.error:
-                raise metadata_jobs.SourceError(GB.error)
+            if error:
+                raise metadata_jobs.SourceError(error)
             raise metadata_jobs.NotFound('Google Books does not have this book.')
     update_totals(book['AuthorID'])
 
@@ -418,20 +414,12 @@ metadata_jobs.HANDLERS.update({'author': author_job, 'book': book_job})
 
 
 def search_for(searchterm):
-    """ search GoogleBooks for a searchterm, return a list of results
-    """
+    """ search the metadata sources for a searchterm, return a list of results, best first """
     return search_with_error(searchterm)[0]
 
 
 def search_with_error(searchterm):
-    """ search GoogleBooks for a searchterm, return a list of results and a message
+    """ search the metadata sources for a searchterm, return a list of results and a message
         for the user if the search failed, which is not the same as finding nothing
     """
-    GB = GoogleBooks(searchterm)
-    myqueue = queue.Queue()
-    search_api = threading.Thread(target=GB.find_results, name='GB-RESULTS', args=[searchterm, myqueue])
-    search_api.start()
-    search_api.join()
-    searchresults = myqueue.get()
-    sortedlist = sorted(searchresults, key=itemgetter('highest_fuzz', 'num_reviews'), reverse=True)
-    return sortedlist, GB.error
+    return search.search(searchterm)

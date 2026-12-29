@@ -93,10 +93,12 @@ BookBagOfHolding/
 │   ├── formatter.py              # Text/data formatting utilities
 │   ├── classes.py                # Data model classes (NZB, torrent results)
 │   │
-│   ├── # Metadata Sources
-│   ├── gr.py                     # Goodreads API integration
-│   ├── gb.py                     # Google Books API integration
-│   ├── grsync.py                 # Goodreads sync
+│   ├── metadata/                 # Everything that knows about book data sources
+│   │   ├── record.py             # Book, Query and Result, shared by every source
+│   │   ├── google.py             # Google Books source
+│   │   ├── sources.py            # The list of sources, asked in order
+│   │   ├── search.py             # Ranks what the sources find for a search
+│   │   └── library.py            # Saves books from the sources in the database
 │   │
 │   ├── # Search & Providers
 │   ├── searchbook.py             # Book search logic
@@ -555,10 +557,8 @@ perm_admin  = 65535      # Full access
 
 | Source | Module | Purpose |
 |--------|--------|---------|
-| Goodreads | gr.py | Primary author/book/series data |
-| Google Books | gb.py | Secondary book data |
-| LibraryThing | (in common.py) | Language detection |
-| Open Library | (fallback) | Fallback metadata |
+| Google Books | metadata/google.py | Search, author book lists and book details |
+| LibraryThing | bookwork.py | Language detection from an ISBN |
 
 ### Download Providers
 
@@ -796,6 +796,14 @@ myDB.action('UPDATE books SET Status=? WHERE BookID=?', ['Open', book_id])
 # Upsert (INSERT OR REPLACE)
 myDB.upsert('authors', {'AuthorName': name}, {'AuthorID': id})
 ```
+
+### Adding a Metadata Source
+1. Create a module in `bookbagofholding/metadata/` with a class that has the same methods as `GoogleBooks`
+   (`state`, `search`, `author_books`, `book` and `description`) and returns `Result` objects
+2. Add it to `SOURCES` in `metadata/sources.py`
+
+The rest of the application must not call a source directly. Use `importer.search_with_error()` to search,
+and `importer.addAuthorToDB()` or `importer.import_book()` to add something through the queue.
 
 ### Adding a New Provider
 1. Create parser in `torrentparser.py` or `directparser.py`

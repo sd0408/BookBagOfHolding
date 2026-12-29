@@ -33,7 +33,7 @@ import pytest
 import bookbagofholding
 from bookbagofholding import bulkadd, common, csvfile, importer, metadata_jobs as jobs
 from bookbagofholding.database import DBConnection
-from bookbagofholding.gb import NEVER_LOADED
+from bookbagofholding.metadata import NEVER_LOADED
 
 NAMES = ['%s %s' % (first, last) for first in ('Alma', 'Boris', 'Clara', 'Dmitri', 'Edwina',
                                                'Felix', 'Greta', 'Hugo', 'Imogen', 'Jasper')
@@ -218,7 +218,7 @@ class TestBooks:
         assert tuple(rows('SELECT Status, AudioStatus FROM books')[0]) == ('Open', 'Wanted')
 
     def test_unknown_book(self, google):
-        assert importer.import_book('Nope', wait=True)['Status'] == jobs.RETRYING  # a 404 isn't distinguishable
+        assert importer.import_book('Nope', wait=True)['Status'] == jobs.NOT_FOUND
 
 
 class TestImports:
@@ -255,3 +255,23 @@ class TestImports:
         assert value('SELECT count(*) FROM unmatchedfiles') == unmatched
         if status:
             assert value('SELECT Status FROM books WHERE BookID="Ink"') == status
+
+
+class TestOutage:
+    def test_outage_holds_the_queue_and_counts_as_a_failed_attempt(self, google):
+        google.library = {name: ['Book of ' + name] for name in NAMES[:5]}
+        google.down = True
+        for name in NAMES[:5]:
+            importer.addAuthorToDB(name, wait=False)
+        settle()
+        assert google.calls == 3  # then google gets a rest
+        assert 'not answering' in jobs.held()
+        assert [(r['Status'], r['Attempts']) for r in rows('SELECT * FROM metadata_jobs ORDER BY JobID')] == \
+            [(jobs.RETRYING, 1), (jobs.RETRYING, 1)] + [(jobs.PENDING, 0)] * 3
+        google.down = False
+        google.reset_quota()
+        DBConnection().action('UPDATE metadata_jobs SET NextTry=0')
+        settle()
+        jobs._wake.set()
+        time.sleep(0.5)
+        assert value('SELECT count(*) FROM books') == 5

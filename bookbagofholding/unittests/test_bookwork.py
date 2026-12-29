@@ -24,35 +24,17 @@ from unittest.mock import patch
 
 import pytest
 
-import bookbagofholding
 from bookbagofholding import bookwork
-
-
-@pytest.fixture
-def desc_config():
-    saved = dict(bookbagofholding.CONFIG)
-    bookbagofholding.CONFIG.update({'GB_API': 'test-key', 'GB_COUNTRY': 'US'})
-    yield
-    bookbagofholding.CONFIG.clear()
-    bookbagofholding.CONFIG.update(saved)
-
-
-def item(author, title, desc):
-    return {'volumeInfo': {'authors': [author], 'title': title, 'description': desc}}
+from bookbagofholding.metadata import sources
+from bookbagofholding.metadata.record import Book, Result
 
 
 class TestGetBookDesc:
-    def test_one_plain_text_request(self, desc_config):
-        reply = {'items': [item('Some Critic', 'Sabriel', 'wrong'), item('Garth Nix', 'Sabriel', 'right')]}
-        with patch.object(bookwork, 'gb_json_request', return_value=(reply, True)) as req:
-            assert bookwork.get_book_desc('9780064471831', 'Garth Nix', 'Sabriel') == 'right'
-        req.assert_called_once()
-        url = req.call_args.args[0]
-        assert 'q=Sabriel+Garth+Nix&' in url
-        assert '&country=US' in url
-
-    def test_error_is_none_and_no_match_is_empty(self, desc_config):
-        with patch.object(bookwork, 'gb_json_request', return_value=(None, False)):
-            assert bookwork.get_book_desc(None, 'Garth Nix', 'Sabriel') is None
-        with patch.object(bookwork, 'gb_json_request', return_value=({'items': []}, True)):
-            assert bookwork.get_book_desc(None, 'Garth Nix', 'Sabriel') == ''
+    @pytest.mark.parametrize('result, expected', [
+        (Result([Book('test', '1', description='Wizards')]), 'Wizards'),
+        (Result(), ''),
+        (Result(error='No answer'), None)])
+    def test_answers(self, result, expected):
+        with patch.object(sources, 'description', return_value=result) as ask:
+            assert bookwork.get_book_desc('9780064471831', 'Garth Nix', 'Sabriel') == expected
+        ask.assert_called_once_with('Garth Nix', 'Sabriel')

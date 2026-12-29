@@ -39,7 +39,8 @@ import time
 import traceback
 
 import bookbagofholding
-from bookbagofholding import logger, database, gbquota
+from bookbagofholding import logger, database
+from bookbagofholding.metadata import sources
 
 PENDING = 'Pending'  # not started, or interrupted by a restart
 RUNNING = 'Running'
@@ -169,7 +170,7 @@ def _failed(myDB, job, reason, attempts=None):
 
 def run_next():
     """ Run the next job that is ready. Returns False if there wasn't one """
-    if gbquota.key_problem() or gbquota.paused_until():
+    if held():
         return False
     myDB = database.DBConnection()
     job = _next_job(myDB)
@@ -190,10 +191,11 @@ def run_next():
     except NotFound as e:
         _finish(myDB, job, NOT_FOUND, str(e), job['Attempts'])
     except SourceError as e:
-        if gbquota.key_problem():
-            _finish(myDB, job, ATTENTION, gbquota.key_problem(), job['Attempts'])
-        elif gbquota.paused_until():
-            _finish(myDB, job, WAITING, gbquota.pause_message(), job['Attempts'], gbquota.paused_until())
+        state = sources.state()
+        if state.problem:
+            _finish(myDB, job, ATTENTION, state.message, job['Attempts'])
+        elif state.paused_until and not state.outage:
+            _finish(myDB, job, WAITING, state.message, job['Attempts'], state.paused_until)
         else:
             _failed(myDB, job, str(e))
     except Exception:
@@ -281,7 +283,7 @@ ACTIONS = {'retry': retry, 'cancel': cancel, 'front': move_to_front}
 
 def held():
     """ Why no jobs are running, to show to the user. Empty string if they are """
-    return gbquota.key_problem() or gbquota.pause_message()
+    return sources.state().message
 
 
 def _worker_thread():
@@ -301,8 +303,8 @@ def wait(jobid, timeout=None):
         job = get_job(jobid)
         if not job or job['Status'] not in (PENDING, RUNNING, WAITING):
             return job
-        if job['Status'] != RUNNING and (gbquota.key_problem() or
-                                         gbquota.paused_until() - time.time() > SHORT_WAIT):
+        state = sources.state()
+        if job['Status'] != RUNNING and (state.problem or state.paused_until - time.time() > SHORT_WAIT):
             return job
         if _stop.is_set() or _worker_thread() in (None, threading.current_thread()):
             return job

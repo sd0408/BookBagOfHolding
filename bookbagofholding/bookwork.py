@@ -15,15 +15,14 @@ import os
 import re
 import time
 
-from urllib.parse import quote_plus, quote, urlencode
+from urllib.parse import quote_plus, quote
 
 import bookbagofholding
 from bookbagofholding import logger, database
-from bookbagofholding.cache import fetchURL, gb_json_request
+from bookbagofholding.cache import fetchURL
 from bookbagofholding.common import proxyList
 from bookbagofholding.formatter import safe_unicode, plural, cleanName, unaccented, formatAuthorName, \
     check_int, replace_all, check_year, getList
-from fuzzywuzzy import fuzz
 
 import requests
 
@@ -330,43 +329,16 @@ def getBookAuthors(bookid):
 
 
 def get_book_desc(isbn=None, author=None, title=None):
-    """ Try to get missing book descriptions from googlebooks
+    """ Try to get missing book descriptions from the metadata sources
         Return description, empty string if not found, None if error"""
     if not author or not title:
         return ''
 
-    author = cleanName(author)
-    title = cleanName(title)
-    baseurl = 'https://www.googleapis.com/books/v1/volumes?q='
-
-    # Google Books stopped answering inauthor:, intitle: and isbn: queries in late September 2026,
-    # so search with plain text and only accept a close match
-    urls = [baseurl + quote_plus('%s %s' % (title, author))]
-
-    for url in urls:
-        if bookbagofholding.CONFIG['GB_API']:
-            url += '&key=' + bookbagofholding.CONFIG['GB_API']
-        if bookbagofholding.CONFIG['GB_COUNTRY'] and len(bookbagofholding.CONFIG['GB_COUNTRY']) == 2:
-            url += '&country=' + bookbagofholding.CONFIG['GB_COUNTRY']
-        results, cached = gb_json_request(url)
-        if results is None:  # there was an error
-            return None
-        if results and not cached:
-            time.sleep(1)
-        if results and 'items' in results:
-            for item in results['items']:
-                # noinspection PyBroadException
-                try:
-                    auth = item['volumeInfo']['authors'][0]
-                    book = item['volumeInfo']['title']
-                    desc = item['volumeInfo']['description']
-                    book_fuzz = fuzz.token_set_ratio(book, title)
-                    auth_fuzz = fuzz.token_set_ratio(auth, author)
-                    if book_fuzz > 98 and auth_fuzz > 80:
-                        return desc
-                except Exception:
-                    pass
-    return ''
+    from bookbagofholding.metadata import sources  # which imports us
+    result = sources.description(cleanName(author), cleanName(title))
+    if result.books:
+        return result.books[0].description
+    return None if result.error else ''
 
 
 def get_book_pubdate(bookid, refresh=False):

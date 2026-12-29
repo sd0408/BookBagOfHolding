@@ -30,7 +30,7 @@ import traceback
 import bookbagofholding
 from bookbagofholding import logger, database, gbquota, metadata_jobs
 from bookbagofholding.formatter import formatAuthorName, plural
-from bookbagofholding.gb import AUTHOR_REQUESTS
+from bookbagofholding.metadata.google import AUTHOR_REQUESTS
 from bookbagofholding.importer import addAuthorToDB, autosearch, find_existing_author, never_loaded, update_totals
 
 THREAD_NAME = 'BULKADDAUTHORS'

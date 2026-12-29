@@ -28,6 +28,7 @@ import json
 import time
 
 import pytest
+from unittest.mock import patch
 
 import bookbagofholding
 from bookbagofholding import gbquota
@@ -187,3 +188,28 @@ class TestKeyProblem:
     def test_quota_errors_are_not_key_errors(self):
         assert not gbquota.is_key_error(DAILY)
         assert not gbquota.is_key_error(PER_MINUTE)
+
+
+class TestOutage:
+    def test_pauses_after_repeated_failures_and_waits_longer_each_time(self):
+        with patch.object(gbquota, 'pause') as pause:
+            for _ in range(9):
+                gbquota.request_failed()
+        assert [c.args[0] for c in pause.call_args_list] == [60, 120, 240, 480, 900, 900, 900]
+
+    def test_an_answer_starts_the_count_again(self):
+        gbquota.request_failed()
+        gbquota.request_failed()
+        gbquota.request_worked()
+        gbquota.request_failed()
+        assert not gbquota.paused_until()
+
+    def test_message_and_kind(self):
+        for _ in range(3):
+            gbquota.request_failed()
+        assert gbquota.is_outage()
+        assert 'not answering' in gbquota.pause_message()
+        gbquota.clear()
+        assert not gbquota.is_outage()
+        gbquota.pause(3600, 'Queries per day')
+        assert not gbquota.is_outage()
