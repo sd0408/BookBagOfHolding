@@ -500,28 +500,35 @@ def mimeType(filename):
     return "application/x-download"
 
 
-def is_overdue():
-    overdue = 0
-    total = 0
-    name = ''
-    days = 0
+# an author with a book newer than this many days could well have another soon. We update the others less often
+RECENT_DAYS = 730
+QUIET_FACTOR = 3
+
+
+def update_age(lastdate):
+    """ How many days before an author is due an update, from the date of their latest book """
     maxage = check_int(bookbagofholding.CONFIG['CACHE_AGE'], 0)
-    if maxage:
-        myDB = database.DBConnection()
-        cmd = 'SELECT AuthorName,DateAdded from authors WHERE Status="Active" or Status="Loading"'
-        cmd += ' or Status="Wanted" and DateAdded is not null order by DateAdded ASC'
-        authors = myDB.select(cmd)
-        total = len(authors)
-        if total:
-            name = authors[0]['AuthorName']
-            dtnow = datetime.datetime.now()
-            days = datecompare(dtnow.strftime("%Y-%m-%d"), authors[0]['DateAdded'])
-            for author in authors:
-                diff = datecompare(dtnow.strftime("%Y-%m-%d"), author['DateAdded'])
-                if diff <= maxage:
-                    break
-                overdue += 1
-    return overdue, total, name, days
+    since = (datetime.date.today() - datetime.timedelta(days=RECENT_DAYS)).isoformat()
+    lastdate = lastdate or ''
+    return maxage if lastdate >= since[:len(lastdate)] and lastdate else maxage * QUIET_FACTOR
+
+
+def days_since_update(author):
+    return datecompare(datetime.date.today().isoformat(), author['DateAdded'])
+
+
+def is_overdue():
+    """ Returns (how many authors are due an update, how many there are, name of the one with the
+        oldest information, how many days old that is) """
+    if not check_int(bookbagofholding.CONFIG['CACHE_AGE'], 0):
+        return 0, 0, '', 0
+    authors = database.DBConnection().select(
+        'SELECT AuthorName,DateAdded,LastDate from authors WHERE (Status="Active" or Status="Loading" '
+        'or Status="Wanted") and DateAdded is not null order by DateAdded ASC')
+    if not authors:
+        return 0, 0, '', 0
+    overdue = sum(days_since_update(author) > update_age(author['LastDate']) for author in authors)
+    return overdue, len(authors), authors[0]['AuthorName'], days_since_update(authors[0])
 
 
 # Job ID constants for APScheduler v3
@@ -668,20 +675,21 @@ AUTHOR_RETRY_DELAY = 7 * 24 * 60 * 60
 
 
 def next_author_update():
-    """ Return the author most in need of an update who isn't in the queue already """
+    """ Return the author with the oldest information who is due an update and isn't in the queue already.
+        If nobody is due, just the one with the oldest information """
     from bookbagofholding import metadata_jobs  # which imports us
     from bookbagofholding.metadata.identity import blocked_authors
     myDB = database.DBConnection()
-    cmd = 'SELECT AuthorID, AuthorName, DateAdded from authors WHERE (Status="Active" or Status="Loading"'
+    cmd = 'SELECT AuthorID, AuthorName, DateAdded, LastDate from authors WHERE (Status="Active" or Status="Loading"'
     cmd += ' or Status="Wanted") and DateAdded is not null and AuthorID not in'
     cmd += ' (SELECT JobKey from metadata_jobs WHERE JobType="author" and Status != ? and (Status != ? or Updated > ?))'
     cmd += ' order by DateAdded ASC'
     blocked = blocked_authors()
-    for author in myDB.select(cmd, (metadata_jobs.DONE, metadata_jobs.FAILED,
-                                    int(time.time()) - AUTHOR_RETRY_DELAY)):
-        if author['AuthorID'] not in blocked:
-            return author
-    return None
+    authors = [author for author in myDB.select(cmd, (metadata_jobs.DONE, metadata_jobs.FAILED,
+                                                      int(time.time()) - AUTHOR_RETRY_DELAY))
+               if author['AuthorID'] not in blocked]
+    due = (author for author in authors if days_since_update(author) > update_age(author['LastDate']))
+    return next(due, authors[0] if authors else None)
 
 
 def authorUpdate(restart=True):
@@ -699,10 +707,9 @@ def authorUpdate(restart=True):
         author = next_author_update()
         msg = 'No authors need updating'
         if author and check_int(bookbagofholding.CONFIG['CACHE_AGE'], 0):
-            dtnow = datetime.datetime.now()
-            diff = datecompare(dtnow.strftime("%Y-%m-%d"), author['DateAdded'])
+            diff = days_since_update(author)
             msg = 'Oldest author info (%s) is %s day%s old' % (author['AuthorName'], diff, plural(diff))
-            if diff > check_int(bookbagofholding.CONFIG['CACHE_AGE'], 0):
+            if diff > update_age(author['LastDate']):
                 bookbagofholding.importer.addAuthorToDB(refresh=True, authorid=author['AuthorID'], wait=False,
                                                         priority=metadata_jobs.PRIORITY_REFRESH)
                 msg = 'Queued update for author %s' % author['AuthorName']

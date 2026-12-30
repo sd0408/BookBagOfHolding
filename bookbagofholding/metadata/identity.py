@@ -47,13 +47,23 @@ class Match:
 
 # WHAT WE KNOW #####################################################
 
-def remember(myDB, bookid, sourceid, how=''):
-    """ Save that a book in our library has this ID at a source """
+def remember(myDB, bookid, sourceid, how='', fingerprint=None):
+    """ Save that a book in our library has this ID at a source. fingerprint is a list that changes if
+        the book does """
     source = sources.identifier(sourceid)[0]
     if not myDB.match('SELECT BookID FROM book_ids WHERE BookID=? AND SourceID=?', (bookid, sourceid)):
         myDB.action('INSERT INTO book_ids (BookID, Source, SourceID, How) VALUES (?, ?, ?, ?)',
                     (bookid, source, sourceid, how))
+    if fingerprint:
+        myDB.action('UPDATE book_ids SET Fingerprint=? WHERE BookID=? AND SourceID=? AND Fingerprint IS NOT ?',
+                    (' '.join(fingerprint), bookid, sourceid, ' '.join(fingerprint)))
     myDB.action('DELETE FROM book_reviews WHERE SourceID=? AND Decision IS NULL', (sourceid,))
+
+
+def fingerprint(myDB, bookid, sourceid):
+    """ The one from the last time we updated the book, or None """
+    row = myDB.match('SELECT Fingerprint FROM book_ids WHERE BookID=? AND SourceID=?', (bookid, sourceid))
+    return row['Fingerprint'].split(' ') if row and row['Fingerprint'] else None
 
 
 def known(myDB, sourceid):

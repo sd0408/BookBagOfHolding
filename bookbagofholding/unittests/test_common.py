@@ -27,6 +27,7 @@ import re
 import string
 import tempfile
 import shutil
+import datetime
 import time
 
 import pytest
@@ -521,6 +522,29 @@ class TestIsOverdue:
         """is_overdue function should exist."""
         assert hasattr(common, 'is_overdue')
         assert callable(common.is_overdue)
+
+
+    @pytest.mark.parametrize('days, lastbook, due', [
+        (20, 100, 0), (40, 100, 1), (40, -100, 1), (40, 900, 0), (100, 900, 1), (40, None, 0), (100, None, 1)])
+    def test_quiet_authors_wait_longer(self, temp_db, monkeypatch, days, lastbook, due):
+        """ Monthly if there's a book from the last two years, or else quarterly """
+        def ago(number):
+            return (datetime.date.today() - datetime.timedelta(days=number)).isoformat()
+
+        monkeypatch.setitem(bookbagofholding.CONFIG, 'CACHE_AGE', 30)
+        monkeypatch.setitem(bookbagofholding.CONFIG, 'SOURCE_ORDER', 'openlibrary')
+        monkeypatch.setitem(bookbagofholding.CONFIG, 'GB_API', 'test-key')
+        db = DBConnection()
+        for authorid, added, last in [('quiet', 80, '1950'), ('x', days, ago(lastbook) if lastbook else None)]:
+            db.action('INSERT INTO authors (AuthorID, AuthorName, Status, DateAdded, LastDate) VALUES '
+                      '(?, ?, "Active", ?, ?)', (authorid, authorid, ago(added), last))
+        assert common.is_overdue() == (due, 2, 'x' if days > 80 else 'quiet', max(days, 80))
+        assert common.next_author_update()['AuthorID'] == ('x' if due else 'quiet')
+
+    def test_only_the_year_is_known(self, monkeypatch):
+        monkeypatch.setitem(bookbagofholding.CONFIG, 'CACHE_AGE', 30)
+        year = datetime.date.today().year
+        assert [common.update_age(str(year - ago)) for ago in (0, 1, 3)] == [30, 30, 90]
 
 
 class TestNextAuthorUpdate:
