@@ -101,7 +101,11 @@ class ArchiveUnpacker:
                         continue
 
                     target_path = os.path.join(dest_dir, member.name)
-                    tf.extract(member, dest_dir)
+                    try:
+                        tf.extract(member, dest_dir, filter='data')
+                    except tarfile.FilterError as e:  # such as a link to somewhere else
+                        logger.warn("Skipping potentially dangerous file: %s" % str(e))
+                        continue
                     extracted_files.append(target_path)
 
             logger.debug("Extracted %d files from %s" % (len(extracted_files), archive_path))

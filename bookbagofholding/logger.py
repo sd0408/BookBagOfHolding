@@ -71,7 +71,7 @@ class RotatingLogger(object):
 
         logger = logging.getLogger('bookbagofholding')
 
-        threadname = threading.currentThread().getName()
+        threadname = threading.current_thread().name
 
         # Get the frame data of the method that made the original logger call
         if len(inspect.stack()) > 2:

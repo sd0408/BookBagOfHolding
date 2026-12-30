@@ -581,6 +581,25 @@ class TestArchiveUnpackerUnpackTar:
         assert len(files) == 1
         assert os.path.exists(os.path.join(dest_dir, 'test.txt'))
 
+    def test_unpack_tar_skips_links_to_other_folders(self, temp_tar):
+        """A link that points outside the folder is skipped, and the rest is extracted."""
+        import tarfile
+        from bookbagofholding.postprocess_v2.unpacker import ArchiveUnpacker
+
+        _, temp_dir = temp_tar
+        tar_path = os.path.join(temp_dir, 'link.tar')
+        with tarfile.open(tar_path, 'w') as tf:
+            link = tarfile.TarInfo('link.epub')
+            link.type = tarfile.SYMTYPE
+            link.linkname = '/etc/passwd'
+            tf.addfile(link)
+            tf.add(os.path.join(temp_dir, 'test.txt'), arcname='book.epub')
+        dest_dir = os.path.join(temp_dir, 'extracted')
+        os.makedirs(dest_dir)
+
+        assert ArchiveUnpacker.unpack_tar(tar_path, dest_dir) == [os.path.join(dest_dir, 'book.epub')]
+        assert os.listdir(dest_dir) == ['book.epub']
+
     def test_unpack_tar_handles_bad_tar(self):
         """unpack_tar should handle corrupt TAR files gracefully."""
         from bookbagofholding.postprocess_v2.unpacker import ArchiveUnpacker

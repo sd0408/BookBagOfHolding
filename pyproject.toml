@@ -2,7 +2,7 @@
 name = "bookbag-of-holding"
 version = "1.0.0"
 description = "Bookbag of Holding - Automated ebook and audiobook downloading"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = {text = "GPL-3.0-or-later"}
 
 dependencies = [

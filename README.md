@@ -3,7 +3,7 @@
 **Your digital reading companion for automated book, audiobook, and magazine management.**
 
 [![CI](https://github.com/sd0408/BookBagOfHolding/actions/workflows/ci.yml/badge.svg)](https://github.com/sd0408/BookBagOfHolding/actions/workflows/ci.yml)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 BookBagOfHolding is an open-source metadata aggregation and download automation system for digital reading materials. It monitors your favorite authors, tracks new releases, and automates the acquisition and organization of ebooks, audiobooks, magazines, and comics.
@@ -129,7 +129,7 @@ Access the web interface at `http://localhost:5299`
 ### Manual Installation
 
 #### Requirements
-- Python 3.10 or higher
+- Python 3.12 or higher
 - pip (Python package manager)
 
 #### System Libraries (Optional but Recommended)

@@ -19,7 +19,7 @@ import traceback
 import bookbagofholding
 from bookbagofholding import logger, database, metadata_jobs
 from bookbagofholding.common import restartJobs, pwd_generator
-from bookbagofholding.formatter import plural, makeUnicode, makeBytestr, md5_utf8
+from bookbagofholding.formatter import plural, makeUnicode, makeBytestr, md5_utf8, utcnow
 from bookbagofholding.metadata import NEVER_LOADED
 from bookbagofholding.importer import load_author, update_totals
 
@@ -852,7 +852,7 @@ def db_v20(myDB, upgradelog):
                 if book['BookFile'] and os.path.isfile(book['BookFile']):
                     mod += 1
                     t = os.path.getctime(book['BookFile'])
-                    filedate = datetime.datetime.utcfromtimestamp(int(t)).strftime("%Y-%m-%d %H:%M:%S")
+                    filedate = datetime.datetime.fromtimestamp(int(t), datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
                     myDB.action('UPDATE books SET BookLibrary=? WHERE BookID=?',
                                 (filedate, book['BookID']))
 
@@ -1359,7 +1359,7 @@ def db_v50(myDB, upgradelog):
     bookbagofholding.UPDATE_MSG = 'Migrating existing users to role-based system'
     upgradelog.write("%s v50: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
 
-    now = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now = utcnow().strftime("%Y-%m-%d %H:%M:%S")
 
     # Set Role based on existing Perms value
     # Admin (65535) -> admin

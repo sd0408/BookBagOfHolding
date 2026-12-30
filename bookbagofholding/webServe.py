@@ -39,7 +39,7 @@ from bookbagofholding.csvfile import import_CSV, export_CSV, dump_table, restore
 from bookbagofholding.downloadmethods import NZBDownloadMethod, TORDownloadMethod, DirectDownloadMethod
 from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, today, check_int, replace_all, \
     safe_unicode, cleanName, surnameFirst, sortDefinite, getList, makeUnicode, makeBytestr, md5_utf8, dateFormat, \
-    check_year, dispName
+    check_year, dispName, utcnow
 from bookbagofholding.images import getBookCover, createMagCover
 from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, \
     search_with_error, import_book, job_message, author_notice
@@ -75,7 +75,7 @@ def serve_template(templatename, **kwargs):
         PERM_ADMIN, PERM_GUEST
     )
 
-    threading.currentThread().name = "WEBSERVER"
+    threading.current_thread().name = "WEBSERVER"
     interface_dir = os.path.join(str(bookbagofholding.PROG_DIR), 'data/interfaces/')
     template_dir = os.path.join(str(interface_dir), 'modern')
 
@@ -517,12 +517,12 @@ class WebInterface(object):
             rows = []
             rowlist = []
             filtered = []
-        finally:
-            mydict = {'iTotalDisplayRecords': len(filtered),
-                      'iTotalRecords': len(rowlist),
-                      'aaData': rows,
-                      }
-            return mydict
+
+        mydict = {'iTotalDisplayRecords': len(filtered),
+                  'iTotalRecords': len(rowlist),
+                  'aaData': rows,
+                  }
+        return mydict
 
     @staticmethod
     def requester():
@@ -540,11 +540,11 @@ class WebInterface(object):
     @staticmethod
     def label_thread(name=None):
         if name:
-            threading.currentThread().name = name
+            threading.current_thread().name = name
         else:
-            threadname = threading.currentThread().name
+            threadname = threading.current_thread().name
             if "Thread-" in threadname:
-                threading.currentThread().name = "WEBSERVER"
+                threading.current_thread().name = "WEBSERVER"
 
     # USERS ############################################################
 
@@ -824,7 +824,7 @@ class WebInterface(object):
         import secrets
         import datetime
         token = secrets.token_urlsafe(32)
-        expires = datetime.datetime.utcnow() + datetime.timedelta(hours=1)
+        expires = utcnow() + datetime.timedelta(hours=1)
         expires_str = expires.strftime("%Y-%m-%d %H:%M:%S")
 
         myDB.action('UPDATE users SET PasswordResetToken=?, PasswordResetExpiry=? WHERE UserID=?',
@@ -891,7 +891,7 @@ If you did not request this reset, you can ignore this email.
         if expiry:
             try:
                 expiry_dt = datetime.datetime.strptime(expiry, "%Y-%m-%d %H:%M:%S")
-                if datetime.datetime.utcnow() > expiry_dt:
+                if utcnow() > expiry_dt:
                     return serve_template(templatename="login.html",
                                           message="Reset token has expired. Please request a new one.")
             except ValueError:
@@ -934,7 +934,7 @@ If you did not request this reset, you can ignore this email.
         if expiry:
             try:
                 expiry_dt = datetime.datetime.strptime(expiry, "%Y-%m-%d %H:%M:%S")
-                if datetime.datetime.utcnow() > expiry_dt:
+                if utcnow() > expiry_dt:
                     return serve_template(templatename="login.html",
                                           message="Reset token has expired. Please request a new one.")
             except ValueError:
@@ -943,7 +943,7 @@ If you did not request this reset, you can ignore this email.
         # Hash the new password
         from bookbagofholding.web.auth import hash_password
         new_hash, algorithm = hash_password(password, 'bcrypt')
-        now = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        now = utcnow().strftime("%Y-%m-%d %H:%M:%S")
 
         # Update password and clear token
         myDB.action(
@@ -1049,7 +1049,7 @@ If you did not request this reset, you can ignore this email.
         import secrets
         import datetime
         token = secrets.token_urlsafe(32)
-        expires = datetime.datetime.utcnow() + datetime.timedelta(hours=1)
+        expires = utcnow() + datetime.timedelta(hours=1)
         expires_str = expires.strftime("%Y-%m-%d %H:%M:%S")
 
         myDB.action('UPDATE users SET PasswordResetToken=?, PasswordResetExpiry=? WHERE UserID=?',
@@ -2457,12 +2457,12 @@ If you did not request this reset, you can ignore this email.
             rows = []
             rowlist = []
             filtered = []
-        finally:
-            mydict = {'iTotalDisplayRecords': len(filtered),
-                      'iTotalRecords': len(rowlist),
-                      'aaData': rows,
-                      }
-            return mydict
+
+        mydict = {'iTotalDisplayRecords': len(filtered),
+                  'iTotalRecords': len(rowlist),
+                  'aaData': rows,
+                  }
+        return mydict
 
     @staticmethod
     def natural_sort(lst, key=lambda s: s, reverse=False):
@@ -3598,12 +3598,12 @@ If you did not request this reset, you can ignore this email.
             logger.error('Unhandled exception in getLog: %s' % traceback.format_exc())
             rows = []
             filtered = []
-        finally:
-            mydict = {'iTotalDisplayRecords': len(filtered),
-                      'iTotalRecords': len(bookbagofholding.LOGLIST),
-                      'aaData': rows,
-                      }
-            return mydict
+
+        mydict = {'iTotalDisplayRecords': len(filtered),
+                  'iTotalRecords': len(bookbagofholding.LOGLIST),
+                  'aaData': rows,
+                  }
+        return mydict
 
     # HISTORY ###########################################################
 
@@ -3692,12 +3692,12 @@ If you did not request this reset, you can ignore this email.
             rows = []
             rowlist = []
             filtered = []
-        finally:
-            mydict = {'iTotalDisplayRecords': len(filtered),
-                      'iTotalRecords': len(rowlist),
-                      'aaData': rows,
-                      }
-            return mydict
+
+        mydict = {'iTotalDisplayRecords': len(filtered),
+                  'iTotalRecords': len(rowlist),
+                  'aaData': rows,
+                  }
+        return mydict
 
     @cherrypy.expose
     def bookdesc(self, bookid=None):
@@ -4067,12 +4067,12 @@ If you did not request this reset, you can ignore this email.
             rows = []
             rowlist = []
             filtered = []
-        finally:
-            mydict = {'iTotalDisplayRecords': len(filtered),
-                      'iTotalRecords': len(rowlist),
-                      'aaData': rows,
-                      }
-            return mydict
+
+        mydict = {'iTotalDisplayRecords': len(filtered),
+                  'iTotalRecords': len(rowlist),
+                  'aaData': rows,
+                  }
+        return mydict
 
     @cherrypy.expose
     def deleteBlocklistItem(self, rowid=None):
@@ -4098,7 +4098,7 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def testprovider(self, **kwargs):
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
-        threading.currentThread().name = "TESTPROVIDER"
+        threading.current_thread().name = "TESTPROVIDER"
         if 'name' in kwargs and kwargs['name']:
             host = ''
             api = ''
@@ -4278,7 +4278,7 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def unmatchedFiles(self, whichStatus=None, library=None, **kwargs):
         """Display the unmatched files page."""
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
 
         if not whichStatus:
             whichStatus = 'Unmatched'
@@ -4385,12 +4385,12 @@ If you did not request this reset, you can ignore this email.
             rows = []
             rowlist = []
             filtered = []
-        finally:
-            mydict = {'iTotalDisplayRecords': len(filtered),
-                      'iTotalRecords': len(rowlist),
-                      'aaData': rows,
-                      }
-            return mydict
+
+        mydict = {'iTotalDisplayRecords': len(filtered),
+                  'iTotalRecords': len(rowlist),
+                  'aaData': rows,
+                  }
+        return mydict
 
     @cherrypy.expose
     @cherrypy.tools.json_out()
@@ -4556,7 +4556,7 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def markUnmatchedFiles(self, action=None, redirect=None, **args):
         """Handle bulk actions on unmatched files."""
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
 
         library = args.get('library', 'eBook')
         whichStatus = args.get('whichStatus', 'Unmatched')
@@ -4688,7 +4688,7 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def testDeluge(self, **kwargs):
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
         if 'host' in kwargs:
             bookbagofholding.CONFIG['DELUGE_HOST'] = kwargs['host']
         if 'base' in kwargs:
@@ -4763,7 +4763,7 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def testSABnzbd(self, **kwargs):
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
         if 'host' in kwargs:
             bookbagofholding.CONFIG['SAB_HOST'] = kwargs['host']
         if 'port' in kwargs:
@@ -4786,7 +4786,7 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def testNZBget(self, **kwargs):
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
         if 'host' in kwargs:
             bookbagofholding.CONFIG['NZBGET_HOST'] = kwargs['host']
         if 'port' in kwargs:
@@ -4807,7 +4807,7 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def testTransmission(self, **kwargs):
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
         if 'host' in kwargs:
             bookbagofholding.CONFIG['TRANSMISSION_HOST'] = kwargs['host']
         if 'base' in kwargs:
@@ -4826,7 +4826,7 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def testqBittorrent(self, **kwargs):
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
         if 'host' in kwargs:
             bookbagofholding.CONFIG['QBITTORRENT_HOST'] = kwargs['host']
         if 'port' in kwargs:
@@ -4845,7 +4845,7 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def testuTorrent(self, **kwargs):
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
         if 'host' in kwargs:
             bookbagofholding.CONFIG['UTORRENT_HOST'] = kwargs['host']
         if 'port' in kwargs:
@@ -4864,7 +4864,7 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def testrTorrent(self, **kwargs):
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
         if 'host' in kwargs:
             bookbagofholding.CONFIG['RTORRENT_HOST'] = kwargs['host']
         if 'dir' in kwargs:
@@ -4883,7 +4883,7 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def testSynology(self, **kwargs):
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
         if 'host' in kwargs:
             bookbagofholding.CONFIG['SYNOLOGY_HOST'] = kwargs['host']
         if 'port' in kwargs:
@@ -4901,7 +4901,7 @@ If you did not request this reset, you can ignore this email.
 
     @cherrypy.expose
     def testCalibredb(self, **kwargs):
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
         cherrypy.response.headers['Content-Type'] = "text/plain"
         if 'prg' in kwargs and kwargs['prg']:
@@ -4916,7 +4916,7 @@ If you did not request this reset, you can ignore this email.
 
     @cherrypy.expose
     def testPreProcessor(self, **kwargs):
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
         if 'prg' in kwargs and kwargs['prg']:
             bookbagofholding.CONFIG['IMP_PREPROCESS'] = kwargs['prg']

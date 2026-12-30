@@ -65,6 +65,38 @@ class TestDBConnectionInit:
         assert db.connection.row_factory == sqlite3.Row
 
 
+class TestDBConnectionClose:
+    """A connection closes as soon as nothing uses it."""
+
+    def test_closes_when_dropped(self, temp_db):
+        db = DBConnection()
+        connection = db.connection
+        connection.execute('SELECT 1')
+        del db
+        with pytest.raises(sqlite3.ProgrammingError):
+            connection.execute('SELECT 1')
+
+    def test_results_outlive_the_connection(self, temp_db):
+        DBConnection().action('CREATE TABLE closing (a)')
+        assert DBConnection().action('INSERT INTO closing VALUES (1)').rowcount == 1
+        assert DBConnection().match('SELECT a FROM closing')['a'] == 1
+        assert [row['a'] for row in DBConnection().select('SELECT a FROM closing')] == [1]
+
+    def test_dropped_by_another_thread(self, temp_db):
+        dbs = [DBConnection()]
+        connection = dbs[0].connection
+        thread = threading.Thread(target=dbs.clear)
+        thread.start()
+        thread.join()
+        assert dbs == []
+        connection.close()
+
+    def test_failed_connection(self, monkeypatch):
+        monkeypatch.setattr(bookbagofholding, 'DBFILE', '/no/such/folder/test.db')
+        with pytest.raises(sqlite3.OperationalError):
+            DBConnection()
+
+
 class TestDBConnectionAction:
     """Tests for DBConnection.action() method."""
 

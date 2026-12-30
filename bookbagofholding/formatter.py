@@ -165,6 +165,11 @@ def now():
     return dtnow.strftime("%Y-%m-%d %H:%M:%S")
 
 
+def utcnow():
+    """ The time in UTC, without a timezone so it compares with the ones in the database """
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
 def today():
     """
     Return todays date in format yyyymmdd

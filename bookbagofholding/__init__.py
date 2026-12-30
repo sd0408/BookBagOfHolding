@@ -815,8 +815,8 @@ def config_write(part=None):
     if part:
         logger.info("Writing config for section [%s]" % part)
 
-    currentname = threading.currentThread().name
-    threading.currentThread().name = "CONFIG_WRITE"
+    currentname = threading.current_thread().name
+    threading.current_thread().name = "CONFIG_WRITE"
     myDB = database.DBConnection()
 
     for key in list(CONFIG_DEFINITIONS.keys()):
@@ -1003,18 +1003,18 @@ def config_write(part=None):
     except Exception as e:
         msg = '{} {} {} {}'.format('Unable to create new config file:', CONFIGFILE, type(e).__name__, str(e))
         logger.warn(msg)
-        threading.currentThread().name = currentname
+        threading.current_thread().name = currentname
         return
     try:
         os.remove(CONFIGFILE + '.bak')
     except OSError as e:
-        if e.errno is not 2:  # doesn't exist is ok
+        if e.errno != 2:  # doesn't exist is ok
             msg = '{} {}{} {} {}'.format(type(e).__name__, 'deleting backup file:', CONFIGFILE, '.bak', e.strerror)
             logger.warn(msg)
     try:
         os.rename(CONFIGFILE, CONFIGFILE + '.bak')
     except OSError as e:
-        if e.errno is not 2:  # doesn't exist is ok as wouldn't exist until first save
+        if e.errno != 2:  # doesn't exist is ok as wouldn't exist until first save
             msg = '{} {} {} {}'.format('Unable to backup config file:', CONFIGFILE, type(e).__name__, e.strerror)
             logger.warn(msg)
     try:
@@ -1029,7 +1029,7 @@ def config_write(part=None):
         msg = 'Config file [%s] %s has been updated' % (CONFIGFILE, part)
         logger.info(msg)
 
-    threading.currentThread().name = currentname
+    threading.current_thread().name = currentname
 
 
 # noinspection PyUnresolvedReferences

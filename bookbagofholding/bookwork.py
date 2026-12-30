@@ -367,8 +367,7 @@ def thingLang(isbn):
             booklang = resp
     except Exception as e:
         logger.error("%s finding language: %s" % (type(e).__name__, str(e)))
-    finally:
-        return booklang
+    return booklang
 
 
 def isbn_from_words(words):

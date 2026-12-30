@@ -42,7 +42,7 @@ def search_book(books=None, library=None):
     """
     # noinspection PyBroadException
     try:
-        threadname = threading.currentThread().name
+        threadname = threading.current_thread().name
         if 'SEARCHALL' in threadname or 'API-SEARCH' in threadname:
             force = True
         else:
@@ -50,9 +50,9 @@ def search_book(books=None, library=None):
 
         if "Thread-" in threadname:
             if not books:
-                threading.currentThread().name = "SEARCHALLBOOKS"
+                threading.current_thread().name = "SEARCHALLBOOKS"
             else:
-                threading.currentThread().name = "SEARCHBOOKS"
+                threading.current_thread().name = "SEARCHBOOKS"
 
         myDB = database.DBConnection()
         searchlist = []
@@ -343,4 +343,4 @@ def search_book(books=None, library=None):
     except Exception:
         logger.error('Unhandled exception in search_book: %s' % traceback.format_exc())
     finally:
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"

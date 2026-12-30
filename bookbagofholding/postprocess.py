@@ -675,14 +675,14 @@ def processDir(reset=False, startdir=None, ignoreclient=False):
         if threadname == 'POSTPROCESS':
             count += 1
 
-    threadname = threading.currentThread().name
+    threadname = threading.current_thread().name
     if threadname == 'POSTPROCESS':
         count -= 1
     if count:
         logger.debug("POSTPROCESS is already running")
         return
 
-    threading.currentThread().name = "POSTPROCESS"
+    threading.current_thread().name = "POSTPROCESS"
     bookbagofholding.POSTPROCESS_UPDATE = True
     # noinspection PyBroadException,PyStatementEffect
     try:
@@ -756,7 +756,7 @@ def processDir(reset=False, startdir=None, ignoreclient=False):
                 downloads = [makeUnicode(item) for item in downloads]
             except OSError as why:
                 logger.error('Could not access directory [%s] %s' % (download_dir, why.strerror))
-                threading.currentThread().name = "WEBSERVER"
+                threading.current_thread().name = "WEBSERVER"
                 return
 
             logger.debug('Found %s file%s in %s' % (len(downloads), plural(len(downloads)), download_dir))
@@ -1179,7 +1179,7 @@ def processDir(reset=False, startdir=None, ignoreclient=False):
 
     finally:
         bookbagofholding.POSTPROCESS_UPDATE = False
-        threading.currentThread().name = threadname
+        threading.current_thread().name = threadname
 
 
 def check_contents(source, downloadid, book_type, title):

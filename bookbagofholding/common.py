@@ -655,9 +655,9 @@ def scheduleJob(action='Start', target=None):
 
 def cron_session_cleanup():
     """Scheduled job to clean up expired sessions."""
-    threadname = threading.currentThread().name
+    threadname = threading.current_thread().name
     if "Thread-" in threadname:
-        threading.currentThread().name = "SESSIONCLEANUP"
+        threading.current_thread().name = "SESSIONCLEANUP"
     try:
         from bookbagofholding.web.auth import cleanup_expired_sessions
         deleted = cleanup_expired_sessions()
@@ -695,9 +695,9 @@ def next_author_update():
 def authorUpdate(restart=True):
     """ Queue an update for the author with the oldest information, if it's overdue """
     from bookbagofholding import metadata_jobs  # which imports us
-    threadname = threading.currentThread().name
+    threadname = threading.current_thread().name
     if "Thread-" in threadname:
-        threading.currentThread().name = "AUTHORUPDATE"
+        threading.current_thread().name = "AUTHORUPDATE"
     # noinspection PyBroadException
     try:
         msg = metadata_jobs.held()

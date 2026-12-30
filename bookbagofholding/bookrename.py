@@ -181,15 +181,15 @@ def audioProcess(bookid, rename=False, playlist=False):
             except Exception as e:
                 logger.error("tinytag %s %s" % (type(e).__name__, str(e)))
                 pass
-            finally:
-                if not abridged:
-                    if audio_file and 'unabridged' in audio_file.lower():
-                        abridged = 'Unabridged'
-                        break
-                if not abridged:
-                    if audio_file and 'abridged' in audio_file.lower():
-                        abridged = 'Abridged'
-                        break
+
+            if not abridged:
+                if audio_file and 'unabridged' in audio_file.lower():
+                    abridged = 'Unabridged'
+                    break
+            if not abridged:
+                if audio_file and 'abridged' in audio_file.lower():
+                    abridged = 'Abridged'
+                    break
 
     logger.debug("%s found %s audiofile%s" % (exists['BookName'], cnt, plural(cnt)))
 
