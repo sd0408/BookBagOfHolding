@@ -16,7 +16,7 @@ Bookbag of Holding is an open-source book/magazine metadata aggregation and down
 |------|---------|
 | **Entry Point** | `BookBagOfHolding.py` |
 | **Config File** | `config.ini` (INI format) |
-| **Database** | SQLite 3 with WAL mode (schema version 55) |
+| **Database** | SQLite 3 with WAL mode (schema version 56) |
 | **Web Framework** | CherryPy + Mako templates |
 | **Scheduler** | APScheduler |
 | **Python Version** | Python 3.10+ |
@@ -84,7 +84,7 @@ BookBagOfHolding/
 │   ├── webServe.py               # Web interface routes (226KB, 154+ handlers)
 │   ├── api.py                    # REST API endpoints (100+ commands)
 │   ├── database.py               # SQLite abstraction layer
-│   ├── dbupgrade.py              # Schema versioning (v1-v55)
+│   ├── dbupgrade.py              # Schema versioning (v1-v56)
 │   ├── common.py                 # Utilities & scheduler management
 │   ├── logger.py                 # Rotating log system
 │   ├── cache.py                  # HTTP caching & requests
@@ -105,6 +105,7 @@ BookBagOfHolding/
 │   │   ├── sources.py            # The list of sources, asked in order
 │   │   ├── search.py             # Ranks what the sources find for a search
 │   │   ├── migrate.py            # Moves an existing library to another source, with a report and undo
+│   │   ├── cleanup.py            # Deletes books that the new source doesn't know and that aren't on disk
 │   │   └── library.py            # Saves books from the sources in the database
 │   │
 │   ├── # Search & Providers
@@ -269,7 +270,7 @@ BookBagOfHolding.py
 
 ## Database Schema
 
-**Database Version:** 55 (stored as `PRAGMA user_version`)
+**Database Version:** 56 (stored as `PRAGMA user_version`)
 
 ### Core Tables
 
@@ -388,6 +389,7 @@ SendTo          TEXT          -- Email destination
 - **book_ids** - IDs of our books at the sources (FK → books). One book can have several, and several can share one
 - **author_ids** - IDs of our authors at the sources, and when we last loaded their books from each (FK → authors)
 - **library_update**, **library_checks**, **library_check_books** - Progress and report of moving the library to another source (see metadata/migrate.py)
+- **cleanup_books**, **deleted_books** - Which unmatched books are on disk, and what was deleted, so it isn't added again (see metadata/cleanup.py)
 - **book_reviews** - Books that may be the same as one we have, until an admin decides
 
 ---
@@ -857,7 +859,7 @@ See [UNITTESTING.md](UNITTESTING.md) for details.
 
 ## Version History
 
-- **Database Schema:** v55 (current)
+- **Database Schema:** v56 (current)
 - **Branch:** master
 - Auto-updates from GitLab repository
 

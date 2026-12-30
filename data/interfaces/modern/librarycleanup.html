@@ -1,0 +1,258 @@
+<%inherit file="base.html" />
+<%
+    current_page = 'libraryupdate'
+%>
+<%def name="headIncludes()">
+</%def>
+<%def name="styleIncludes()">
+.ll-update-text p { margin-bottom: 0.75rem; max-width: 760px; }
+.ll-update-actions { display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+.ll-cleanup-group { display: flex; gap: 0.75rem; align-items: baseline; margin: 0.5rem 0; max-width: 760px; }
+.ll-cleanup-group strong { min-width: 4rem; text-align: right; }
+.ll-cleanup-group input, .ll-cleanup-group .ll-cleanup-no-box { width: 1rem; margin: 0; flex: none; }
+.ll-cleanup-note { word-break: break-word; font-size: 0.8125rem; }
+</%def>
+<%def name="body()">
+    <div class="ll-page-header">
+        <div class="ll-page-header-content">
+            <h1 class="ll-page-title">${title}</h1>
+            <p class="ll-page-subtitle">Delete the books that were not found and that you have no file of</p>
+        </div>
+    </div>
+
+    <div class="ll-card" style="margin-bottom: 1.5rem;">
+        <div class="ll-card-body ll-update-text">
+            <div id="cleanupText" role="status"></div>
+            <div class="ll-hidden" id="cleanupGroups">
+                <div class="ll-cleanup-group">
+                    <input type="checkbox" id="group-missing" value="missing" checked>
+                    <strong id="count-missing"></strong>
+                    <label for="group-missing">are not in your library folders. This includes books that are marked as Wanted.</label>
+                </div>
+                <div class="ll-cleanup-group">
+                    <input type="checkbox" id="group-author" value="author">
+                    <strong id="count-author"></strong>
+                    <label for="group-author">are not in your folders either, but none of the books by their author were found. That may mean that the author was not recognized. Authors without any books disappear from Bookbag as well.</label>
+                </div>
+                <div class="ll-cleanup-group">
+                    <input type="checkbox" id="group-chosen" value="chosen">
+                    <strong id="count-chosen"></strong>
+                    <label for="group-chosen">are not in your folders, but were edited by hand, are marked as owned, or are on the reading list of a user.</label>
+                </div>
+                <div class="ll-cleanup-group">
+                    <input type="checkbox" id="group-similar" value="similar">
+                    <strong id="count-similar"></strong>
+                    <label for="group-similar">look like a file in your folders that Bookbag has not linked to a book.</label>
+                </div>
+                <div class="ll-cleanup-group">
+                    <span class="ll-cleanup-no-box"></span>
+                    <strong id="count-file"></strong>
+                    <span>are in your library or being downloaded. These are never deleted.</span>
+                </div>
+            </div>
+            <div class="ll-update-actions" id="cleanupActions"></div>
+        </div>
+    </div>
+
+    <div class="ll-hidden" id="cleanupReport">
+        <div class="ll-toolbar">
+            <div class="ll-toolbar-left">
+                <label for="reportShow" class="ll-toolbar-label">Show:</label>
+                <select id="reportShow" class="ll-select" style="width: auto;">
+                    <option value="missing">Not in your folders</option>
+                    <option value="author">Author not found</option>
+                    <option value="chosen">Edited, owned or on a reading list</option>
+                    <option value="similar">Look like a file</option>
+                    <option value="file">In your library</option>
+                </select>
+            </div>
+            <div class="ll-toolbar-right">
+                <input type="search" id="reportSearch" class="ll-input" placeholder="Search titles and authors..." aria-label="Search titles and authors">
+            </div>
+        </div>
+        <div class="ll-card">
+            <div class="ll-card-body ll-card-body-flush">
+                <div class="table-responsive">
+                    <table class="ll-table">
+                        <thead><tr><th>Author</th><th>Book</th><th>eBook</th><th>AudioBook</th><th>Details</th><th></th></tr></thead>
+                        <tbody id="reportRows"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 1rem; margin-top: 1rem;">
+            <button type="button" class="ll-btn ll-btn-secondary ll-btn-sm" id="reportPrev">Previous</button>
+            <button type="button" class="ll-btn ll-btn-secondary ll-btn-sm" id="reportNext">Next</button>
+            <span class="ll-text-muted" id="reportCount"></span>
+        </div>
+    </div>
+</%def>
+<%def name="javascriptIncludes()">
+<script>
+(function() {
+    'use strict';
+
+    var GROUPS = ['missing', 'author', 'chosen', 'similar'];
+    var start = 0;
+    var latest = 0;
+    var searchTimer = null;
+    var shownActions = '';
+    var confirming = false;
+    var data = null;
+
+    function el(id) { return document.getElementById(id); }
+
+    function escapeHtml(text) {
+        var div = document.createElement('div');
+        div.textContent = text || '';
+        return div.innerHTML;
+    }
+
+    function number(value) { return Number(value || 0).toLocaleString(); }
+
+    function books(value) { return number(value) + (value === 1 ? ' book' : ' books'); }
+
+    function selected() {
+        return GROUPS.filter(function(group) { return el('group-' + group).checked; });
+    }
+
+    function describe() {
+        var text = [];
+        var actions = [];
+        var count = selected().reduce(function(sum, group) { return sum + data.groups[group] - data.kept[group]; }, 0);
+        if (data.error) text.push('<strong>' + escapeHtml(data.error) + '</strong>');
+        if (data.message) text.push('<strong>' + escapeHtml(data.message) + '</strong>');
+        if (data.step) {
+            confirming = false;
+            var progress = data.total ? ' ' + number(data.done) + ' of ' + number(data.total) + ' books are done.' : '';
+            text.push({ check: 'Bookbag is looking for the books in your library folders. Nothing changes during the check.',
+                        delete: 'Bookbag is checking your folders again, and then deletes the books.',
+                        undo: 'Bookbag is putting the books back.' }[data.step] + progress);
+        } else if (data.problem) {
+            text.push(escapeHtml(data.problem) + ' <a href="libraryUpdate">Go to Library Update</a>');
+        } else {
+            if (data.checked) {
+                text.push('This is what the check of ' + new Date(data.checked * 1000).toLocaleString() + ' found about the books that ' +
+                    escapeHtml(data.source || 'the new source') + ' does not know. Choose what to delete.');
+            } else {
+                text.push('Bookbag can look in your eBook and AudioBook folders for the books that ' + escapeHtml(data.source || 'the new source') +
+                    ' does not know. You see the list before anything is deleted.');
+            }
+            if (confirming) {
+                text.push('Bookbag will check your folders again, make a backup of the database, and then delete ' + books(count) +
+                    ' from its list. Your files are not touched, and the books do not come back when their authors are refreshed.');
+                actions.push(['delete', 'Yes, delete ' + books(count), 'danger']);
+                actions.push(['no', 'Do not delete', 'secondary']);
+            } else {
+                if (count) actions.push(['ask', 'Delete ' + books(count), 'danger']);
+                actions.push(['check', data.checked ? 'Check again' : 'Check my folders', data.checked ? 'secondary' : 'primary']);
+                if (data.undo) {
+                    text.push(books(data.undo) + (data.undo === 1 ? ' was' : ' were') + ' deleted last time. Undo puts them back from ' +
+                        escapeHtml(data.backup) + ', which is next to your database.');
+                    actions.push(['undo', 'Undo', 'secondary']);
+                }
+            }
+        }
+        el('cleanupText').innerHTML = text.map(function(line) { return '<p>' + line + '</p>'; }).join('');
+        GROUPS.concat('file').forEach(function(group) { el('count-' + group).textContent = number(data.groups[group]); });
+        var html = actions.map(function(action) {
+            return '<button type="button" class="ll-btn ll-btn-' + action[2] + '" data-action="' + action[0] + '">' + action[1] + '</button>';
+        }).join('');
+        if (html !== shownActions) {  // so a click isn't lost while we refresh
+            el('cleanupActions').innerHTML = html;
+            shownActions = html;
+        }
+        var ready = data.checked && !data.step;
+        el('cleanupGroups').classList.toggle('ll-hidden', !ready);
+        el('cleanupReport').classList.toggle('ll-hidden', !ready);
+    }
+
+    function row(book) {
+        var button = el('reportShow').value === 'file' ? '' :
+            '<button type="button" class="ll-btn ll-btn-secondary ll-btn-sm" data-keep="' + (book.Keep ? 'unkeep' : 'keep') + '" data-book="' +
+            escapeHtml(book.BookID).replace(/"/g, '&quot;') + '">' + (book.Keep ? 'Do not keep' : 'Keep') + '</button>';
+        return '<tr><td><a href="authorPage?AuthorID=' + encodeURIComponent(book.AuthorID) + '">' + escapeHtml(book.AuthorName) + '</a></td><td>' +
+            escapeHtml(book.BookName) + '</td><td>' + escapeHtml(book.Status) + '</td><td>' + escapeHtml(book.AudioStatus) +
+            '</td><td class="ll-cleanup-note">' + (book.Keep ? '<strong>You keep this one.</strong> ' : '') + escapeHtml(book.Note) +
+            '</td><td>' + button + '</td></tr>';
+    }
+
+    function load() {
+        var request = ++latest;
+        $.ajax({
+            url: 'getLibraryCleanup',
+            data: { show: el('reportShow').value, search: el('reportSearch').value, start: start },
+            dataType: 'json',
+            cache: false,
+            success: function(answer) {
+                if (request !== latest || !answer.groups) return;  // the filter has changed since
+                data = answer;
+                describe();
+                el('reportRows').innerHTML = data.rows.map(row).join('') ||
+                    '<tr><td colspan="6" class="text-center">Nothing to show.</td></tr>';
+                el('reportCount').textContent = data.rows.length ?
+                    (start + 1) + ' to ' + (start + data.rows.length) + ' of ' + number(data.total) : '';
+                el('reportPrev').disabled = !start;
+                el('reportNext').disabled = start + data.rows.length >= data.total;
+            }
+        });
+    }
+
+    function first() { start = 0; load(); }
+
+    function post(params, done) {
+        $.post('libraryCleanupAction', params)
+            .done(function(response) {
+                if (response.message && window.llToast) window.llToast.show(response.message, 'error');
+            })
+            .fail(function() {
+                if (window.llToast) window.llToast.show('That did not work.', 'error');
+            })
+            .always(done);
+    }
+
+    GROUPS.forEach(function(group) {
+        el('group-' + group).addEventListener('change', function() {
+            confirming = false;
+            if (data) describe();
+        });
+    });
+    el('reportShow').addEventListener('change', first);
+    el('reportSearch').addEventListener('input', function() {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(first, 300);
+    });
+    el('reportPrev').addEventListener('click', function() {
+        start = Math.max(0, start - data.page);
+        load();
+    });
+    el('reportNext').addEventListener('click', function() {
+        start += data.page;
+        load();
+    });
+    el('reportRows').addEventListener('click', function(e) {
+        var target = e.target.closest('button[data-keep]');
+        if (!target) return;
+        target.disabled = true;
+        confirming = false;
+        post({ action: target.dataset.keep, bookid: target.dataset.book }, load);
+    });
+    el('cleanupActions').addEventListener('click', function(e) {
+        var target = e.target.closest('button[data-action]');
+        if (!target) return;
+        var action = target.dataset.action;
+        if (action === 'ask' || action === 'no') {
+            confirming = action === 'ask';
+            describe();
+            return;
+        }
+        target.disabled = true;
+        confirming = false;
+        post({ action: action, groups: selected().join(',') }, function() { shownActions = ''; first(); });
+    });
+
+    document.addEventListener('DOMContentLoaded', load);
+    setInterval(function() { if (!document.hidden) load(); }, 3000);
+})();
+</script>
+</%def>

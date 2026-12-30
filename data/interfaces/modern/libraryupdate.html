@@ -135,6 +135,9 @@
                 actions.push(['check', 'Check my library', 'primary']);
             }
         }
+        if ((data.step === 'checked' || data.step === 'updated') && data.books.unmatched) {
+            text.push('<a href="libraryCleanup">Clean up the books that were not found</a> to delete the ones that you have no file of.');
+        }
         if (data.books.uncertain && (data.step === 'checked' || data.step === 'updated')) {
             text.push('<strong>' + number(data.books.uncertain) + ' books need your answer</strong>, because they may be the same as one at ' + source +
                 '. Choose <a href="#" id="showUncertain">Books to review</a> below, or use the <a href="bookMatches">Book Matches</a> page. You can do this before or after the update.');
