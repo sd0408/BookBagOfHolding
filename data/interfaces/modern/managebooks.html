@@ -18,17 +18,7 @@
         </div>
         <div class="ll-page-header-actions">
             %if perm&bookbagofholding.perm_search:
-            <div class="ll-search-form">
-                <form action="search" method="get" style="display: flex; gap: 0.5rem;">
-                    <input type="text" name="name" class="ll-input" placeholder="Title / Author / ISBN" style="width: 200px;">
-                    <button type="submit" class="ll-btn ll-btn-primary">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
-                            <circle cx="11" cy="11" r="8"></circle>
-                            <path d="m21 21-4.3-4.3"></path>
-                        </svg>
-                    </button>
-                </form>
-            </div>
+            <%include file="searchform.html"/>
             %endif
         </div>
     </div>

@@ -33,8 +33,9 @@ from fuzzywuzzy import fuzz
 GOOD_MATCH = 85  # out of 100, if a source has a result this good we don't ask the next one
 
 
-def search(searchterm):
+def search(searchterm, source=sources.AUTOMATIC):
     """ Search for a searchterm. Returns (results, error), best results first.
+        source is the name of a source, to ask only that one.
         Bookbag of Holding searches use <ll> to separate title from author in searchterm.
         If this token isn't present, it's an isbn or searchterm as supplied by user
     """
@@ -46,7 +47,7 @@ def search(searchterm):
         def good_enough(found):
             return any(wanted(book, query) and score(book, query) >= GOOD_MATCH for book in found)
 
-        answer = sources.search(query, good_enough)
+        answer = sources.search(query, good_enough, source)
         books = [book for book in answer.books if wanted(book, query)]
         # the best first, so that's the one we keep of any duplicates
         books = merge(sorted(books, key=lambda book: order(book, query), reverse=True))

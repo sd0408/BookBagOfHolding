@@ -96,6 +96,27 @@ def test_search_continues_until_there_is_a_good_match(use):
     assert len(search(good=False).books) == 2
 
 
+@pytest.mark.parametrize('answer, state, status, asked', [
+    (HIT, READY, FOUND, 1), (MISS, READY, NOT_FOUND, 1), (ERROR, READY, FAILED, 1), (HIT, UNSET, LIMITED, 0)])
+def test_search_one_source(use, answer, state, status, asked):
+    """ The others are never asked, not even if it has no answer """
+    others = Fake('a', HIT), Fake('c', HIT)
+    chosen = Fake('b', answer, state)
+    use(others[0], chosen, others[1])
+    assert sources.search(Query('x'), lambda books: False, 'b').status == status
+    assert chosen.asked == asked and not any(other.asked for other in others)
+
+
+@pytest.mark.parametrize('order, name, expected', [
+    ('openlibrary, hardcover', '', 'hardcover'), ('openlibrary, hardcover', 'openlibrary', 'openlibrary'),
+    ('openlibrary, hardcover', 'automatic', 'automatic'), ('openlibrary, hardcover', 'google', 'hardcover'),
+    ('google, openlibrary', '', 'google'), ('google', 'automatic', 'google')])
+def test_choice(monkeypatch, order, name, expected):
+    """ Hardcover unless they chose another one that we use """
+    monkeypatch.setitem(bookbagofholding.CONFIG, 'SOURCE_ORDER', order)
+    assert sources.choice(name) == expected
+
+
 @pytest.mark.parametrize('states, status, error', [
     ((UNSET, READY), NOT_FOUND, ''), ((REJECTED, READY), LIMITED, 'rejected'), ((PAUSED, READY), LIMITED, 'later'),
     ((UNSET, REJECTED), LIMITED, 'rejected'), ((UNSET, UNSET), LIMITED, 'no key')])

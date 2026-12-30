@@ -24,6 +24,15 @@
             <p class="ll-page-subtitle">Browse and manage your ebook library</p>
         </div>
         <div class="ll-page-header-actions">
+            %if perm&bookbagofholding.perm_search:
+            <a href="searchForAuthor" class="ll-btn ll-btn-primary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+                Add Book
+            </a>
+            %endif
             %if perm&bookbagofholding.perm_force:
             <a href="forceSearch?source=books" class="ll-btn ll-btn-secondary">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">

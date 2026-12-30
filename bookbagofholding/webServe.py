@@ -13,6 +13,7 @@
 
 import datetime
 import hashlib
+import html
 import os
 import random
 import re
@@ -40,7 +41,7 @@ from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, 
     safe_unicode, cleanName, surnameFirst, sortDefinite, getList, makeUnicode, makeBytestr, md5_utf8, dateFormat, \
     check_year, dispName
 from bookbagofholding.images import getBookCover, createMagCover
-from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, search_for, \
+from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, \
     search_with_error, import_book, job_message, author_notice
 from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, UNFINISHED, held, list_jobs, release
 from bookbagofholding.librarysync import LibraryScan
@@ -1437,7 +1438,7 @@ If you did not request this reset, you can ignore this email.
     # SEARCH ############################################################
 
     @cherrypy.expose
-    def search(self, name):
+    def search(self, name=None, source=''):
         self.label_thread('SEARCH')
         if not name:
             raise cherrypy.HTTPRedirect("home")
@@ -1458,9 +1459,11 @@ If you did not request this reset, you can ignore this email.
         for item in booksearch:
             booklist.append(item['BookID'])
 
-        searchresults, searcherror = search_with_error(name)
-        return serve_template(templatename="searchresults.html", title='Search Results: "' + name + '"',
-                              searcherror=searcherror,
+        source = sources.choice(source)
+        searchresults, searcherror = search_with_error(name, source)
+        return serve_template(templatename="searchresults.html",
+                              title='Search Results: "' + html.escape(name) + '"',
+                              searchname=name, searchsource=source, searcherror=searcherror,
                               searchresults=searchresults, authorlist=authorlist, loadlist=loadlist,
                               booklist=booklist, booksearch=booksearch)
 
@@ -1734,7 +1737,7 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def searchForAuthor(self):
         """Serve the author search page."""
-        return serve_template(templatename="searchForAuthor.html", title="Search for Author",
+        return serve_template(templatename="searchForAuthor.html", title="Search for Authors and Books",
                               current_page='authors')
 
     @cherrypy.expose
@@ -4405,16 +4408,17 @@ If you did not request this reset, you can ignore this email.
 
     @cherrypy.expose
     @cherrypy.tools.json_out()
-    def searchGoogleBooksForAuthor(self, query=None, authorid=None, **kwargs):
-        """Search Google Books for books to add to author."""
+    def searchSourceForAuthor(self, query=None, authorid=None, source='', **kwargs):
+        """Search one of the metadata sources for books to add to author."""
         if not query or len(query) < 2:
             return {'success': False, 'error': 'Query too short'}
 
         try:
-            # Search Google Books
-            results = search_for(query)
+            results, problem = search_with_error(query, sources.choice(source))
 
             if not results:
+                if problem:
+                    return {'success': False, 'error': problem}
                 return {'success': True, 'results': []}
 
             myDB = database.DBConnection()
@@ -4448,7 +4452,7 @@ If you did not request this reset, you can ignore this email.
             return {'success': True, 'results': books}
 
         except Exception as e:
-            logger.error('searchGoogleBooksForAuthor error: %s' % str(e))
+            logger.error('searchSourceForAuthor error: %s' % str(e))
             return {'success': False, 'error': str(e)}
 
     @cherrypy.expose

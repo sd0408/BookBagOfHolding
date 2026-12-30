@@ -1225,6 +1225,37 @@ class TestGoogleBooksPausePages:
         assert 'may be incomplete' in page and 'Sabriel' in page
         assert 'may be incomplete' not in self.search(web, [self.BOOK], '')
 
+    @pytest.mark.parametrize('source, expected', [
+        ('', 'hardcover'), ('openlibrary', 'openlibrary'), ('automatic', 'automatic'), ('nonsense', 'hardcover')])
+    def test_search_asks_the_chosen_source(self, web, source, expected):
+        bookbagofholding.CONFIG['SOURCE_ORDER'] = 'hardcover, openlibrary, google'
+        with patch('bookbagofholding.webServe.search_with_error', return_value=([], '')) as ask:
+            page = web.search('sab"riel <b>', source)
+            web.searchSourceForAuthor('sabriel', 'a1', source)
+        assert [call.args[1] for call in ask.call_args_list] == [expected, expected]
+        assert '<option value="%s" selected>' % expected in page and page.count(' selected>') == 1
+        assert 'value="sab&#34;riel &lt;b&gt;"' in page and '<b>' not in page
+
+    def test_search_pages_have_the_sources(self, web):
+        bookbagofholding.CONFIG.update({'TOGGLES': 1, 'DELAYSEARCH': 0, 'BOOK_IMG': 1})
+        bookbagofholding.CONFIG['SOURCE_ORDER'] = 'hardcover, openlibrary, google'
+        for page in (web.searchForAuthor(), web.manage()):
+            assert '<option value="hardcover" selected>' in page
+            assert 'Open Library' in page and 'Google Books' in page and 'Automatic' in page
+
+    def test_add_book_button_only_for_new_books(self, web):
+        button = 'data-bookid="b1"'
+        assert button in self.search(web, [self.BOOK], '')
+        DBConnection().action('INSERT INTO authors (AuthorID, AuthorName) VALUES ("a1", "Garth Nix")')
+        DBConnection().action('INSERT INTO books (BookID, AuthorID, BookName) VALUES ("b1", "a1", "Sabriel")')
+        assert button not in self.search(web, [self.BOOK], '')
+
+    def test_author_page_search_says_why_it_failed(self, web):
+        with patch('bookbagofholding.webServe.search_with_error', return_value=([], self.ERROR)):
+            assert web.searchSourceForAuthor('sabriel', 'a1') == {'success': False, 'error': self.ERROR}
+        with patch('bookbagofholding.webServe.search_with_error', return_value=([], '')):
+            assert web.searchSourceForAuthor('sabriel', 'a1') == {'success': True, 'results': []}
+
     def test_bulk_add_page_has_waiting_list(self, web):
         page = web.bulkAddAuthors()
         assert 'id="waitingList"' in page
