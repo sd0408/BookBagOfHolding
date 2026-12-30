@@ -102,6 +102,20 @@ def test_marked_as_collection(title, subtitle, number, authors, expected):
     assert [book.collection for book in books] == [expected, False, False, False]
 
 
+@pytest.mark.parametrize('title, other, same', [
+    ('Voyagers', 'Voyagers II', False), ('Voyagers 2', 'Voyagers II. The Alien Within', True),
+    ('Raksura, Volume Two', 'Raksura Vol. 2', True), ('The Two Towers', 'Towers', True),
+    ('Dune', 'Dune. The Graphic Novel', False)])
+def test_variant(title, other, same):
+    assert (matching.variant(title) == matching.variant(other)) is same
+
+
+def test_merge_keeps_volumes_with_the_same_isbn():
+    books = [Book('a', number, title=title, author='Ben Bova', isbn='9780812500769')
+             for number, title in (('1', 'Voyagers II'), ('2', 'Voyagers'), ('3', 'Voyagers I'))]
+    assert [book.id for book in matching.merge(books)] == ['1', '2']
+
+
 def test_merge():
     books = [Book('a', '1', title='Dune', author='Frank Herbert', isbn='0441172717', pages=600),
              Book('b', '2', title='Dune: Deluxe Edition', author='Frank Herbert', isbns=['9780441172719'],

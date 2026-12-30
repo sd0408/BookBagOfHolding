@@ -61,6 +61,10 @@ PLAIN_SUBTITLE = re.compile(r'(a|an|the)( \w+){0,4} (novels?|thriller|mystery|st
 OTHER_KIND = {'graphic', 'comic', 'comics', 'manga', 'dramatized', 'dramatised', 'coloring', 'colouring', 'companion',
               'annotated', 'annotations', 'quotes', 'screenplay', 'workbook', 'summary', 'guide', 'abridged', 'part'}
 
+# the position is the number, without the roman ones that are often something else
+ROMAN = ('', '', 'ii', 'iii', 'iv', '', 'vi', 'vii', 'viii', 'ix')
+NUMBERS = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten')
+
 
 def edition_key(title, subtitle='', series=''):
     """ Like title_key, but without a subtitle that is only the series or the kind of book. The
@@ -77,7 +81,17 @@ def edition_key(title, subtitle='', series=''):
 
 def variant(title):
     """ If this is different for two titles it's another volume, or another kind of book """
-    return sorted(word for word in normalise(title).split() if word.isdigit() or word in OTHER_KIND)
+    words = []
+    before = ''
+    for word in normalise(title).split():
+        if word in ROMAN:
+            word = str(ROMAN.index(word))
+        elif word in NUMBERS and before in ('volume', 'vol', 'book', 'part'):
+            word = str(NUMBERS.index(word))
+        if word.isdigit() or word in OTHER_KIND:
+            words.append(word)
+        before = word
+    return sorted(words)
 
 
 def is_collection(book):
@@ -112,7 +126,8 @@ def merge(books):
         same = None
         for key in keys:
             for other in index.get(key, []):
-                if author_score(book.author, other.author) >= SAME_AUTHOR:
+                # sources sometimes have the isbn of one volume with another
+                if author_score(book.author, other.author) >= SAME_AUTHOR and variant(book.title) == variant(other.title):
                     same = other
                     break
             if same:

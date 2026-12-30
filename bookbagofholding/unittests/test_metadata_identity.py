@@ -72,6 +72,7 @@ def test_edition_key_leaves_out_the_series():
     ('Sabriel', '', book('hc:1', 'Sabriel!'), ['b1'], ''),
     ('Sabriel (Old Kingdom 1)', '', book('hc:1', 'Sabriel'), ['b1'], ''),
     ('Sabriel. A Novel', '', book('hc:1', 'Sabriel'), ['b1'], ''),
+    ('Old Kingdom. Sabriel', '', book('hc:1', 'Sabriel', series='The Old Kingdom'), ['b1'], ''),
     ('Sabriel. The Beginning', '0064471837', book('hc:1', 'Sabriel', isbns=['9780064471831']), ['b1'], ''),
     ('Sabriel. The Graphic Novel', '0064471837', book('hc:1', 'Sabriel', isbns=['9780064471831']), [], 'b1'),
     ('Unrelated', '0064471837', book('hc:1', 'Sabriel', isbns=['9780064471831']), [], 'b1'),
