@@ -32,18 +32,12 @@ from datetime import datetime, timedelta
 from enum import IntFlag
 from typing import Optional, Tuple
 
+import bcrypt
 import cherrypy
 
 import bookbagofholding
 from bookbagofholding import database
 from bookbagofholding.formatter import utcnow
-
-# Try to import bcrypt for secure password hashing
-try:
-    import bcrypt
-    BCRYPT_AVAILABLE = True
-except ImportError:
-    BCRYPT_AVAILABLE = False
 
 
 class Permission(IntFlag):
@@ -92,33 +86,21 @@ AVAILABLE_ROLES = [
 # Password Functions
 # =============================================================================
 
-def hash_password(password: str, algorithm: str = 'bcrypt') -> Tuple[str, str]:
-    """Hash a password using bcrypt (preferred) or MD5 (fallback).
+def _bcrypt_bytes(password: str) -> bytes:
+    """bcrypt only looks at the first 72 bytes, and newer versions refuse to take more."""
+    return password.encode('utf-8')[:72]
+
+
+def hash_password(password: str) -> Tuple[str, str]:
+    """Hash a password with bcrypt.
 
     Args:
         password: The plaintext password
-        algorithm: 'bcrypt' (default) or 'md5'
 
     Returns:
         Tuple of (hash, algorithm_used)
     """
-    if algorithm == 'bcrypt' and BCRYPT_AVAILABLE:
-        hashed = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt())
-        return hashed.decode('utf-8'), 'bcrypt'
-    # Fallback to MD5
-    return hashlib.md5(password.encode('utf-8')).hexdigest(), 'md5'
-
-
-def hash_password_md5(password: str) -> str:
-    """Hash a password using MD5 (legacy support).
-
-    Args:
-        password: The plaintext password
-
-    Returns:
-        The MD5 hex digest of the password
-    """
-    return hashlib.md5(password.encode('utf-8')).hexdigest()
+    return bcrypt.hashpw(_bcrypt_bytes(password), bcrypt.gensalt()).decode('utf-8'), 'bcrypt'
 
 
 def verify_password(password: str, stored_hash: str, algorithm: str = 'md5') -> bool:
@@ -134,12 +116,12 @@ def verify_password(password: str, stored_hash: str, algorithm: str = 'md5') -> 
     Returns:
         True if the password matches
     """
-    if algorithm == 'bcrypt' and BCRYPT_AVAILABLE:
+    if algorithm == 'bcrypt':
         try:
-            return bcrypt.checkpw(password.encode('utf-8'), stored_hash.encode('utf-8'))
+            return bcrypt.checkpw(_bcrypt_bytes(password), stored_hash.encode('utf-8'))
         except (ValueError, TypeError):
             return False
-    # MD5 comparison
+    # Accounts from before bcrypt, until they next sign in
     return hashlib.md5(password.encode('utf-8')).hexdigest() == stored_hash
 
 

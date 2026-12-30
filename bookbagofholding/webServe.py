@@ -39,7 +39,7 @@ from bookbagofholding.common import showJobs, showStats, restartJobs, clearLog, 
 from bookbagofholding.csvfile import import_CSV, export_CSV, dump_table, restore_table
 from bookbagofholding.downloadmethods import NZBDownloadMethod, TORDownloadMethod, DirectDownloadMethod
 from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, today, check_int, replace_all, \
-    safe_unicode, cleanName, surnameFirst, sortDefinite, getList, makeUnicode, makeBytestr, md5_utf8, dateFormat, \
+    safe_unicode, cleanName, surnameFirst, sortDefinite, getList, makeUnicode, makeBytestr, dateFormat, \
     check_year, dispName, utcnow
 from bookbagofholding.images import getBookCover, createMagCover
 from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, \
@@ -790,7 +790,7 @@ class WebInterface(object):
         # Optionally upgrade MD5 password to bcrypt on successful login
         if algorithm == 'md5':
             try:
-                new_hash, new_algorithm = hash_password(password, 'bcrypt')
+                new_hash, new_algorithm = hash_password(password)
                 if new_algorithm == 'bcrypt':
                     myDB.action('UPDATE users SET Password=?, PasswordAlgorithm=?, PasswordChangedAt=? WHERE UserID=?',
                                 (new_hash, new_algorithm, datetime.datetime.now().isoformat(), user['UserID']))
@@ -1019,11 +1019,13 @@ class WebInterface(object):
                 role = get_role_from_permissions(perms)
             now_time = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
+            from bookbagofholding.web.auth import hash_password
+            pwd_hash, algorithm = hash_password(kwargs['password'])
             cmd = 'INSERT into users (UserID, UserName, Name, Password, Email, Perms, Role, CreatedAt, PasswordAlgorithm)'
             cmd += ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
             myDB.action(cmd, (pwd_generator(), kwargs['username'], kwargs['fullname'],
-                              md5_utf8(kwargs['password']), kwargs['email'], perms,
-                              role, now_time, 'md5'))
+                              pwd_hash, kwargs['email'], perms,
+                              role, now_time, algorithm))
             msg = "New user added: %s: %s" % (kwargs['username'], perm_msg)
             cnt = myDB.match("select count(*) as counter from users")
             if cnt['counter'] > 1:

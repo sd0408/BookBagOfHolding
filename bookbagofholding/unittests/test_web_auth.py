@@ -31,16 +31,20 @@ class TestPasswordHashing:
         assert len(result_hash) == 60  # bcrypt hash is 60 chars
         assert result_hash.startswith('$2b$')  # bcrypt prefix
 
-    def test_hash_password_md5_legacy_function(self):
-        """hash_password_md5 should return just the hash string."""
-        from bookbagofholding.web.auth import hash_password_md5
+    def test_long_passwords(self):
+        """bcrypt itself refuses more than 72 bytes."""
+        from bookbagofholding.web.auth import hash_password, verify_password
 
-        password = "testpassword"
-        expected = hashlib.md5(password.encode('utf-8')).hexdigest()
+        password = "é" * 60
+        assert verify_password(password, *hash_password(password))
+        assert not verify_password("x" + password, *hash_password(password))
 
-        result = hash_password_md5(password)
-        assert result == expected
-        assert len(result) == 32
+    def test_accounts_from_before_bcrypt_can_sign_in(self):
+        from bookbagofholding.web.auth import verify_password
+
+        stored = hashlib.md5(b"testpassword").hexdigest()
+        assert verify_password("testpassword", stored, 'md5')
+        assert not verify_password("wrong", stored, 'md5')
 
     def test_hash_password_different_for_different_passwords(self):
         """hash_password should return different hashes for different passwords."""

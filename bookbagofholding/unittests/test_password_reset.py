@@ -149,6 +149,12 @@ def test_admin_sets_a_password(web, name):
     assert auth.get_user_by_session(web.sessions['boss'])
 
 
+def test_new_users_get_a_strong_hash(web):
+    web.session = web.sessions['boss']
+    assert 'New user added' in web.admin_users(**dict(NEW_USER, email='m@example.com'))
+    assert user('mallory')['PasswordAlgorithm'] == 'bcrypt' and can_sign_in('mallory', NEW)
+
+
 class TestCommandLine:
     @staticmethod
     def run(datadir, name):
