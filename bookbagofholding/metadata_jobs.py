@@ -112,8 +112,9 @@ def enqueue(job_type, key, title, params=None, priority=PRIORITY_USER, requester
             jobid = job['JobID']
             params = dict(json.loads(job['Params']), **(params or {}))
             # don't touch Status, the worker may have changed it since we looked
-            myDB.action('UPDATE metadata_jobs SET Params=?, Priority=min(Priority, ?), Updated=? WHERE JobID=?',
-                        (json.dumps(params, sort_keys=True), priority, now, jobid))
+            myDB.action('UPDATE metadata_jobs SET Params=?, Priority=min(Priority, ?), Updated=?, '
+                        'Requester=CASE WHEN Requester="" THEN ? ELSE Requester END WHERE JobID=?',
+                        (json.dumps(params, sort_keys=True), priority, now, requester, jobid))
             if priority <= PRIORITY_USER:
                 # someone is asking again, so don't make them wait hours for the next try
                 myDB.action('UPDATE metadata_jobs SET NextTry=0 WHERE JobID=? AND Status=?', (jobid, RETRYING))

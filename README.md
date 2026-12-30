@@ -266,6 +266,10 @@ for run before scheduled refreshes. If a source doesn't answer, a lookup is trie
 takes a break of 1 to 15 minutes, so a long outage doesn't use up the tries of every lookup. Files that a library scan couldn't match because
 the sources were unavailable are scanned again when the lookup is done.
 
+Authors with a book from the last two years are updated every 30 days, and the others every 90 days. You can change
+this with **Cache expire after** in Settings. An update asks Hardcover for one list, and only saves the books that
+changed.
+
 **Activity → Metadata Queue** shows every lookup that is waiting, who asked for it, why it is waiting and
 when it will be tried next. Everyone who is signed in can see it, and admins can retry, cancel or move
 lookups to the front. The add-author, bulk-add and search pages say so when Google Books is paused, the

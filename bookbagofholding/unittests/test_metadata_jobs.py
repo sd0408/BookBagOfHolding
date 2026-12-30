@@ -80,6 +80,12 @@ class TestEnqueue:
         add(priority=jobs.PRIORITY_REFRESH)
         assert get(first)['Priority'] == jobs.PRIORITY_USER  # never less urgent
 
+    def test_first_person_to_join_is_the_requester(self, queue):
+        jobid = add()
+        for requester in ('', 'u1', 'u2'):
+            add(requester=requester)
+        assert get(jobid)['Requester'] == 'u1'
+
     def test_person_asking_again_skips_the_retry_delay(self, queue):
         jobid = add()
         set_job(jobid, Status=jobs.RETRYING, NextTry=int(time.time()) + 9999, Attempts=5)

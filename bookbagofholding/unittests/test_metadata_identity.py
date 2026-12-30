@@ -166,6 +166,31 @@ def test_a_source_that_knows_less_does_not_remove_anything(old_library):
     assert (row['BookDesc'], row['BookRate']) == ('Good', 4)
 
 
+def test_unchanged_books_cost_nothing(old_library):
+    """ Only the books that changed at the source are saved, and only new covers are downloaded """
+    def covers(*books):
+        with patch.object(library, 'cache_img', side_effect=lambda kind, name, *_, **__: (
+                'cache/book/%s.jpg' % name, True, False)) as cache_img, \
+                patch.object(library, '_save_series') as save:
+            refresh(*books, refresh=True)
+        return cache_img.call_count, save.call_count
+
+    def books(**changes):
+        return [book('hc:1', 'Sabriel', **dict({'cover': 'http://a', 'rating': 4.21, 'readers': 5}, **changes)),
+                book('hc:3', 'Abhorsen', cover='http://b'), book('hc:5', 'Goldenhand', cover='http://c')]
+
+    covers(*books())
+    assert covers(*books()) == (0, 1)  # we don't change the one that was edited by hand, but look every time
+    assert covers(*books(readers=6, rating=4.22)) == (0, 1)
+    assert covers(*books(description='New')) == (0, 2)
+    assert covers(*books(description='New', cover='http://new')) == (1, 2)
+    old_library.action('UPDATE books SET BookImg="images/nocover.png" WHERE BookID="b1"')
+    assert covers(*books(description='New', cover='http://new')) == (1, 2)
+    old_library.action('UPDATE books SET Manual="0" WHERE BookID="b3"')
+    assert covers(*books(description='New', cover='http://new')) == (1, 1)
+    assert covers(*books(description='New', cover='http://new')) == (0, 0)
+
+
 def test_source_of_an_author(old_library):
     assert identity.author_source(old_library, 'a1') == 'google'
     refresh(*NEW)
@@ -250,3 +275,38 @@ def test_only_admins(web):
     assert not web.bookMatchAction('nonsense', review)['success']
     web.db.action('DELETE FROM books WHERE BookID="b2"')
     assert web.getBookMatches()['total'] == 0
+
+
+def test_refreshing_300_authors_does_not_use_google(db):
+    """ One request to Hardcover for each author, once we know who they are """
+    from bookbagofholding import common
+    db.action('DELETE FROM authors')
+    bookbagofholding.CONFIG.update({'HC_TOKEN': 'x' * 30, 'SWITCH_SOURCE': 1})
+    for n in range(300):
+        db.action('INSERT INTO authors (AuthorID, AuthorName, Status, DateAdded) VALUES (?, ?, "Active", "2020-01-01")',
+                  (str(n), 'Author %s' % n))
+        db.action('INSERT INTO books (BookID, AuthorID, BookName, Status) VALUES (?, ?, ?, "Open")',
+                  ('g%s' % n, str(n), 'Book %s' % n))
+    asked = []
+
+    def ask(query, **variables):
+        asked.append(query)
+        if 'search(' in query:
+            hit = {'document': {'id': variables['q'].split()[-1], 'name': variables['q'], 'books_count': 1}}
+            return {'search': {'results': {'hits': [hit]}}}
+        number = variables['id']
+        return {'books': [{'id': number, 'title': 'Book %s' % number, 'editions': [{'isbn_13': '9780000000002'}],
+                           'contributions': [{'author_id': number, 'author': {'name': 'x'}}]}]}
+
+    with patch('bookbagofholding.metadata.hardcover._ask', side_effect=ask), \
+            patch('bookbagofholding.cache.requests.get', side_effect=AssertionError('Google was asked')) as google:
+        for expected in (600, 300):
+            asked.clear()
+            db.action('DELETE FROM metadata_jobs')
+            db.action('UPDATE authors SET DateAdded="2020-01-01"')
+            common.aaUpdate(refresh=True, wait=True)
+            assert len(asked) == expected
+    assert not google.called
+    assert [tuple(row) for row in db.select('SELECT count(*), min(Status), max(Status), count(SeriesDisplay) '
+                                            'FROM books')] == [(300, 'Open', 'Open', 0)]
+    assert not db.select('SELECT * FROM authors WHERE DateAdded="2020-01-01"')

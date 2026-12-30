@@ -48,7 +48,7 @@ def load_author_books(authorid, authorname, bookstatus='Skipped', audiostatus='S
         if not answer.books and not answer.error:
             logger.warn('Found no results for %s' % authorname)
         counts = dict.fromkeys(('added', 'updated', 'locked', 'ignored', 'language', 'duplicates', 'removed',
-                                'thinglang', 'langchange', 'langcached', 'review'), 0)
+                                'thinglang', 'langchange', 'langcached', 'review', 'unchanged'), 0)
         since = ''
         if own and answer.source and answer.source != own:
             # it's not news that another source knows more old books, so don't download them all
@@ -60,8 +60,9 @@ def load_author_books(authorid, authorname, bookstatus='Skipped', audiostatus='S
             old = since and book.date[:10] < since[:len(book.date)]
             if matches[book.id].bookids:
                 for bookid in matches[book.id].bookids:
-                    _update_book(myDB, book, bookid, authorid, refresh, counts)
-                    identity.remember(myDB, bookid, book.id, matches[book.id].how)
+                    updated = _update_book(myDB, book, bookid, authorid, refresh, counts)
+                    identity.remember(myDB, bookid, book.id, matches[book.id].how,
+                                      _fingerprint(book) if updated else None)
             elif book.author:  # no author is no book
                 _import_book(myDB, book, authorid, authorname, _unwanted(bookstatus) if old else bookstatus,
                              _unwanted(audiostatus) if old else audiostatus, refresh, counts, matches[book.id])
@@ -106,16 +107,32 @@ def _known_values(book, columns):
     return {column: value for column, value in columns.items() if value not in defaults}
 
 
+def _fingerprint(book):
+    """ [details, cover], which only change if the book changes at the source. How popular it is changes all
+        the time, so we leave that out """
+    details = [book.title, book.series, book.series_num, book.language] + \
+        [str(value) for column, value in _from_source(book).items() if column not in ('BookRate', 'BookImg')] + \
+        ['%.1f' % book.rating]
+    return [md5_utf8('\n'.join(value or '' for value in details)), md5_utf8(book.cover)]
+
+
 def _update_book(myDB, book, bookid, authorid, refresh, counts):
     """ Update a book in our library. The title, isbn, language and status stay as they are, because
-        files are named after them and people chose them """
+        files are named after them and people chose them. Returns True if we did """
     row = myDB.match('SELECT * FROM books WHERE BookID=?', (bookid,))
     if not row or row['AuthorID'] != authorid:  # we have it from a co-author
-        return
+        return False
+    # don't do the work again if nothing has changed since last time
+    before = identity.fingerprint(myDB, bookid, book.id)
+    details, cover = _fingerprint(book)
+    has_cover = (row['BookImg'] or '').startswith('cache')
+    if before == [details, cover] and (has_cover or not book.cover.startswith('http')):
+        counts['unchanged'] += 1
+        return False
     _save_series(myDB, book, bookid, authorid)
     if (row['Manual'] or '').isdigit() and int(row['Manual']):
         counts['locked'] += 1
-        return
+        return False
     columns = _known_values(book, _from_source(book))
     if (row['BookDate'] or '').startswith(book.date):  # ours is more precise
         columns.pop('BookDate', None)
@@ -131,11 +148,13 @@ def _update_book(myDB, book, bookid, authorid, refresh, counts):
             columns['AudioStatus'] = 'Open'
     if columns:
         myDB.upsert('books', columns, {'BookID': bookid})
-    if book.cover and book.cover.startswith('http') and (refresh or not (row['BookImg'] or '').startswith('cache')):
-        _cache_cover(myDB, bookid, book.cover, refresh)
+    new_cover = refresh if before is None else before[-1] != cover
+    if book.cover.startswith('http') and (new_cover or not has_cover):
+        _cache_cover(myDB, bookid, book.cover, new_cover)
     if not row['WorkPage']:
         _save_work_page(myDB, bookid)
     counts['updated'] += 1
+    return True
 
 
 def _import_book(myDB, book, authorid, authorname, bookstatus, audiostatus, refresh, counts, match):
@@ -331,7 +350,7 @@ def _from_source(book):
 def _save(myDB, book, columns):
     """ Add a row to the books table. columns are the ones that don't come from the source """
     myDB.upsert('books', dict(_from_source(book), **columns), {'BookID': book.id})
-    identity.remember(myDB, book.id, book.id, 'added')
+    identity.remember(myDB, book.id, book.id, 'added', _fingerprint(book))
     _save_series(myDB, book, book.id, columns['AuthorID'])
     if 'nocover' in book.cover or 'nophoto' in book.cover:
         # try to get a cover from another source
