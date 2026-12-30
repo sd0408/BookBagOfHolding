@@ -57,6 +57,7 @@ from bookbagofholding.rssfeed import genFeed
 from bookbagofholding.opds import OPDS
 from bookbagofholding.bookrename import nameVars
 from bookbagofholding.deluge_client import DelugeRPCClient
+from bookbagofholding.web.access import failed_logins
 from mako import exceptions
 from mako.lookup import TemplateLookup
 
@@ -212,6 +213,9 @@ def admin_only(handler):
 
 # noinspection PyProtectedMember
 class WebInterface(object):
+    # Checks who is calling before any handler runs. See web/access.py for who may use what
+    _cp_config = {'tools.access.on': True}
+
     @cherrypy.expose
     def index(self):
         raise cherrypy.HTTPRedirect("home")
@@ -733,10 +737,8 @@ class WebInterface(object):
         self.label_thread("LOGIN")
 
         # Rate limiting - block IP after 5 failed attempts in 1 hour
-        limit = int(time.time()) - 1 * 60 * 60
-        bookbagofholding.USER_BLOCKLIST[:] = [x for x in bookbagofholding.USER_BLOCKLIST if x[1] > limit]
         remote_ip = cherrypy.request.remote.ip
-        cnt = sum(1 for item in bookbagofholding.USER_BLOCKLIST if item[0] == remote_ip)
+        cnt = failed_logins(remote_ip)
         if cnt >= 5:
             msg = "IP address blocked due to too many failed attempts. Try again later."
             logger.warn("Blocked IP %s attempted login" % remote_ip)
@@ -3280,13 +3282,13 @@ class WebInterface(object):
             except (IndexError, ValueError):
                 limit = 10
 
-        userid = 0
-        if 'user' in kwargs:
-            userid = kwargs['user']
-        else:
-            cookie = cherrypy.request.cookie
-            if cookie and 'll_uid' in list(cookie.keys()):
-                userid = cookie['ll_uid'].value
+        # RSS readers can't sign in, so the address has the ID of the user
+        from bookbagofholding.web.auth import get_user_by_id
+        userid = kwargs.get('user') or self.requester()
+        user = get_user_by_id(userid)
+        if not user and not self.is_admin():
+            cherrypy.response.status = 403
+            return "Sign in, or add your user ID to the address."
 
         scheme, netloc, path, qs, anchor = urlsplit(cherrypy.url())
         netloc = cherrypy.request.headers.get('X-Forwarded-Host')

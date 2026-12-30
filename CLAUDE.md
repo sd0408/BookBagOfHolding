@@ -82,6 +82,8 @@ BookBagOfHolding/
 │   ├── __init__.py               # Global config, constants, initialization (68KB)
 │   ├── webStart.py               # CherryPy server initialization
 │   ├── webServe.py               # Web interface routes (226KB, 154+ handlers)
+│   ├── web/access.py             # Who may call which handler and API command. Read before adding one
+│   ├── web/auth.py               # Users, roles, passwords and sessions
 │   ├── api.py                    # REST API endpoints (100+ commands)
 │   ├── database.py               # SQLite abstraction layer
 │   ├── dbupgrade.py              # Schema versioning (v1-v56)
@@ -520,8 +522,12 @@ perm_admin  = 65535      # Full access
 
 ---
 
-Hiding a page doesn't protect the handlers that it calls, because anyone can request their address. Put `@admin_only`
-under `@cherrypy.expose` on every handler that manages accounts. Never log a password reset token, or show it to
+`web/access.py` checks every request before the handler runs. A handler in `WebInterface` that is not listed there needs
+an admin. When you add one that others may use, add it to the list for its permission, and use the permission that the
+button or page has in the templates. API commands work the same way: a command that is not in `API_PERMISSIONS` needs
+the key of an admin.
+
+Handlers that manage accounts also have `@admin_only`. Never log a password reset token, or show it to
 anyone but an admin.
 
 ---

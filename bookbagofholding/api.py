@@ -43,6 +43,7 @@ from bookbagofholding.providers import get_capabilities
 from bookbagofholding.rssfeed import genFeed
 from bookbagofholding.searchbook import search_book
 from bookbagofholding.searchrss import search_rss_book, search_wishlist
+from bookbagofholding.web.access import api_allows
 
 
 cmd_dict = {'help': 'list available commands. ' +
@@ -238,8 +239,10 @@ class Api(object):
         if kwargs['cmd'] not in cmd_dict:
             self.data = 'Unknown command: %s, try cmd=help' % kwargs['cmd']
             return
-        else:
-            self.cmd = kwargs.pop('cmd')
+        if not api_allows(kwargs['cmd'], self.user_perms):
+            self.data = 'Your account may not use this command'
+            return
+        self.cmd = kwargs.pop('cmd')
 
         self.kwargs = kwargs
         self.data = 'OK'
@@ -275,10 +278,10 @@ class Api(object):
             return self.data
 
     @staticmethod
-    def _dic_from_query(query):
+    def _dic_from_query(query, args=None):
 
         myDB = database.DBConnection()
-        rows = myDB.select(query)
+        rows = myDB.select(query, args)
 
         rows_as_dic = []
 
@@ -739,9 +742,9 @@ class Api(object):
             self.id = kwargs['id']
 
         author = self._dic_from_query(
-            'SELECT * from authors WHERE AuthorID="' + self.id + '"')
+            'SELECT * from authors WHERE AuthorID=?', (self.id,))
         books = self._dic_from_query(
-            'SELECT * from books WHERE AuthorID="' + self.id + '"')
+            'SELECT * from books WHERE AuthorID=?', (self.id,))
 
         self.data = {'author': author, 'books': books}
 
@@ -758,7 +761,7 @@ class Api(object):
         else:
             self.id = kwargs['id']
 
-        book = self._dic_from_query('SELECT * from books WHERE BookID="' + self.id + '"')
+        book = self._dic_from_query('SELECT * from books WHERE BookID=?', (self.id,))
         self.data = {'book': book}
 
     def _queueBook(self, **kwargs):

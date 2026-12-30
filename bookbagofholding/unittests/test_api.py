@@ -710,7 +710,7 @@ class TestApiMetadataQueue:
 
     def test_manage(self, jobid):
         assert self.call('prioritizeMetadataJob', id=jobid) == 'OK'
-        assert 'Only admins' in self.call('cancelMetadataJob', key='b', id=jobid)
+        assert 'may not use this command' in self.call('cancelMetadataJob', key='b', id=jobid)
         assert self.call('cancelMetadataJob', id=jobid) == 'OK'
         assert 'Invalid id' in self.call('cancelMetadataJob', id=jobid)
         assert self.call('retryMetadataJob', id=jobid) == 'OK'
