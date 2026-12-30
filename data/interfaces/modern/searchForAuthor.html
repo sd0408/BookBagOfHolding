@@ -8,33 +8,6 @@
 <%def name="headIncludes()">
 </%def>
 <%def name="styleIncludes()">
-.ll-search-form {
-    max-width: 600px;
-}
-.ll-search-box {
-    display: flex;
-    gap: 1rem;
-    align-items: stretch;
-}
-.ll-search-box .ll-input {
-    flex: 1;
-    min-width: 0;
-    font-size: 1.125rem;
-    padding: 0.875rem 1rem;
-}
-.ll-search-box .ll-btn {
-    padding-left: 1.5rem;
-    padding-right: 1.5rem;
-}
-@media (max-width: 480px) {
-    .ll-search-box {
-        flex-direction: column;
-    }
-    .ll-search-box .ll-btn {
-        width: 100%;
-        justify-content: center;
-    }
-}
 .ll-search-help {
     margin-top: 1.5rem;
     padding: 1rem;
@@ -62,28 +35,17 @@
                 </svg>
                 Back to Authors
             </a>
-            <h1 class="ll-page-title">Search for Author</h1>
+            <h1 class="ll-page-title">${title}</h1>
         </div>
     </div>
 
     <%include file="queuebanner.html"/>
     <div class="ll-card">
         <div class="ll-card-body">
-            <form action="search" method="get" class="ll-search-form">
-                <div class="ll-search-box">
-                    <input type="text" name="name" id="authorSearchInput" class="ll-input" placeholder="Enter author name..." required>
-                    <button type="submit" class="ll-btn ll-btn-primary">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
-                            <circle cx="11" cy="11" r="8"></circle>
-                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                        </svg>
-                        Search
-                    </button>
-                </div>
-            </form>
+            <%include file="searchform.html"/>
             <div class="ll-search-help">
                 <h3>Search Tips</h3>
-                <p>Enter an author name to search for them in the configured metadata sources. You can then add the author to your library from the search results.</p>
+                <p>Enter a title, an author or an ISBN, and choose where to look. Automatic asks the sources in order, until one has a good match. You can then add the book or the author to your library from the search results.</p>
             </div>
         </div>
     </div>

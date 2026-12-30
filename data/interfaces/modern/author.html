@@ -228,6 +228,9 @@
                     </svg>
                     Add Book
                 </button>
+                <template id="sourceBookPicker">
+                    <div style="margin-bottom: 1rem;"><%include file="sourceselect.html"/></div>
+                </template>
                 %endif
                 <button class="ll-btn ll-btn-danger" id="removeme">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
@@ -646,19 +649,20 @@
 
         // Add book handler
         var addBookDialog = null;
-        var selectedGoogleBookId = null;
+        var selectedBookId = null;
         var authorName = '${author['AuthorName']}';
 
         $('#addBookBtn').click(function() {
-            selectedGoogleBookId = null;
+            selectedBookId = null;
 
             var $content = $('<div></div>');
             $content.append('<p class="text-muted">Search for a specific title by ' + escapeHtml(authorName) + '</p>');
             $content.append('<div style="margin-bottom: 1rem;">' +
-                '<input type="text" id="googleBookSearch" class="form-control" ' +
+                '<input type="text" id="sourceBookSearch" class="ll-input" ' +
                 'placeholder="Enter book title..." value="">' +
                 '</div>');
-            $content.append('<div id="googleBookResults" class="ll-book-search-results">' +
+            $content.append($('#sourceBookPicker').html());
+            $content.append('<div id="sourceBookResults" class="ll-book-search-results">' +
                 '<p class="text-muted text-center">Enter a book title to search</p>' +
                 '</div>');
 
@@ -670,13 +674,13 @@
                 buttons: {
                     cancel: {
                         label: 'Cancel',
-                        className: 'btn-secondary'
+                        className: 'll-btn ll-btn-secondary'
                     },
                     confirm: {
                         label: 'Add Selected Book',
-                        className: 'btn-primary',
+                        className: 'll-btn ll-btn-primary',
                         callback: function() {
-                            if (!selectedGoogleBookId) {
+                            if (!selectedBookId) {
                                 bootbox.alert('Please select a book first');
                                 return false;
                             }
@@ -689,33 +693,39 @@
 
             addBookDialog.on('shown.bs.modal', function() {
                 var searchTimeout;
-                $('#googleBookSearch').on('input', function() {
+                $('#sourceBookSearch').on('input', function() {
                     clearTimeout(searchTimeout);
-                    searchTimeout = setTimeout(searchGoogleBooks, 500);
+                    searchTimeout = setTimeout(searchSource, 500);
                 }).focus();
+                addBookDialog.find('.ll-source-select').on('change', searchSource);
             });
 
             $(document).on('click', '.ll-google-book-result', function() {
                 $('.ll-google-book-result').removeClass('selected');
                 $(this).addClass('selected');
-                selectedGoogleBookId = $(this).data('bookid');
+                selectedBookId = $(this).data('bookid');
             });
         });
 
-        function searchGoogleBooks() {
-            var query = $('#googleBookSearch').val();
+        var sourceSearches = 0;
+
+        function searchSource() {
+            var thisSearch = ++sourceSearches;  // so that a slow answer can't replace a newer one
+            selectedBookId = null;
+            var query = $('#sourceBookSearch').val();
             if (query.length < 2) {
-                $('#googleBookResults').html('<p class="text-muted text-center">Enter at least 2 characters</p>');
+                $('#sourceBookResults').html('<p class="text-muted text-center">Enter at least 2 characters</p>');
                 return;
             }
 
-            $('#googleBookResults').html('<p class="text-muted text-center">Searching...</p>');
+            $('#sourceBookResults').html('<p class="text-muted text-center">Searching...</p>');
 
             $.ajax({
-                url: 'searchGoogleBooksForAuthor',
-                data: { query: query, authorid: '${author['AuthorID']}' },
+                url: 'searchSourceForAuthor',
+                data: { query: query, authorid: '${author['AuthorID']}', source: addBookDialog.find('.ll-source-select').val() },
                 dataType: 'json',
                 success: function(response) {
+                    if (thisSearch !== sourceSearches) return;
                     if (response.success && response.results.length > 0) {
                         var html = '';
                         response.results.forEach(function(book) {
@@ -725,34 +735,35 @@
                             }
                             html += '<div class="ll-book-info">';
                             html += '<strong>' + escapeHtml(book.title) + '</strong>';
-                            if (book.sub) html += '<br><small>' + escapeHtml(book.sub) + '</small>';
+                            if (book.subtitle) html += '<br><small>' + escapeHtml(book.subtitle) + '</small>';
                             html += '<br><span class="text-muted">by ' + escapeHtml(book.author) + '</span>';
                             if (book.date) html += ' <small>(' + book.date + ')</small>';
                             if (book.isbn) html += '<br><small>ISBN: ' + book.isbn + '</small>';
-                            if (book.existing) {
+                            if (book.exists || book.existsElsewhere) {
                                 html += '<br><span class="badge bg-info">Already in library</span>';
                             }
                             html += '</div></div>';
                         });
-                        $('#googleBookResults').html(html);
+                        $('#sourceBookResults').html(html);
                     } else if (response.success) {
-                        $('#googleBookResults').html('<p class="text-muted text-center">No books found</p>');
+                        $('#sourceBookResults').html('<p class="text-muted text-center">No books found. You can try another source.</p>');
                     } else {
-                        $('#googleBookResults').html('<p class="text-danger text-center">Error: ' + (response.error || 'Unknown error') + '</p>');
+                        $('#sourceBookResults').html('<p class="text-danger text-center">' + escapeHtml(response.error || 'Unknown error') + '</p>');
                     }
                 },
                 error: function() {
-                    $('#googleBookResults').html('<p class="text-danger text-center">Search failed</p>');
+                    if (thisSearch !== sourceSearches) return;
+                    $('#sourceBookResults').html('<p class="text-danger text-center">Search failed</p>');
                 }
             });
         }
 
         function addSelectedBook() {
-            if (!selectedGoogleBookId) return;
+            if (!selectedBookId) return;
 
             $.ajax({
                 url: 'addBook',
-                data: { bookid: selectedGoogleBookId, ajax: 1 },
+                data: { bookid: selectedBookId, ajax: 1 },
                 success: function(problem) {
                     if (addBookDialog) addBookDialog.modal('hide');
                     if (problem) {

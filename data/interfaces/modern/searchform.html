@@ -1,0 +1,12 @@
+<form action="search" method="get" style="display: flex; flex-wrap: wrap; gap: 0.5rem; max-width: 700px;">
+    <input type="text" name="name" id="authorSearchInput" class="ll-input" placeholder="Title, author or ISBN"
+           value="${context.get('searchname', '') | h}" style="flex: 1 1 240px; width: auto; min-width: 0;" required>
+    <%include file="sourceselect.html"/>
+    <button type="submit" class="ll-btn ll-btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        Search
+    </button>
+</form>

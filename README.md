@@ -218,6 +218,10 @@ not used.
 | Open Library | When Hardcover has no match or is not available | None | 1 request a second, or 3 with a contact |
 | Google Books | Last resort, and authors who were added from it | Optional API key | 1,000 requests a day |
 
+When you search by hand you choose the source yourself, and Hardcover is selected at first. **Automatic** asks the
+sources in order as described above. A source that you leave out of the order can't be chosen. Everything that
+BookBagOfHolding looks up by itself, such as imports and library scans, always uses the order.
+
 #### Hardcover (Required)
 1. Create a free account at [Hardcover](https://hardcover.app/)
 2. Copy the token from [your API page](https://hardcover.app/account/api)
@@ -380,9 +384,17 @@ The web interface provides full control over BookBagOfHolding:
 
 #### Adding Authors
 1. Navigate to **Authors** → **Add Author**
-2. Search by author name
+2. Search by author name, and choose a source
 3. Select the correct author from results
 4. BookBagOfHolding will import all their books
+
+#### Adding a Book
+1. Navigate to **Books** → **Add Book**
+2. Enter a title, an author or an ISBN, and choose a source: Hardcover, Open Library, Google Books or Automatic
+3. If the book isn't there, choose another source on the results page and search again
+4. Click **Add Book**. The book is marked as **Wanted**, and its author is added too if needed
+
+**Add Book** on an author's page has the same choice of sources.
 
 #### Bulk Adding Authors
 1. Navigate to **Authors** → **Bulk Add**

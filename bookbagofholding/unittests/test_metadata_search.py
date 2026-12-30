@@ -95,3 +95,10 @@ def test_errors():
     with patch.object(sources, 'search', side_effect=RuntimeError('boom')):
         results, message = search.search('x')
     assert results == [] and 'check the log' in message
+
+
+def test_one_source():
+    with patch.object(sources, 'search', return_value=Result()) as ask:
+        search.search('x', 'openlibrary')
+        search.search('x')
+    assert [call.args[2] for call in ask.call_args_list] == ['openlibrary', sources.AUTOMATIC]

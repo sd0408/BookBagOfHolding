@@ -26,6 +26,7 @@ from bookbagofholding.metadata.openlibrary import OpenLibrary
 from bookbagofholding.metadata.record import Book, Result, State
 
 SOURCES = [Hardcover(), OpenLibrary(), GoogleBooks()]
+AUTOMATIC = 'automatic'  # ask the sources in order, in place of one that someone chose
 
 
 def in_order():
@@ -45,6 +46,18 @@ def source_of(bookid):
 
 def source_named(name):
     return next((source for source in SOURCES if source.name == name), None)
+
+
+def choices():
+    """ (name, label) of what people can choose from when they search by hand """
+    chosen = [(source.name, source.label) for source in in_order()]
+    return chosen + [(AUTOMATIC, 'Automatic')] if len(chosen) > 1 else chosen
+
+
+def choice(name=''):
+    """ The name to search by hand with. That's Hardcover if they didn't choose, or if their choice isn't used """
+    names = [one for one, _ in choices()]
+    return next((one for one in (name, Hardcover.name) if one in names), names[0])
 
 
 def identifier(bookid):
@@ -122,8 +135,11 @@ def _until(good_enough, question, *args):
     return books, _worst(failures) or (failures[0] if failures else None)
 
 
-def search(query, good_enough):
-    """ good_enough is a function that is given a list of books, and says whether to stop looking """
+def search(query, good_enough, only=AUTOMATIC):
+    """ good_enough is a function that is given a list of books, and says whether to stop looking.
+        only is the name of a source, to ask that one and no other """
+    if only != AUTOMATIC:
+        return _ask(source_named(only), 'search', query)
     books, failure = _until(good_enough, 'search', query)
     return Result(books, error=failure.error if failure else '', limited=bool(failure) and failure.limited,
                   state=failure.state if failure else None)

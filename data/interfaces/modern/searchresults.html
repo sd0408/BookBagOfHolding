@@ -125,6 +125,10 @@
         </div>
     </div>
 
+    <div class="ll-card" style="margin-bottom: 1.5rem;">
+        <div class="ll-card-body"><%include file="searchform.html"/></div>
+    </div>
+
     <%include file="queuebanner.html"/>
 
     <% error = context.get('searcherror', '') %>
@@ -188,6 +192,12 @@
                     Add Author
                 </a>
                 %endif
+                %if perm&bookbagofholding.perm_status and result['bookid'] not in booklist:
+                <button type="button" class="ll-btn ll-btn-primary ll-btn-sm ll-add-book" data-bookid="${result['bookid'] | h}"
+                        title="Add this book and mark it as Wanted">
+                    Add Book
+                </button>
+                %endif
             </div>
         </div>
         %endfor
@@ -204,7 +214,7 @@
             <p role="alert">${error}</p>
             %else:
             <h3>No Results Found</h3>
-            <p>Try searching with different keywords or check your spelling.</p>
+            <p>Try another source or different keywords, or check your spelling.</p>
             %endif
             <a href="searchForAuthor" class="ll-btn ll-btn-primary" style="margin-top: 1rem;">
                 Try Another Search
@@ -214,4 +224,27 @@
     %endif
 </%def>
 <%def name="javascriptIncludes()">
+<script src="js/bootbox.min.js"></script>
+<script>
+    $('.ll-add-book').on('click', function() {
+        var button = $(this);
+        button.prop('disabled', true).text('Adding...');
+        $.ajax({
+            url: 'addBook',
+            data: { bookid: button.data('bookid'), ajax: 1 },
+            success: function(problem) {
+                if (problem) {
+                    button.prop('disabled', false).text('Add Book');
+                    bootbox.alert($('<div>').text(problem).html());
+                } else {
+                    button.text('Book Added');
+                }
+            },
+            error: function() {
+                button.prop('disabled', false).text('Add Book');
+                bootbox.alert('Failed to add book');
+            }
+        });
+    });
+</script>
 </%def>

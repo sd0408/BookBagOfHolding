@@ -18,7 +18,7 @@ from bookbagofholding import logger, database, metadata_jobs
 from bookbagofholding.images import getAuthorImage
 from bookbagofholding.cache import cache_img
 from bookbagofholding.formatter import today, formatAuthorName, makeUnicode
-from bookbagofholding.metadata import NEVER_LOADED, library, search
+from bookbagofholding.metadata import NEVER_LOADED, library, search, sources
 from fuzzywuzzy import fuzz
 
 AUTHOR_STATUSES = ('Active', 'Wanted', 'Ignored', 'Paused')
@@ -411,8 +411,9 @@ def search_for(searchterm):
     return search_with_error(searchterm)[0]
 
 
-def search_with_error(searchterm):
+def search_with_error(searchterm, source=sources.AUTOMATIC):
     """ search the metadata sources for a searchterm, return a list of results and a message
-        for the user if the search failed, which is not the same as finding nothing
+        for the user if the search failed, which is not the same as finding nothing.
+        source is the name of a source, to ask only that one
     """
-    return search.search(searchterm)
+    return search.search(searchterm, source)
