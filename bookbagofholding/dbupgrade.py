@@ -102,8 +102,9 @@ def upgrade_needed():
     # 55 add library_update, library_checks and library_check_books tables, for moving to another source
     # 56 add cleanup_books and deleted_books tables, for deleting books that the new source doesn't know
     # 57 add book_searches table, for the last search of each book, and saved_views table, for the new Books page
+    # 58 add NewBooks and NewAudio to authors, for what to do with an author's new books
 
-    db_current_version = 57
+    db_current_version = 58
 
     if db_version < db_current_version:
         return db_current_version
@@ -162,7 +163,8 @@ def dbupgrade(db_current_version):
                                 'AuthorImg TEXT, AuthorLink TEXT, DateAdded TEXT, Status TEXT, LastBook TEXT, ' +
                                 'LastBookImg TEXT, LastLink TEXT, LastDate TEXT, HaveBooks INTEGER DEFAULT 0, ' +
                                 'TotalBooks INTEGER DEFAULT 0, AuthorBorn TEXT, AuthorDeath TEXT, ' +
-                                'UnignoredBooks INTEGER DEFAULT 0, Manual TEXT, GRfollow TEXT, LastBookID TEXT)')
+                                'UnignoredBooks INTEGER DEFAULT 0, Manual TEXT, GRfollow TEXT, LastBookID TEXT, ' +
+                                'NewBooks TEXT, NewAudio TEXT)')
                     myDB.action('CREATE TABLE books (AuthorID TEXT REFERENCES authors (AuthorID) ' +
                                 'ON DELETE CASCADE, BookName TEXT, BookSub TEXT, BookDesc TEXT, ' +
                                 'BookGenre TEXT, BookIsbn TEXT, BookPub TEXT, BookRate INTEGER DEFAULT 0, ' +
@@ -1588,3 +1590,13 @@ def db_v57(myDB, upgradelog):
     upgradelog.write("%s v57: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
     create_new_pages(myDB)
     upgradelog.write("%s v57: complete\n" % time.ctime())
+
+
+def db_v58(myDB, upgradelog):
+    # The status for new books of one author. Empty means that the settings decide
+    bookbagofholding.UPDATE_MSG = 'Adding NewBooks and NewAudio to authors table'
+    upgradelog.write("%s v58: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
+    for column in ('NewBooks', 'NewAudio'):
+        if not has_column(myDB, 'authors', column):
+            myDB.action('ALTER TABLE authors ADD COLUMN %s TEXT' % column)
+    upgradelog.write("%s v58: complete\n" % time.ctime())

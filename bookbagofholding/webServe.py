@@ -58,6 +58,7 @@ from bookbagofholding.opds import OPDS
 from bookbagofholding.bookrename import nameVars
 from bookbagofholding.deluge_client import DelugeRPCClient
 from bookbagofholding.web.access import failed_logins
+from bookbagofholding.web.author_data import AuthorHandlers
 from bookbagofholding.web.book_data import BookHandlers
 from bookbagofholding.web.data import DataHandlers
 from bookbagofholding.web.pages import built, page_file, switchable
@@ -215,7 +216,7 @@ def admin_only(handler):
 
 
 # noinspection PyProtectedMember
-class WebInterface(DataHandlers, BookHandlers):
+class WebInterface(DataHandlers, BookHandlers, AuthorHandlers):
     # Checks who is calling before any handler runs. See web/access.py for who may use what
     _cp_config = {'tools.access.on': True}
 
@@ -289,6 +290,7 @@ class WebInterface(DataHandlers, BookHandlers):
         )
 
     @cherrypy.expose
+    @switchable
     def authors(self):
         """Serve the authors list page."""
         title = 'Authors'
@@ -1388,6 +1390,7 @@ class WebInterface(DataHandlers, BookHandlers):
     lastauthor = ''
 
     @cherrypy.expose
+    @switchable
     def authorPage(self, AuthorID, BookLang=None, library='eBook', Ignored=False):
         global lastauthor
         myDB = database.DBConnection()
@@ -1621,6 +1624,7 @@ class WebInterface(DataHandlers, BookHandlers):
                               current_page='authors')
 
     @cherrypy.expose
+    @switchable
     def bulkAddAuthors(self):
         """Serve the bulk author import page."""
         return serve_template(templatename="bulkAddAuthors.html", title="Bulk Add Authors",
@@ -2651,6 +2655,7 @@ class WebInterface(DataHandlers, BookHandlers):
                 return self.requestBook(library=library, bookid=bookid, redirect=redirect)
 
     @cherrypy.expose
+    @switchable
     def editAuthor(self, authorid=None):
         self.label_thread('EDIT_AUTHOR')
         myDB = database.DBConnection()

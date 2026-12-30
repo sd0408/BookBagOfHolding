@@ -136,6 +136,11 @@ def _view_filter(view, kinds):
     if view in ('library', 'wanted'):
         parts = [_state_filter(kind, 'have' if view == 'library' else 'wanted') for kind in kinds]
         return '(%s)' % ' OR '.join(part[0] for part in parts), [arg for part in parts for arg in part[1]]
+    if view == 'skipped':
+        parts = [_state_filter(kind, 'skipped') for kind in kinds]
+        return '(%s)' % ' OR '.join(part[0] for part in parts), [arg for part in parts for arg in part[1]]
+    if view == 'ignored':
+        return ' AND '.join("ifnull(books.%s, '') = 'Ignored'" % kind.status for kind in kinds), []
     # someone removed the ignored ones from the list
     return '(%s)' % ' OR '.join("ifnull(books.%s, '') != 'Ignored'" % kind.status for kind in kinds), []
 
@@ -322,7 +327,7 @@ def book_details(user, bookid):
         'language': row['BookLang'] or '', 'genre': row['BookGenre'] or '', 'publisher': row['BookPub'] or '',
         'isbn': row['BookIsbn'] or '', 'link': row['BookLink'] if (row['BookLink'] or '').startswith('http') else '',
         'description': plain_text(row['BookDesc']),
-        'series': [{'name': s['SeriesName'], 'number': s['SeriesNum'] or ''} for s in series],
+        'series': [{'id': s['SeriesID'], 'name': s['SeriesName'], 'number': s['SeriesNum'] or ''} for s in series],
         'seriesDisplay': row['SeriesDisplay'] or '',
         'reading': next((name for name, ids in lists.items() if bookid in ids), ''), 'formats': formats,
         'history': _history(bookid) if perms & Permission.HISTORY else [],
@@ -610,28 +615,34 @@ def save_book(row, values):
     return ''
 
 
+def load_picture(address='', content=None):
+    """ A picture from an address or an upload. Returns (content, what is wrong) """
+    if content is None:
+        if not address:
+            return None, 'Choose a picture first.'
+        if not re.match(r'https?://', address):
+            return None, 'The address of a picture starts with https://'
+        content, success = fetchURL(address, raw=True)
+        if not success:
+            return None, 'Bookbag could not load that address.'
+    if len(content) > MAX_PICTURE:
+        return None, 'The picture is too large. It can have up to 10 MB.'
+    if not content.startswith(PICTURES) and not (content[:4] == b'RIFF' and content[8:12] == b'WEBP'):
+        return None, 'This is not a picture that Bookbag can use. Try a JPEG or PNG file.'
+    return content, ''
+
+
 def set_cover(bookid, source='', address='', picture=None):
     """ Uses another cover. Returns what is wrong, or an empty string """
-    if picture is None:
-        if address:
-            if not re.match(r'https?://', address):
-                return 'The address of a picture starts with https://'
-            picture, success = fetchURL(address, raw=True)
-            if not success:
-                return 'Bookbag could not load that address.'
-        elif source in COVERS:
-            path = os.path.join(bookbagofholding.CACHEDIR, 'book', bookid + COVERS[source][0] + '.jpg')
-            try:
-                with open(path, 'rb') as f:
-                    picture = f.read()
-            except OSError:
-                return 'That cover is not there any more.'
-        else:
-            return 'Choose a picture first.'
-    if len(picture) > MAX_PICTURE:
-        return 'The picture is too large. It can have up to 10 MB.'
-    if not picture.startswith(PICTURES) and not (picture[:4] == b'RIFF' and picture[8:12] == b'WEBP'):
-        return 'This is not a picture that Bookbag can use. Try a JPEG or PNG file.'
+    if picture is None and not address and source in COVERS:
+        try:
+            with open(os.path.join(bookbagofholding.CACHEDIR, 'book', bookid + COVERS[source][0] + '.jpg'), 'rb') as f:
+                picture = f.read()
+        except OSError:
+            return 'That cover is not there any more.'
+    picture, problem = load_picture(address, picture)
+    if problem:
+        return problem
     with open(os.path.join(bookbagofholding.CACHEDIR, 'book', bookid + '.jpg'), 'wb') as f:
         f.write(picture)
     DBConnection().upsert('books', {'BookImg': 'cache/book/%s.jpg' % bookid}, {'BookID': bookid})

@@ -111,7 +111,7 @@ class TestStartBulkAdd:
         started, message = bulkadd.start_bulk_add('Neil Gaiman\nTerry Pratchett')
         assert started is True
         mock_thread.assert_called_once()
-        assert mock_thread.call_args.kwargs['args'] == [['Neil Gaiman', 'Terry Pratchett'], '']
+        assert mock_thread.call_args.kwargs['args'] == [['Neil Gaiman', 'Terry Pratchett'], '', ('AudioBook',)]
         status = bulkadd.get_status()
         assert status['running'] is True
         assert status['total'] == 2
@@ -130,7 +130,7 @@ class TestMarkAudiobooksWanted:
         add_book_row(db, 'audioignored', 'a1', audiostatus='Ignored')
         add_book_row(db, 'ebookignored', 'a1', status='Ignored', audiostatus='Skipped')
 
-        changed = bulkadd.mark_audiobooks_wanted('a1')
+        changed = bulkadd.mark_wanted('a1', "AudioBook")
 
         assert sorted(changed) == ['nullaudio', 'skipped']
         rows = {r['BookID']: r['AudioStatus'] for r in db.select('SELECT BookID, AudioStatus FROM books')}
@@ -149,7 +149,7 @@ class TestMarkAudiobooksWanted:
         add_book_row(db, 'b1', 'a1')
         add_book_row(db, 'b2', 'a2')
 
-        bulkadd.mark_audiobooks_wanted('a1')
+        bulkadd.mark_wanted('a1', "AudioBook")
 
         assert db.match('SELECT AudioStatus FROM books WHERE BookID="b2"')['AudioStatus'] == 'Skipped'
 
@@ -165,7 +165,7 @@ class TestQueueAuthor:
         mock_add.assert_not_called()
         assert result == 'existing'
         assert info['books'] == 0
-        assert info['audio_wanted'] == ['b1']
+        assert info['wanted'] == {'AudioBook': ['b1']}
 
     def test_invalid_name_is_not_found(self, bulk_env):
         with patch('bookbagofholding.bulkadd.addAuthorToDB') as mock_add:
@@ -181,7 +181,7 @@ class TestBulkAddAuthors:
         add_author_row(bulk_env, 'a1', 'Neil Gaiman')
         real = bulkadd.queue_author
 
-        def flaky(name, requester):
+        def flaky(name, requester, libraries):
             if name == 'Broken Author':
                 raise RuntimeError('boom')
             return real(name, requester)
@@ -236,3 +236,36 @@ class TestEstimate:
         with patch('bookbagofholding.metadata.hardcover.requests_left', return_value=left):
             message = bulkadd.estimate(100)
         assert all(part in message for part in expected), message
+
+
+class TestBothKinds:
+
+    def test_ebooks_are_wanted_too(self, bulk_env):
+        add_author_row(bulk_env, 'a1', 'Neil Gaiman')
+        add_book_row(bulk_env, 'b1', 'a1', audiostatus='Skipped')
+        bulk_env.action("UPDATE books SET Status='Skipped'")
+        status = bulkadd.bulk_add_authors(['Neil Gaiman'], '', ('eBook', 'AudioBook'))
+        assert (status['ebook_wanted'], status['audio_wanted']) == (1, 1)
+        assert bulk_env.match("SELECT Status FROM books WHERE BookID='b1'")['Status'] == 'Wanted'
+
+    def test_only_following_gets_nothing(self, bulk_env):
+        with patch('bookbagofholding.bulkadd.addAuthorToDB', return_value=1) as add, \
+                patch('bookbagofholding.bulkadd.metadata_jobs.get_job', return_value={'JobKey': 'a9'}):
+            assert bulkadd.queue_author('Neil Gaiman', '', ())[0] == 'queued'
+        assert add.call_args[1]['bookstatus'] == add.call_args[1]['audiostatus'] == 'Skipped'
+        assert not set(add.call_args[1]) & {'audio_wanted', 'ebook_wanted'}
+
+    def test_stop_keeps_the_names_that_are_left(self, bulk_env):
+        assert bulkadd.stop() is False
+        add_author_row(bulk_env, 'a1', 'Neil Gaiman')
+        real = bulkadd.queue_author
+
+        def stop_after(name, requester, libraries):
+            bulkadd._update(running=True)
+            assert bulkadd.stop() is True
+            return real(name, requester, libraries)
+
+        with patch('bookbagofholding.bulkadd.queue_author', side_effect=stop_after):
+            status = bulkadd.bulk_add_authors(['Neil Gaiman', 'Terry Pratchett'])
+        assert status['stopped'] == ['Terry Pratchett'] and status['processed'] == 2
+        assert status['running'] is False

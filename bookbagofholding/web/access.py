@@ -43,25 +43,27 @@ PERMISSIONS = {
     BROWSE: {
         'authors', 'getIndex', 'authorPage', 'books', 'audio', 'getBooks', 'bookWall', 'audioWall', 'wallColumns',
         'bookdesc', 'openBook', 'requestBook', 'book', 'dataBooks', 'dataBookChoices', 'dataSaveView', 'dataBook',
-        'dataSetReading'},
+        'dataSetReading', 'dataAuthors', 'dataAuthor', 'dataAuthorSeries', 'seriesMembers', 'dataSeries'},
     Permission.DOWNLOAD: {'downloadBook'},
     Permission.SEARCH: {
         'searchForAuthor', 'search', 'booksearch', 'searchSourceForAuthor', 'addAuthor', 'addAuthorID',
         'bulkAddAuthors', 'bulkAddAuthorsStart', 'bulkAddAuthorsStatus', 'bulkAddEstimate', 'countProviders',
         'startBookSearch', 'searchForBook', 'searchSelectedBooks', 'interactiveSearch',
         'getInteractiveSearchResults', 'snatchBook', 'blacklistSearchResult', 'dataReleases',
-        'dataDownloadRelease', 'dataBlockRelease'},
+        'dataDownloadRelease', 'dataBlockRelease', 'dataSources', 'dataFindAuthors', 'dataAddAuthor',
+        'dataAddAuthors', 'dataStopAuthors', 'dataFindBooks', 'dataReadCsv'},
     Permission.STATUS: {
         'markBooks', 'markAuthors', 'addBook', 'cancelDownload', 'cancelAllDownloads', 'markhistory',
         'deletehistory', 'clearhistory', 'cleardownloads', 'deleteBlocklistItem', 'clearBlocklist',
         'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile', 'dataGetBooks',
-        'dataSetBooks'},
+        'dataSetBooks', 'dataGetAuthor', 'dataGetSeries', 'dataAddBook', 'dataImportCsv'},
     Permission.FORCE: {
         'setAuthor', 'pauseAuthor', 'wantAuthor', 'resumeAuthor', 'ignoreAuthor', 'removeAuthor', 'refreshAuthor',
         'forceUpdate', 'forceProcess', 'forceSearch', 'forceWish', 'libraryScan', 'libraryScanAuthor',
-        'dataSearchWanted'},
+        'dataSearchWanted', 'dataSetAuthors', 'dataRefreshAuthors', 'dataScanAuthor', 'dataRemoveAuthors'},
     Permission.EDIT: {'editAuthor', 'authorUpdate', 'editBook', 'bookUpdate', 'dataEditBook', 'dataSaveBook',
-                      'dataCovers', 'dataSetCover', 'dataRemoveBooks'},
+                      'dataCovers', 'dataSetCover', 'dataRemoveBooks', 'dataEditAuthor',
+                      'dataSaveAuthor', 'dataSetPortrait'},
     Permission.HISTORY: {
         'history', 'getHistory', 'dlinfo', 'showdownloads', 'activeDownloads', 'getActiveDownloads', 'blocklist',
         'getBlocklist', 'dataDownloads'},
