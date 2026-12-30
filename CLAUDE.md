@@ -17,7 +17,7 @@ Bookbag of Holding is an open-source book/magazine metadata aggregation and down
 | **Entry Point** | `BookBagOfHolding.py` |
 | **Config File** | `config.ini` (INI format) |
 | **Database** | SQLite 3 with WAL mode (schema version 56) |
-| **Web Framework** | CherryPy + Mako templates |
+| **Web Framework** | CherryPy + Mako templates, and Next.js for the new pages (see "New Pages") |
 | **Scheduler** | APScheduler |
 | **Python Version** | Python 3.12+ |
 | **Default Port** | 5299 |
@@ -83,6 +83,8 @@ BookBagOfHolding/
 │   ├── webStart.py               # CherryPy server initialization
 │   ├── webServe.py               # Web interface routes (226KB, 154+ handlers)
 │   ├── web/access.py             # Who may call which handler and API command. Read before adding one
+│   ├── web/pages.py              # Shows the old or the new version of a page, and sends the new files
+│   ├── web/data.py               # The json that the new pages ask for
 │   ├── web/auth.py               # Users, roles, passwords and sessions
 │   ├── api.py                    # REST API endpoints (100+ commands)
 │   ├── database.py               # SQLite abstraction layer
@@ -171,6 +173,12 @@ BookBagOfHolding/
 │   ├── css/                      # Stylesheets
 │   ├── js/                       # JavaScript assets
 │   └── images/                   # UI images
+│
+├── frontend/                     # The new pages. Built into data/frontend, which is not in git
+│   ├── app/                      # One folder for each page, with the name of its handler
+│   ├── components/               # The menu, the pages and their parts
+│   ├── lib/                      # Requests, the menu entries, the theme
+│   └── tests/                    # vitest
 │
 ├── init/                         # OS-specific init scripts
 │   ├── bookbagofholding.service     # systemd service file
@@ -492,6 +500,27 @@ bookbagofholding.config_write('General')
 - **Engine:** Mako
 - **Location:** `data/interfaces/modern/`
 - **Features:** Permission checking, caching, auto-reload in debug mode
+
+### New Pages
+
+The frontend is being rewritten with Next.js, React and Tailwind CSS, on the branch `epic/new-frontend`. That branch is
+merged into master after each phase, so every phase must be ready for production.
+
+- Next.js only runs during the build. `output: "export"` writes plain files, which `web/pages.py` sends. There is no
+  Node.js in the Docker image, so server actions, middleware and dynamic routes don't work.
+- A page keeps the address of the old one. Its handler has `@switchable`, which sends the new page or continues with the
+  old template. IDs stay in the query, like `authorPage?AuthorID=...`.
+- The new version is the default. `OLD_PAGES` in config.ini has the pages that an admin set back, and the cookie
+  `bookbag_pages` what someone chose for themselves. Without the built files everyone gets the old page.
+- All links and requests are relative, because Bookbag can run under `HTTP_ROOT`. Use `<a>` and not `next/link`, because
+  the server decides which version to show.
+- The new pages must work next to the old ones: link to the handler, whether it has a new version or not. An old page
+  that has no place in the new menu yet belongs in `otherPages()` in `lib/menu.ts`.
+
+To add a page: make `frontend/app/<handler>/page.tsx`, add the handler to `PAGES` in `web/pages.py` and put `@switchable`
+under its `@cherrypy.expose`. Put its data in `web/data.py`, with a name that starts with `data`, and list that in
+`web/access.py`. Anything that changes something needs `@changes`. Add the page to `browser_tests/test_new_pages.py`, and
+to `HAVE_NEW_VERSION` in `test_pages.py`.
 
 ### Authentication
 - HTTP Basic Auth (HTTP_USER, HTTP_PASS)
@@ -867,6 +896,8 @@ Unit tests are located in `bookbagofholding/unittests/`
 # Run tests (from project root)
 python -m pytest bookbagofholding/unittests/
 ```
+
+`npm test` in `frontend/` tests parts of the new pages, and `npm run build` checks their types.
 
 Browser tests are in `browser_tests/`. They start the application without internet access, add a few books, and open
 every page. Add new pages to the lists in `test_pages.py`. Set `BROWSER_PATH` to use a browser that is already installed.

@@ -156,7 +156,7 @@ CONFIG_GIT = []
 CONFIG_NONWEB = ['NAME_POSTFIX', 'DIR_PERM', 'FILE_PERM', 'BLOCKLIST_TIMER', 'DISPLAYLENGTH', 'ISBN_LOOKUP',
                  'WALL_COLUMNS', 'ADMIN_EMAIL', 'HTTP_TIMEOUT', 'PROXY_LOCAL', 'SKIPPED_EXT', 'CHERRYPYLOG',
                  'SYS_ENCODING', 'HIST_REFRESH', 'HTTP_EXT_TIMEOUT', 'CALIBRE_RENAME',
-                 'NAME_RATIO', 'NAME_PARTIAL', 'NAME_PARTNAME', 'USER_AGENT']
+                 'NAME_RATIO', 'NAME_PARTIAL', 'NAME_PARTNAME', 'USER_AGENT', 'OLD_PAGES']
 # default interface does not know about these items, so leaves them unchanged
 CONFIG_NONDEFAULT = ['BOOKSTRAP_THEME', 'AUDIOBOOK_TYPE', 'AUDIO_DIR', 'AUDIO_TAB', 'REJECT_AUDIO',
                      'REJECT_MAXAUDIO', 'REJECT_MINAUDIO', 'NEWAUDIO_STATUS', 'TOGGLES', 'FOUND_STATUS',
@@ -185,6 +185,7 @@ CONFIG_DEFINITIONS = {
     'LOGSIZE': ('int', 'General', 204800),
     'LOGLEVEL': ('int', 'General', 1),
     'WALL_COLUMNS': ('int', 'General', 6),
+    'OLD_PAGES': ('str', 'General', ''),  # pages that an admin set back to their old version, see web/pages.py
     'FILE_PERM': ('str', 'General', '0o644'),
     'DIR_PERM': ('str', 'General', '0o755'),
     'BLOCKLIST_TIMER': ('int', 'General', 3600),
@@ -827,6 +828,9 @@ def config_write(part=None):
             value = CFG.get(section, key.lower())  # keep the old value
             # if CONFIG['LOGLEVEL'] > 2:
             #     logger.debug("Leaving %s unchanged (%s)" % (key, value))
+        elif key == 'OLD_PAGES':  # has its own page, see web/pages.py
+            check_section(section)
+            value = CONFIG[key]
         elif key not in CONFIG_NONWEB:
             check_section(section)
             value = CONFIG[key]

@@ -13,6 +13,15 @@ updates:
       python-minor:
         update-types: ["minor", "patch"]
 
+  # JavaScript libraries of the new pages, in package-lock.json
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm-minor:
+        update-types: ["minor", "patch"]
+
   # Base images, in the Dockerfile
   - package-ecosystem: "docker"
     directory: "/"
