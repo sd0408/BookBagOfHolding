@@ -3,7 +3,7 @@ import type { IconName } from "@/components/icon";
 
 export type MenuItem = { name: string; href: string; icon: IconName; count?: number };
 
-const can = (session: Session, ...permissions: string[]) =>
+export const can = (session: Session, ...permissions: string[]) =>
   session.admin || permissions.some((p) => session.permissions.includes(p));
 
 /** The entries of the new menu. Each href is a handler that has an old version, a new version or both. */
@@ -30,7 +30,6 @@ export function mainMenu(session: Session): MenuItem[] {
 /** Old pages that the new menu has no entry for yet. This becomes empty when the last page is rebuilt. */
 export function otherPages(session: Session): MenuItem[] {
   const menu: (MenuItem | false)[] = [
-    session.audio && can(session, "audio") && { name: "Audiobooks", href: "audio", icon: "audio" },
     can(session, "manage_books") && session.admin && { name: "Unmatched files", href: "unmatchedFiles", icon: "folder" },
     can(session, "history") && { name: "Lookups", href: "metadataQueue", icon: "rows" },
     can(session, "history") && { name: "History", href: "history", icon: "rows" },

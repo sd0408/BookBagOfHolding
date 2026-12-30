@@ -36,6 +36,18 @@ const PATHS = {
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  check: <path d="M5 12l5 5 9-10" />,
+  edit: <path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" />,
+  filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+  columns: <path d="M4 5h16v14H4zM9.5 5v14M14.5 5v14" />,
+  block: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M6 6l12 12" />
+    </>
+  ),
+  left: <path d="M15 6l-6 6 6 6" />,
   right: <path d="M9 6l6 6-6 6" />,
   rows: <path d="M4 6h16M4 12h16M4 18h16" />,
   grid: <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />,

@@ -26,6 +26,59 @@ from bookbagofholding.providers import get_searchterm
 from bookbagofholding import fuzz
 
 
+RELEASE = {'...': '', '.': ' ', ' & ': ' ', ' = ': ' ', '?': '', '$': 's', ' + ': ' ', '"': '',
+           ',': ' ', '*': '', '(': '', ')': '', '[': '', ']': '', '#': '', '0': '', '1': '',
+           '2': '', '3': '', '4': '', '5': '', '6': '', '7': '', '8': '', '9': '', '\'': '',
+           ':': '', '!': '', '-': ' ', '  ': ' '}
+NAME = {'...': '', '.': ' ', ' & ': ' ', ' = ': ' ', '?': '', '$': 's', ' + ': ' ', '"': '',
+        ',': '', '*': '', ':': '.', ';': '', '\'': ''}
+
+
+def clean_release(title):
+    """ The title of a release in the form that we compare """
+    return re.sub(r"\s\s+", " ", unaccented_str(replace_all(title, RELEASE)).strip())
+
+
+def clean_name(name):
+    """ An author or a title of a book in the form that we compare """
+    return unaccented_str(replace_all(name, NAME))
+
+
+def content_problem(author, title, release, size, library):
+    """ Why a release doesn't pass the filters for words and size, or an empty string if it does. size is in MB """
+    kind = 'AUDIO' if library == 'AudioBook' else 'SIZE'
+    words = getList(bookbagofholding.CONFIG['REJECT_AUDIO' if library == 'AudioBook' else 'REJECT_WORDS'], ',')
+    for word in words:
+        if word in getList(release.lower()) and word not in getList(author.lower()) \
+                and word not in getList(title.lower()):
+            return 'contains %s' % word
+    maxsize = check_int(bookbagofholding.CONFIG['REJECT_MAX' + kind], 0)
+    minsize = check_int(bookbagofholding.CONFIG['REJECT_MIN' + kind], 0)
+    if maxsize and size > maxsize:
+        return 'too large (%sMb)' % size
+    if minsize and size < minsize:
+        return 'too small (%sMb)' % size
+    return ''
+
+
+def release_score(author, title, release, library, rss=False):
+    """ How well a release matches a book, as a percentage. Good file types can bring it above 100 """
+    score = (fuzz.token_set_ratio(title, release) + fuzz.token_set_ratio(author, release)) / 2
+    # lose a point for each unwanted word in the title so we get the closest match
+    # but for RSS ignore anything at the end in square braces [keywords, genres etc]
+    wordlist = getList((release.rsplit('[', 1)[0] if rss else release).lower())
+    typelist = getList(bookbagofholding.CONFIG['AUDIOBOOK_TYPE' if library == 'AudioBook' else 'EBOOK_TYPE'])
+    known = getList(author.lower()) + getList(title.lower()) + typelist
+    score -= len([x for x in wordlist if x not in known])
+    # prioritise titles that include the ebook types we want
+    # add more points for booktypes nearer the left in the list
+    # eg if epub, mobi, pdf  add 3 points if epub found, 2 for mobi, 1 for pdf
+    typelist = list(reversed(typelist))
+    for item in wordlist:
+        score += sum(i + 1 for i, x in enumerate(typelist) if x == item)
+    return score
+
+
 def processResultList(resultlist, book, searchtype, source):
     """ Separated this out into two functions
         1. get the "best" match
@@ -58,31 +111,12 @@ def findBestResult(resultlist, book, searchtype, source):
     # noinspection PyBroadException
     try:
         myDB = database.DBConnection()
-        dictrepl = {'...': '', '.': ' ', ' & ': ' ', ' = ': ' ', '?': '', '$': 's', ' + ': ' ', '"': '',
-                    ',': ' ', '*': '', '(': '', ')': '', '[': '', ']': '', '#': '', '0': '', '1': '',
-                    '2': '', '3': '', '4': '', '5': '', '6': '', '7': '', '8': '', '9': '', '\'': '',
-                    ':': '', '!': '', '-': ' ', '  ': ' '}
-
-        dic = {'...': '', '.': ' ', ' & ': ' ', ' = ': ' ', '?': '', '$': 's', ' + ': ' ', '"': '',
-               ',': '', '*': '', ':': '.', ';': '', '\'': ''}
-
         if source == 'rss':
             author, title = get_searchterm(book, searchtype)
         else:
-            author = unaccented_str(replace_all(book['authorName'], dic))
-            title = unaccented_str(replace_all(book['bookName'], dic))
+            author, title = clean_name(book['authorName']), clean_name(book['bookName'])
 
-        if book['library'] == 'AudioBook':
-            reject_list = getList(bookbagofholding.CONFIG['REJECT_AUDIO'], ',')
-            maxsize = check_int(bookbagofholding.CONFIG['REJECT_MAXAUDIO'], 0)
-            minsize = check_int(bookbagofholding.CONFIG['REJECT_MINAUDIO'], 0)
-            auxinfo = 'AudioBook'
-
-        else:  # elif book['library'] == 'eBook':
-            reject_list = getList(bookbagofholding.CONFIG['REJECT_WORDS'], ',')
-            maxsize = check_int(bookbagofholding.CONFIG['REJECT_MAXSIZE'], 0)
-            minsize = check_int(bookbagofholding.CONFIG['REJECT_MINSIZE'], 0)
-            auxinfo = 'eBook'
+        auxinfo = 'AudioBook' if book['library'] == 'AudioBook' else 'eBook'
 
         if source == 'nzb':
             prefix = 'nzb'
@@ -94,8 +128,7 @@ def findBestResult(resultlist, book, searchtype, source):
         matches = []
         ignored_messages = []
         for res in resultlist:
-            resultTitle = unaccented_str(replace_all(res[prefix + 'title'], dictrepl)).strip()
-            resultTitle = re.sub(r"\s\s+", " ", resultTitle)  # remove extra whitespace
+            resultTitle = clean_release(res[prefix + 'title'])
             Author_match = fuzz.token_set_ratio(author, resultTitle)
             Book_match = fuzz.token_set_ratio(title, resultTitle)
             if bookbagofholding.LOGLEVEL & bookbagofholding.log_fuzz:
@@ -184,24 +217,13 @@ def findBestResult(resultlist, book, searchtype, source):
                 rejected = True
                 logger.debug("Rejecting %s, invalid URL [%s]" % (resultTitle, url))
 
-            if not rejected:
-                for word in reject_list:
-                    if word in getList(resultTitle.lower()) and word not in getList(author.lower()) \
-                            and word not in getList(title.lower()):
-                        rejected = True
-                        logger.debug("Rejecting %s, contains %s" % (resultTitle, word))
-                        break
-
             size_temp = check_int(res[prefix + 'size'], 1000)  # Need to cater for when this is NONE (Issue 35)
             size = round(float(size_temp) / 1048576, 2)
-
-            if not rejected and maxsize and size > maxsize:
-                rejected = True
-                logger.debug("Rejecting %s, too large (%sMb)" % (resultTitle, size))
-
-            if not rejected and minsize and size < minsize:
-                rejected = True
-                logger.debug("Rejecting %s, too small (%sMb)" % (resultTitle, size))
+            if not rejected:
+                problem = content_problem(author, title, resultTitle, size, auxinfo)
+                if problem:
+                    rejected = True
+                    logger.debug("Rejecting %s, %s" % (resultTitle, problem))
 
             if not rejected:
                 bookid = book['bookid']
@@ -225,33 +247,7 @@ def findBestResult(resultlist, book, searchtype, source):
                     "Status": "Matched"
                 }
 
-                score = (Book_match + Author_match) / 2  # as a percentage
-                # lose a point for each unwanted word in the title so we get the closest match
-                # but for RSS ignore anything at the end in square braces [keywords, genres etc]
-                if source == 'rss':
-                    wordlist = getList(resultTitle.rsplit('[', 1)[0].lower())
-                else:
-                    wordlist = getList(resultTitle.lower())
-                words = [x for x in wordlist if x not in getList(author.lower())]
-                words = [x for x in words if x not in getList(title.lower())]
-                typelist = ''
-
-                if newValueDict['AuxInfo'] == 'eBook':
-                    words = [x for x in words if x not in getList(bookbagofholding.CONFIG['EBOOK_TYPE'])]
-                    typelist = getList(bookbagofholding.CONFIG['EBOOK_TYPE'])
-                elif newValueDict['AuxInfo'] == 'AudioBook':
-                    words = [x for x in words if x not in getList(bookbagofholding.CONFIG['AUDIOBOOK_TYPE'])]
-                    typelist = getList(bookbagofholding.CONFIG['AUDIOBOOK_TYPE'])
-                score -= len(words)
-                # prioritise titles that include the ebook types we want
-                # add more points for booktypes nearer the left in the list
-                # eg if epub, mobi, pdf  add 3 points if epub found, 2 for mobi, 1 for pdf
-                booktypes = [x for x in wordlist if x in typelist]
-                if booktypes:
-                    typelist = list(reversed(typelist))
-                    for item in booktypes:
-                        for i in [i for i, x in enumerate(typelist) if x == item]:
-                            score += i + 1
+                score = release_score(author, title, resultTitle, auxinfo, rss=source == 'rss')
 
                 matches.append([score, newValueDict, controlValueDict, res['priority']])
 

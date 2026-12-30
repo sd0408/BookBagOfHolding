@@ -297,3 +297,19 @@ class TestDbV54SourceIDs:
             dbupgrade.db_v56(db, log)
         bookbagofholding.UPDATE_MSG = ''
         assert [tuple(row) for row in db.select(query)] == new
+
+    def test_v57(self, google, tmp_path):
+        import bookbagofholding
+        from bookbagofholding import dbupgrade
+        from bookbagofholding.database import DBConnection
+        db = DBConnection()
+        query = "SELECT name, sql FROM sqlite_master WHERE tbl_name IN ('book_searches', 'saved_views') ORDER BY name"
+        new = [tuple(row) for row in db.select(query)]
+        assert {'book_searches', 'saved_views'} <= {name for name, _ in new}
+        db.action('DROP TABLE book_searches')
+        db.action('DROP TABLE saved_views')
+        with open(str(tmp_path / 'log.txt'), 'w') as log:
+            dbupgrade.db_v57(db, log)
+            dbupgrade.db_v57(db, log)
+        bookbagofholding.UPDATE_MSG = ''
+        assert [tuple(row) for row in db.select(query)] == new

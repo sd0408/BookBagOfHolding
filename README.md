@@ -381,17 +381,18 @@ The web interface provides full control over BookBagOfHolding:
 |------|-------------|
 | **Home** | What needs you, running downloads, the newest books and library stats |
 | **Authors** | Browse and manage followed authors |
-| **Books** | View all books, filter by status |
+| **Books** | All eBooks and audiobooks, with filters, your own views, and a button to get any single book |
 | **Magazines** | Manage magazine subscriptions |
 | **Series** | Track book series |
-| **Wanted** | Queue of books to download |
+| **Wanted** | Books that Bookbag searches for, with the result of the last search |
 | **History** | Download history |
 | **Config** | All settings |
 
 #### New and Old Pages
 
 The web interface is being rebuilt, a few pages at a time. A page changes to its new version for everyone when you
-install the release that has it. So far that is **Home**, and the menu leads to the old pages for everything else.
+install the release that has it. So far those are **Home**, **Books** and **Wanted**, with the pages of a single book.
+The menu leads to the old pages for everything else.
 
 - To see the old version of a page, use the link at the bottom of it. This only changes that page, in that browser.
   The old page has a link back to the new one.
@@ -427,6 +428,24 @@ Notes:
 - If a source can't be reached, or its daily limit runs out, the remaining authors are saved and listed as **Waiting to load**. Their books load automatically later, and their audiobooks are marked Wanted then
 - If **Search when added** (`IMP_AUTOSEARCH`) is on in Settings, an audiobook search starts when the batch finishes; otherwise the scheduled search picks them up
 - Up to 500 authors per batch, one batch at a time. You can leave the page and come back; progress is kept until the next batch starts
+
+#### Finding and Getting Books
+
+**Books** shows eBooks and audiobooks together, in the tabs **In library**, **Wanted** and **Everything**.
+
+- **Filters** narrows the list by format, reading list, language, genre, rating, year and series. **Columns** chooses what
+  the table shows, and saves the filters and columns together as a view, for you alone. The address of the page has all
+  of it too, so you can bookmark it.
+- **Get** on a book searches for it at once and downloads the best release, also when the book was skipped. For someone
+  without the permission to manage books the button is called **Request**, and does the same.
+- Select several books to get them, stop looking for them, mark them as in the library or remove them.
+- Click a title for its details and downloads. **Choose a release** there lists everything that your providers have, and
+  says why a release would not be taken. You can download it anyway, or block it for that book.
+- **Edit details** changes the title, author, series and cover. With **Keep my changes** on, updates from the book sources
+  leave the book alone.
+
+**Wanted** shows when Bookbag last searched for each book and what it found. **Search for all now** starts the scheduled
+search early.
 
 #### Managing Books
 - **Wanted** - Books to search for

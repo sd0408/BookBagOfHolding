@@ -29,24 +29,70 @@ def cron_search_book():
         logger.debug("SEARCHALLBOOKS is already running")
 
 
+# What the last search of a book found, in the table book_searches
+DOWNLOADED, FAILED, REJECTED, NOTHING = 'downloaded', 'failed', 'rejected', 'nothing'
+
+# The books that someone asked for and that are being searched, as (BookID, library)
+SEARCHING = set()
+_lock = threading.Lock()
+
+
+def have_providers():
+    return bool(bookbagofholding.USE_NZB() or bookbagofholding.USE_TOR() or bookbagofholding.USE_RSS() or
+                bookbagofholding.USE_DIRECT())
+
+
+def titles(resultlist, mode):
+    """ The releases that a provider found. An rss feed is the same for every book, so it says nothing """
+    prefix = 'nzb' if mode == 'nzb' else 'tor_'
+    return set() if mode == 'rss' else {(res[prefix + 'prov'], res[prefix + 'title']) for res in resultlist}
+
+
+def remember(book, result, found):
+    database.DBConnection().action(
+        'INSERT OR REPLACE INTO book_searches (BookID, Library, Time, Result, Found) '
+        'SELECT BookID, ?, ?, ?, ? FROM books WHERE BookID=?',
+        (book['library'], int(time.time()), result, found, book['bookid']))
+
+
+def search_now(bookids, library):
+    """ Search for books that someone asked for, in the background. Returns how many were not being searched yet """
+    with _lock:
+        new = [bookid for bookid in bookids if (bookid, library) not in SEARCHING]
+        SEARCHING.update((bookid, library) for bookid in new)
+    if new:
+        threading.Thread(target=_search_asked, name='SEARCHBOOK', args=[new, library]).start()
+    return len(new)
+
+
+def _search_asked(bookids, library):
+    try:
+        for bookid in bookids:
+            search_book([{'bookid': bookid}], library, force=True)
+            with _lock:
+                SEARCHING.discard((bookid, library))
+    finally:
+        with _lock:
+            SEARCHING.difference_update((bookid, library) for bookid in bookids)
+
+
 def goodEnough(match):
     if match and int(match[0]) >= check_int(bookbagofholding.CONFIG['MATCH_RATIO'], 90):
         return True
     return False
 
 
-def search_book(books=None, library=None):
+def search_book(books=None, library=None, force=False):
     """
     books is a list of new books to add, or None for backlog search
     library is "eBook" or "AudioBook" or None to search all book types
+    force searches now, even if the book failed before and has to wait
     """
     # noinspection PyBroadException
     try:
         threadname = threading.current_thread().name
         if 'SEARCHALL' in threadname or 'API-SEARCH' in threadname:
             force = True
-        else:
-            force = False
 
         if "Thread-" in threadname:
             if not books:
@@ -190,6 +236,8 @@ def search_book(books=None, library=None):
                                      (book['library'], book['bookid'], skipped, interval))
 
             matches = []
+            seen = set()  # the releases that we looked at
+            result = None
             if do_search:
                 for mode in modelist:
                     # first attempt, try author/title in category "book"
@@ -235,6 +283,7 @@ def search_book(books=None, library=None):
 
                     if resultlist:
                         match = findBestResult(resultlist, book, searchtype, mode)
+                        seen |= titles(resultlist, mode)
                     else:
                         match = None
 
@@ -273,6 +322,7 @@ def search_book(books=None, library=None):
 
                         if resultlist:
                             match = findBestResult(resultlist, book, searchtype, mode)
+                            seen |= titles(resultlist, mode)
                         else:
                             match = None
 
@@ -291,6 +341,7 @@ def search_book(books=None, library=None):
                                 modelist.remove('nzb')
                             if resultlist:
                                 match = findBestResult(resultlist, book, searchtype, mode)
+                                seen |= titles(resultlist, mode)
                             else:
                                 match = None
 
@@ -308,6 +359,7 @@ def search_book(books=None, library=None):
                                 modelist.remove('nzb')
                             if resultlist:
                                 match = findBestResult(resultlist, book, searchtype, mode)
+                                seen |= titles(resultlist, mode)
                             else:
                                 match = None
 
@@ -323,8 +375,11 @@ def search_book(books=None, library=None):
                 highest = max(matches, key=lambda s: (s[0], s[3]))  # sort on percentage and priority
                 logger.info("Requesting %s download: %s%% %s: %s" %
                             (book['library'], highest[0], highest[1]['NZBprov'], highest[1]['NZBtitle']))
-                if downloadResult(highest, book) > 1:
+                if (downloadResult(highest, book) or 0) > 1:
                     book_count += 1  # we found it
+                    result = DOWNLOADED
+                else:
+                    result = FAILED
                 myDB.action("DELETE from failedsearch WHERE BookID=? AND Library=?", (book['bookid'], book['library']))
             elif bookbagofholding.CONFIG['DELAYSEARCH'] and not force and do_search and len(modelist):
                 res = myDB.match('SELECT * FROM failedsearch WHERE BookID=? AND Library=?',
@@ -337,6 +392,9 @@ def search_book(books=None, library=None):
                 myDB.upsert("failedsearch",
                             {'Count': 0, 'Interval': interval + 1, 'Time': time.time()},
                             {'BookID': book['bookid'], 'Library': book['library']})
+
+            if do_search and modelist:
+                remember(book, result or (REJECTED if seen else NOTHING), len(seen))
 
         logger.info("Search for Wanted items complete, found %s book%s" % (book_count, plural(book_count)))
 

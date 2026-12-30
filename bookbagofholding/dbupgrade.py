@@ -101,8 +101,9 @@ def upgrade_needed():
     # 54 add book_ids, author_ids and book_reviews tables, for the IDs that books and authors have at the sources
     # 55 add library_update, library_checks and library_check_books tables, for moving to another source
     # 56 add cleanup_books and deleted_books tables, for deleting books that the new source doesn't know
+    # 57 add book_searches table, for the last search of each book, and saved_views table, for the new Books page
 
-    db_current_version = 56
+    db_current_version = 57
 
     if db_version < db_current_version:
         return db_current_version
@@ -219,6 +220,7 @@ def dbupgrade(db_current_version):
                     create_source_ids(myDB)
                     create_library_update(myDB)
                     create_library_cleanup(myDB)
+                    create_new_pages(myDB)
 
                     # pastissues table has same layout as wanted table, code below is to save typos if columns change
                     res = myDB.match("SELECT sql FROM sqlite_master WHERE type='table' AND name='wanted'")
@@ -1561,3 +1563,28 @@ def db_v56(myDB, upgradelog):
     upgradelog.write("%s v56: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
     create_library_cleanup(myDB)
     upgradelog.write("%s v56: complete\n" % time.ctime())
+
+
+def create_new_pages(myDB):
+    """ See searchbook.py and web/books.py """
+    myDB.action('CREATE TABLE IF NOT EXISTS book_searches ('
+                'BookID TEXT NOT NULL REFERENCES books (BookID) ON DELETE CASCADE, '
+                'Library TEXT NOT NULL, '
+                'Time INTEGER, '
+                'Result TEXT, '
+                'Found INTEGER DEFAULT 0, '
+                'PRIMARY KEY (BookID, Library))')
+    # there can be someone without a row in users, when Bookbag doesn't ask for a name
+    myDB.action('CREATE TABLE IF NOT EXISTS saved_views ('
+                'UserID TEXT NOT NULL, '
+                'Name TEXT NOT NULL, '
+                'Query TEXT, '
+                'PRIMARY KEY (UserID, Name))')
+
+
+def db_v57(myDB, upgradelog):
+    # Remember the last search of each book, and the views that people saved
+    bookbagofholding.UPDATE_MSG = 'Creating tables for the new pages'
+    upgradelog.write("%s v57: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
+    create_new_pages(myDB)
+    upgradelog.write("%s v57: complete\n" % time.ctime())
