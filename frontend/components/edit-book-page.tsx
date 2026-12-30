@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useRefreshBooks } from "@/components/book-actions";
+import { OwnPicture } from "@/components/own-picture";
 import { Shell } from "@/components/shell";
 import { useToast } from "@/components/toast";
 import { Button, Card, FIELD, Field, Heading, LinkButton, Loading, Problem } from "@/components/ui";
@@ -14,7 +15,6 @@ function CoverCard({ id, first }: { id: string; first: string }) {
   const toast = useToast();
   const refresh = useRefreshBooks();
   const [now, setNow] = useState(first);
-  const [address, setAddress] = useState("");
   const others = useQuery({
     queryKey: ["covers", id],
     queryFn: () => read<{ covers: OtherCover[] }>(`dataCovers?BookID=${encodeURIComponent(id)}`),
@@ -31,7 +31,6 @@ function CoverCard({ id, first }: { id: string; first: string }) {
     },
     onSuccess: ({ cover }) => {
       setNow(cover);
-      setAddress("");
       toast({ text: "The new cover is saved." });
       refresh();
     },
@@ -55,19 +54,7 @@ function CoverCard({ id, first }: { id: string; first: string }) {
       </div>
       {others.isFetching && <p role="status" className="text-sm text-muted">Looking for other covers.</p>}
       {others.error && <p className="text-sm text-muted">Bookbag could not look for other covers.</p>}
-      <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-line px-3.5 text-sm font-semibold focus-within:outline-2 focus-within:outline-primary hover:bg-sunk">
-        Upload a picture
-        <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only"
-          onChange={(e) => { const picture = e.target.files?.[0]; if (picture) save.mutate({ picture }); e.target.value = ""; }} />
-      </label>
-      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); save.mutate({ address }); }}>
-        <div className="min-w-0 flex-1">
-          <Field label="Address of a picture">
-            <input type="url" required className={FIELD} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="https://" />
-          </Field>
-        </div>
-        <Button type="submit" disabled={save.isPending}>Use it</Button>
-      </form>
+      <OwnPicture key={now} busy={save.isPending} use={save.mutate} />
     </Card>
   );
 }

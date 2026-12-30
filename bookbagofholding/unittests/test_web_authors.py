@@ -66,7 +66,8 @@ def test_list_has_everyone_we_follow_with_their_numbers(library):
     assert names(found) == ['Brandon Sanderson', 'Jayne Lyons'] and found['total'] == 2
     assert found['counts'] == {'following': 2, 'paused': 1, 'ignored': 1, 'nothing': 2, 'all': 3}
     first, second = found['authors']
-    assert first['kinds'] == {'ebook': {'have': 1, 'wanted': 0}, 'audiobook': {'have': 0, 'wanted': 1}}
+    assert first['kinds'] == {'ebook': {'have': 1, 'wanted': 0, 'missing': 1},
+                              'audiobook': {'have': 0, 'wanted': 1, 'missing': 2}}
     assert second['books'] == 1  # the other one is ignored
     assert first['state'] == 'following' and not first['loading'] and first['image'] == ''
 
@@ -77,6 +78,7 @@ def test_list_can_be_searched_and_sorted(library):
     assert names(ask(library, 'dataAuthors', q='sand bran')) == ['Brandon Sanderson']
     assert names(ask(library, 'dataAuthors', q='%')) == []
     assert names(ask(library, 'dataAuthors', sort='ebook', direction='asc')) == ['Jayne Lyons', 'Brandon Sanderson']
+    assert names(ask(library, 'dataAuthors', sort='wanted', direction='desc')) == ['Jayne Lyons', 'Brandon Sanderson']
     assert names(ask(library, 'dataAuthors', view='ignored')) == ['50 Cent']
     assert names(ask(library, 'dataAuthors', view='nothing', sort='nonsense')) == ['Jayne Lyons', 'Émile Zola']
     assert names(ask(library, 'dataAuthors', view='all', offset='2')) == ['Émile Zola']
@@ -95,7 +97,7 @@ def test_list_shows_who_is_loading(library):
 def test_author_has_counts_for_the_tabs_and_what_is_missing(library):
     found = ask(library, 'dataAuthor', AuthorID='a1')
     assert found['counts'] == {'all': 2, 'library': 1, 'wanted': 1, 'skipped': 2, 'ignored': 0}
-    assert found['kinds']['ebook'] == {'have': 1, 'wanted': 0, 'skipped': 1, 'new': {'wanted': False, 'own': False}}
+    assert found['kinds']['ebook'] == {'have': 1, 'wanted': 0, 'missing': 1, 'new': {'wanted': False, 'own': False}}
     assert found['kinds']['audiobook']['wanted'] == 1
     assert found['series'] == 1 and found['loading'] is None and found['state'] == 'following'
     ask(library, 'dataAuthor', AuthorID='nobody', status=404)
@@ -109,19 +111,19 @@ def test_author_who_waits_for_the_source(library):
 
 
 def test_get_every_missing_book(library):
-    found = change(library, 'dataGetAuthor', 'friend', AuthorID='a1', kinds='ebook,audiobook')
+    found = change(library, 'dataGetAuthors', 'friend', AuthorIDs='a1', kinds='ebook,audiobook')
     assert found == {'count': 3, 'searching': False, 'providers': 0}
     assert book('b1')['Status'] == 'Open' and book('b1')['AudioStatus'] == 'Wanted'
     assert book('b2')['Status'] == 'Wanted' and 'friend' in book('b2')['Requester']
-    change(library, 'dataGetAuthor', AuthorID='a2', kinds='ebook')
+    change(library, 'dataGetAuthors', AuthorIDs='a2', kinds='ebook')
     assert book('b4')['Status'] == 'Ignored'  # someone doesn't want this one
-    change(library, 'dataGetAuthor', AuthorID='a1', status=400)
-    change(library, 'dataGetAuthor', AuthorID='zz', kinds='ebook', status=404)
-    change(library, 'dataGetAuthor', 'guest', AuthorID='a1', kinds='ebook', status=403)
+    change(library, 'dataGetAuthors', AuthorIDs='a1', status=400)
+    change(library, 'dataGetAuthors', AuthorIDs='zz', kinds='ebook', status=404)
+    change(library, 'dataGetAuthors', 'guest', AuthorIDs='a1', kinds='ebook', status=403)
 
 
 def test_get_only_what_comes_later(library):
-    change(library, 'dataGetAuthor', AuthorID='a1', kinds='audiobook', what='new')
+    change(library, 'dataGetAuthors', AuthorIDs='a1', kinds='audiobook', what='new')
     assert (author('a1')['NewBooks'], author('a1')['NewAudio']) == (None, 'Wanted')
     assert book('b1')['AudioStatus'] == 'Skipped'
     assert ask(library, 'dataAuthor', AuthorID='a1')['kinds']['audiobook']['new'] == {'wanted': True, 'own': True}

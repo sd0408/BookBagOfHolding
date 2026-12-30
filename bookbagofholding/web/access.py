@@ -56,7 +56,7 @@ PERMISSIONS = {
         'markBooks', 'markAuthors', 'addBook', 'cancelDownload', 'cancelAllDownloads', 'markhistory',
         'deletehistory', 'clearhistory', 'cleardownloads', 'deleteBlocklistItem', 'clearBlocklist',
         'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile', 'dataGetBooks',
-        'dataSetBooks', 'dataGetAuthor', 'dataGetSeries', 'dataAddBook', 'dataImportCsv'},
+        'dataSetBooks', 'dataGetAuthors', 'dataGetSeries', 'dataAddBook', 'dataImportCsv'},
     Permission.FORCE: {
         'setAuthor', 'pauseAuthor', 'wantAuthor', 'resumeAuthor', 'ignoreAuthor', 'removeAuthor', 'refreshAuthor',
         'forceUpdate', 'forceProcess', 'forceSearch', 'forceWish', 'libraryScan', 'libraryScanAuthor',

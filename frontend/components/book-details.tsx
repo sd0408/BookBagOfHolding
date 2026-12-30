@@ -9,7 +9,7 @@ import { Icon } from "@/components/icon";
 import { useToast } from "@/components/toast";
 import { Button, Choice, FIELD, Field, Heading, LinkButton, Loading, Problem, TextLink } from "@/components/ui";
 import { change, read, type BookDetail, type BookEvent, type Format } from "@/lib/api";
-import { ago, authorLink, day, fileLink, KIND_NAMES, KINDS, language, lastResult, number, releasesLink, rights } from "@/lib/books";
+import { ago, authorLink, day, fileLink, KIND_NAMES, KINDS, language, lastResult, number, releasesLink, rights, seriesLink } from "@/lib/books";
 import { useSession } from "@/lib/session";
 
 type Rights = ReturnType<typeof rights>;
@@ -227,7 +227,8 @@ export function BookDetails({ id, panel }: { id: string; panel?: boolean }) {
             {facts.map((fact) => <li key={fact}>{fact}</li>)}
             {book.series.map((series) => (
               <li key={series.name}>
-                {series.number ? `Book ${series.number} of ${series.name}` : series.name}
+                {series.number && `Book ${series.number} of `}
+                <TextLink href={seriesLink(series.id)}>{series.name}</TextLink>
               </li>
             ))}
             {!!book.rating && <li>Rated {book.rating} of 5</li>}

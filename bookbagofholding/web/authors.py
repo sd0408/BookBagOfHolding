@@ -21,6 +21,8 @@ from bookbagofholding.web.books import EBOOK, PAGE, connect
 
 HAVE = "('Open', 'Have')"
 WANTED = "('Wanted', 'Snatched')"
+# What there is nothing to do for when someone wants every missing book
+LEAVE = "('Open', 'Have', 'Snatched', 'Ignored')"
 # What the pages call the values of Status. Loading is not one, because that passes
 STATES = {'following': 'Active', 'paused': 'Paused', 'ignored': 'Ignored'}
 STATE_OF = {'Paused': 'paused', 'Ignored': 'ignored', 'Skipped': 'paused'}
@@ -39,13 +41,13 @@ def portrait(image):
 def _counted(kinds):
     """ Every author with their numbers of books """
     both = ' AND '.join("ifnull(%s, '')='Ignored'" % kind.status for kind in kinds) or '0'
-    sums = ''.join(', sum(%s IN %s) AS %sHave, sum(%s IN %s) AS %sWanted'
-                   % (kind.status, HAVE, kind.name, kind.status, WANTED, kind.name) for kind in kinds)
+    sums = ''.join(", sum({0} IN {2}) AS {1}Have, sum({0} IN {3}) AS {1}Wanted, sum(ifnull({0}, '') NOT IN {4}) AS "
+                   "{1}Missing".format(kind.status, kind.name, HAVE, WANTED, LEAVE) for kind in kinds)
     have = ' + '.join('ifnull(%sHave, 0)' % kind.name for kind in kinds) or '0'
     return ('(SELECT authors.*, author_key(AuthorName) AS Name, ifnull(Known, 0) AS Books, %s AS Files%s FROM authors '
             'LEFT JOIN (SELECT AuthorID AS ID, sum(NOT (%s)) AS Known%s FROM books GROUP BY AuthorID) ON ID=AuthorID) '
             'AS authors' % (have, ''.join(', ifnull(%s%s, 0) AS %s%s' % (k.name, n, k.name, n)
-                                          for k in kinds for n in ('Have', 'Wanted')), both, sums))
+                                          for k in kinds for n in ('Have', 'Wanted', 'Missing')), both, sums))
 
 
 VIEWS = {
@@ -67,8 +69,9 @@ def list_authors(user, view='following', q='', letter='', sort='name', direction
         where.append('substr(Name, 1, 1)=?')
         args.append(letter[:1].casefold())
     columns = {'name': 'Name', 'books': 'Books', 'added': "ifnull(DateAdded, '')", 'latest': "ifnull(LastDate, '')"}
-    for kind in kinds:
-        columns.update({kind.name: kind.name + 'Have', kind.name + 'wanted': kind.name + 'Wanted'})
+    if kinds:
+        columns['wanted'] = ' + '.join(kind.name + 'Wanted' for kind in kinds)
+    columns.update({kind.name: kind.name + 'Have' for kind in kinds})
     way = 'DESC' if direction == 'desc' else 'ASC'
     where = ' WHERE ' + ' AND '.join('(%s)' % part for part in where)
     rows = myDB.select('SELECT *, %s AS Busy FROM %s%s ORDER BY %s %s, Name, AuthorID LIMIT %s OFFSET ?'
@@ -82,7 +85,8 @@ def list_authors(user, view='following', q='', letter='', sort='name', direction
         'authors': [{
             'id': row['AuthorID'], 'name': row['AuthorName'], 'image': portrait(row['AuthorImg']),
             'state': STATE_OF.get(row['Status'], 'following'), 'loading': bool(row['Busy']), 'books': row['Books'],
-            'kinds': {k.name: {'have': row[k.name + 'Have'], 'wanted': row[k.name + 'Wanted']} for k in kinds},
+            'kinds': {k.name: {'have': row[k.name + 'Have'], 'wanted': row[k.name + 'Wanted'],
+                               'missing': row[k.name + 'Missing']} for k in kinds},
         } for row in rows]}
 
 
@@ -125,13 +129,10 @@ def author_details(user, authorid):
     numbers = {}
     for kind in kinds:
         found = myDB.match(
-            "SELECT count(*) AS n, ifnull(sum({0} IN {1}), 0) AS have, ifnull(sum({0} IN {2}), 0) AS wanted, "
-            "ifnull(sum(ifnull({0}, '')='Ignored'), 0) AS ignored FROM books WHERE AuthorID=?".format(
-                kind.status, HAVE, WANTED), (authorid,))
-        numbers[kind.name] = {
-            'have': found['have'], 'wanted': found['wanted'],
-            'skipped': found['n'] - found['have'] - found['wanted'] - found['ignored'],
-            'new': new_books(row, kind)}
+            "SELECT ifnull(sum({0} IN {1}), 0) AS have, ifnull(sum({0} IN {2}), 0) AS wanted, "
+            "ifnull(sum(ifnull({0}, '') NOT IN {3}), 0) AS missing FROM books WHERE AuthorID=?".format(
+                kind.status, HAVE, WANTED, LEAVE), (authorid,))
+        numbers[kind.name] = {**dict(found), 'new': new_books(row, kind)}
     title, text = author_notice(authorid)
     return {
         'id': authorid, 'name': row['AuthorName'], 'image': portrait(row['AuthorImg']),
@@ -198,8 +199,8 @@ def get_missing(user, kinds, search, source, args):
     found = {'count': 0, 'searching': False}
     for kind in kinds:
         ids = [row['BookID'] for row in myDB.select(
-            "SELECT DISTINCT books.BookID FROM books%s AND ifnull(books.%s, '') NOT IN "
-            "('Open', 'Have', 'Snatched', 'Ignored')" % (source, kind.status), args)]
+            "SELECT DISTINCT books.BookID FROM books%s AND ifnull(books.%s, '') NOT IN %s"
+            % (source, kind.status, LEAVE), args)]
         if ids:
             got = books.get_books(user, ids, [kind], search)
             found = {'count': found['count'] + got['count'], 'searching': found['searching'] or got['searching']}

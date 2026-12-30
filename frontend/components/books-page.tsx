@@ -1,36 +1,20 @@
 "use client";
 
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type MouseEvent } from "react";
-import { ActionDialog, StateBadge, useGetBooks, type Action, type Subject } from "@/components/book-actions";
 import { BookDetails } from "@/components/book-details";
-import { Cover } from "@/components/cover";
+import { Cards, COLUMNS, Covers, Table, useBookList, useBookRows, type Column } from "@/components/book-list";
 import { Dialog } from "@/components/dialog";
 import { Icon } from "@/components/icon";
-import { Chip, FilterBox, Head, LoadingRows, More, SelectionBar, Tabs, type Sorting } from "@/components/list";
+import { Chip, Empty, FilterBox, LoadingRows, LookSwitch, More, Tabs } from "@/components/list";
 import { Shell } from "@/components/shell";
 import { useToast } from "@/components/toast";
 import { Button, FIELD, Field, Problem } from "@/components/ui";
-import { change, read, type Book, type BookChoices, type BookList, type KindName, type Session } from "@/lib/api";
-import { authorLink, bookLink, day, KIND_NAMES, KINDS, language, number, releasesLink, rights, STATES } from "@/lib/books";
+import { change, read, type Book, type BookChoices, type Session } from "@/lib/api";
+import { bookLink, KIND_NAMES, KINDS, language, number, rights, STATES } from "@/lib/books";
 import { toQuery, useAddress, useWide, type Query } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 
-/** Which columns there are, and whether they are on from the start */
-export const COLUMNS = {
-  cover: ["Cover", true],
-  author: ["Author", true],
-  series: ["Series", false],
-  released: ["Released", true],
-  rating: ["Rating", false],
-  pages: ["Pages", false],
-  language: ["Language", false],
-  genre: ["Genre", false],
-  audiobook: ["Audiobook", true],
-  ebook: ["eBook", true],
-  added: ["Added", true],
-} as const;
-export type Column = keyof typeof COLUMNS;
 const ALL = Object.keys(COLUMNS) as Column[];
 const DEFAULT = ALL.filter((name) => COLUMNS[name][1]).join(".");
 const SORTS = { added: "Recently added", title: "Title", author: "Author", released: "Released", rating: "Rating" };
@@ -64,11 +48,6 @@ export function chips(query: Query, author = ""): [name: string, text: string][]
   };
   return Object.keys(words).filter((name) => query[name]).map((name) => [name, words[name](query[name])]);
 }
-
-/** The kinds of a book that someone could still get */
-export const missing = (book: Book) =>
-  KIND_NAMES.filter((kind) => book.states[kind] === "skipped" || book.states[kind] === "ignored");
-const subject = (book: Book): Subject => ({ id: book.id, title: book.title, kinds: KIND_NAMES.filter((k) => book.states[k]) });
 
 type SheetProps = { query: Query; onChange: (values: Query) => void; onClose: () => void };
 
@@ -196,164 +175,6 @@ function View({ query, onChange, onClose, session }: SheetProps & { session: Ses
   );
 }
 
-type RowProps = {
-  book: Book;
-  verb: string;
-  canGet: boolean;
-  open: (event: MouseEvent, book: Book) => void;
-  get: (book: Book, kinds: KindName[]) => void;
-};
-
-function KindCell({ book, kind, canGet, verb, get }: RowProps & { kind: KindName }) {
-  const state = book.states[kind];
-  const name = KINDS[kind].label.toLowerCase();
-  if (!state) return null;
-  if (canGet && (state === "skipped" || state === "ignored"))
-    return (
-      <button
-        type="button"
-        aria-label={`${verb} the ${name} of ${book.title}`}
-        onClick={() => get(book, [kind])}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-primary px-2.5 text-sm font-semibold text-soft-ink hover:bg-soft"
-      >
-        <Icon name="plus" size={14} />
-        {verb}
-      </button>
-    );
-  return (
-    <span className="flex items-center gap-1">
-      <StateBadge state={state} />
-      {canGet && state === "wanted" && (
-        <a href={releasesLink(book.id, kind)} aria-label={`Choose a release for the ${name} of ${book.title}`} title="Choose a release"
-          className="flex size-9 items-center justify-center rounded-lg text-soft-ink hover:bg-sunk">
-          <Icon name="search" size={16} />
-        </a>
-      )}
-    </span>
-  );
-}
-
-function Table({ books, columns, sorting, selected, select, current, ...row }: Omit<RowProps, "book"> & {
-  books: Book[];
-  columns: Column[];
-  sorting: Sorting;
-  selected?: Map<string, Subject>;
-  select: (books: Book[], on: boolean) => void;
-  current: string;
-}) {
-  const has = (name: Column) => columns.includes(name);
-  const every = books.length > 0 && books.every((book) => selected?.has(book.id));
-  const cell = "px-3 py-2";
-  return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-      <table className="w-full border-collapse">
-        <thead>
-          <tr className="border-b border-line">
-            {selected && (
-              <th scope="col" className="w-10 pl-3 text-left">
-                <input type="checkbox" className="size-4.5" aria-label="Select every book that is shown" checked={every} onChange={() => select(books, !every)} />
-              </th>
-            )}
-            <Head name="title" sorting={sorting}>Title</Head>
-            {has("author") && <Head name="author" sorting={sorting}>Author</Head>}
-            {has("series") && <Head name="series" sorting={sorting}>Series</Head>}
-            {has("released") && <Head name="released" sorting={sorting}>Released</Head>}
-            {has("rating") && <Head name="rating" sorting={sorting}>Rating</Head>}
-            {has("pages") && <Head name="pages" sorting={sorting}>Pages</Head>}
-            {has("language") && <Head sorting={sorting}>Language</Head>}
-            {has("genre") && <Head name="genre" sorting={sorting}>Genre</Head>}
-            {KIND_NAMES.filter(has).map((kind) => <Head key={kind} sorting={sorting}>{KINDS[kind].label}</Head>)}
-            {has("added") && <Head name="added" sorting={sorting}>Added</Head>}
-          </tr>
-        </thead>
-        <tbody>
-          {books.map((book) => (
-            <tr key={book.id} className={`border-t border-line first:border-0 ${book.id === current ? "bg-soft/50" : selected?.has(book.id) ? "bg-soft/30" : "hover:bg-sunk/50"}`}>
-              {selected && (
-                <td className="pl-3">
-                  <input type="checkbox" className="size-4.5" aria-label={`Select ${book.title}`} checked={selected.has(book.id)} onChange={(e) => select([book], e.target.checked)} />
-                </td>
-              )}
-              <td className={`${cell} min-w-56`}>
-                <a href={bookLink(book.id)} onClick={(e) => row.open(e, book)} className="flex items-center gap-3 font-semibold hover:underline">
-                  {has("cover") && <span className="w-8 flex-none"><Cover small title={book.title} author={book.author} src={book.cover} /></span>}
-                  <span className="line-clamp-2">{book.title}</span>
-                </a>
-              </td>
-              {has("author") && <td className={`${cell} min-w-36`}><a href={authorLink(book.authorId)} className="hover:underline">{book.author}</a></td>}
-              {has("series") && <td className={cell}>{book.series}</td>}
-              {has("released") && <td className={cell}>{book.released}</td>}
-              {has("rating") && <td className={cell}>{book.rating || ""}</td>}
-              {has("pages") && <td className={cell}>{book.pages ? number(book.pages) : ""}</td>}
-              {has("language") && <td className={cell}>{language(book.language)}</td>}
-              {has("genre") && <td className={cell}>{book.genre}</td>}
-              {KIND_NAMES.filter(has).map((kind) => <td key={kind} className={cell}><KindCell {...row} book={book} kind={kind} /></td>)}
-              {has("added") && <td className={`${cell} text-sm whitespace-nowrap text-muted`}>{day(book.added)}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** The state of each kind in small letters, for a phone and for covers */
-function States({ book }: { book: Book }) {
-  return (
-    <span className="flex flex-wrap gap-x-3 text-[13px]">
-      {KIND_NAMES.map((kind) => {
-        const state = book.states[kind];
-        return state && (
-          <span key={kind} className={`inline-flex items-center gap-1 ${state === "have" ? "font-semibold text-soft-ink" : "text-muted"}`}>
-            <Icon name={KINDS[kind].icon} size={13} />
-            <span className="sr-only">{KINDS[kind].label}: </span>
-            {STATES[state]}
-          </span>
-        );
-      })}
-    </span>
-  );
-}
-
-function Cards({ books, ...row }: Omit<RowProps, "book"> & { books: Book[] }) {
-  return (
-    <ul className="-mx-4 border-y border-line bg-surface">
-      {books.map((book) => (
-        <li key={book.id} className="flex items-center gap-3 border-t border-line px-4 py-2.5 first:border-0">
-          <a href={bookLink(book.id)} className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="w-11 flex-none"><Cover small title={book.title} author={book.author} src={book.cover} /></span>
-            <span className="min-w-0">
-              <span className="block truncate font-semibold">{book.title}</span>
-              <span className="block truncate text-sm text-muted">{book.author}</span>
-              <States book={book} />
-            </span>
-          </a>
-          {row.canGet && missing(book).length > 0 && (
-            <Button icon="plus" aria-label={`${row.verb} ${book.title}`} onClick={() => row.get(book, missing(book))}>{row.verb}</Button>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Covers({ books, open }: { books: Book[]; open: RowProps["open"] }) {
-  return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]">
-      {books.map((book) => (
-        <li key={book.id}>
-          <a href={bookLink(book.id)} onClick={(e) => open(e, book)} className="block">
-            <Cover title={book.title} author={book.author} src={book.cover} />
-            <span className="mt-2 line-clamp-2 text-sm font-semibold">{book.title}</span>
-            <span className="block truncate text-[13px] text-muted">{book.author}</span>
-            <States book={book} />
-          </a>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function Panel({ books, current, setBook }: { books: Book[]; current: string; setBook: (id: string) => void }) {
   const index = books.findIndex((book) => book.id === current);
   const step = (label: string, icon: "left" | "right", to?: Book) => (
@@ -383,11 +204,9 @@ export function BooksPage() {
   const roomy = useWide(1280);
   const client = useQueryClient();
   const toast = useToast();
-  const getBooks = useGetBooks();
   const [sheet, setSheet] = useState<"filters" | "view" | null>(null);
-  const [selected, setSelected] = useState(new Map<string, Subject>());
-  const [dialog, setDialog] = useState<{ action: Action; books: Subject[] } | null>(null);
   const may = rights(session);
+  const rows = useBookRows(may);
 
   const query: Query = { cols: address ? savedColumns() : "", ...address };
   // the old page had this name for the language
@@ -397,28 +216,15 @@ export function BooksPage() {
   const text = toQuery({ ...filters, ...order });
 
   const choices = useQuery({ queryKey: ["bookChoices"], queryFn: () => read<BookChoices>("dataBookChoices") });
-  const list = useInfiniteQuery({
-    queryKey: ["books", text],
-    queryFn: ({ pageParam }) => read<BookList>(`dataBooks?${text}&offset=${pageParam}`),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => {
-      const shown = pages.reduce((n, page) => n + page.books.length, 0);
-      return last.books.length && shown < last.total ? shown : undefined;
-    },
-    enabled: !!address,
-    placeholderData: keepPreviousData,
-  });
+  const { list, books, total } = useBookList(text, !!address);
   const removeView = useMutation({
     mutationFn: (name: string) => change("dataSaveView", { name }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["bookChoices"] }),
     onError: (error) => toast({ text: error.message, bad: true }),
   });
 
-  // a book can move to another page of the list while someone scrolls
-  const books = [...new Map(list.data?.pages.flatMap((page) => page.books).map((book) => [book.id, book])).values()];
-  const total = list.data?.pages[0].total ?? 0;
   const update = (values: Query) => {
-    setSelected(new Map());
+    rows.clear();
     setAddress(values);
   };
   /** Opens a tab with nothing left from the last one */
@@ -429,26 +235,13 @@ export function BooksPage() {
     event.preventDefault();
     setAddress({ book: book.id });
   };
-  const get = (book: Book, kinds: KindName[]) =>
-    kinds.length === 1
-      ? getBooks.mutate({ books: [subject(book)], kinds, search: true })
-      : setDialog({ action: "get", books: [{ ...subject(book), kinds }] });
-  const select = (some: Book[], on: boolean) => {
-    const next = new Map(selected);
-    for (const book of some) if (on) next.set(book.id, subject(book)); else next.delete(book.id);
-    setSelected(next);
-  };
-
   const look = toQuery({ view: "library", ...pick(address ?? {}, [...FILTERS, ...LOOKS]) });
   const same = (saved: string) => toQuery(sorted(saved)) === toQuery(sorted(look));
   const views = choices.data?.views ?? [];
   const saved = views.find((view) => same(view.query));
   const active = chips(query, books.find((book) => book.authorId === query.author)?.author);
   const covers = query.show === "covers";
-  const rowProps = { verb: may.verb, canGet: may.get, open, get };
-  const bulk = (label: string, action: Action, icon: "plus" | "close" | "check" | "block") => (
-    <Button icon={icon} onClick={() => setDialog({ action, books: [...selected.values()] })}>{label}</Button>
-  );
+  const { row } = rows;
 
   return (
     <Shell current="Books" title="Books" page="books">
@@ -474,14 +267,11 @@ export function BooksPage() {
         <Button icon="filter" onClick={() => setSheet("filters")}>Filters</Button>
         <div className="flex gap-2 sm:ml-auto">
           <Button icon="columns" onClick={() => setSheet("view")}>{wide ? "Columns" : "Sort"}</Button>
-          <div role="group" aria-label="Show as" className="flex rounded-lg border border-line bg-surface p-0.5">
-            {([["list", "rows", "List"], ["covers", "grid", "Covers"]] as const).map(([show, icon, label]) => (
-              <button key={show} type="button" aria-label={label} aria-pressed={covers === (show === "covers")} onClick={() => setAddress({ show: show === "covers" ? show : "" })}
-                className={`flex size-10 items-center justify-center rounded-md sm:size-9 ${covers === (show === "covers") ? "bg-soft text-soft-ink" : "text-muted"}`}>
-                <Icon name={icon} />
-              </button>
-            ))}
-          </div>
+          <LookSwitch
+            looks={[{ name: "list", label: "List", icon: "rows" }, { name: "covers", label: "Covers", icon: "grid" }]}
+            now={covers ? "covers" : "list"}
+            choose={(show) => setAddress({ show: show === "covers" ? show : "" })}
+          />
         </div>
       </div>
       {active.length > 0 && (
@@ -489,36 +279,27 @@ export function BooksPage() {
           {active.map(([name, words]) => <Chip key={name} onRemove={() => update({ [name]: "", ...(name === "lang" && { BookLang: "" }) })}>{words}</Chip>)}
         </div>
       )}
-      {selected.size > 0 && (
-        <SelectionBar count={selected.size} onClear={() => setSelected(new Map())}>
-          {bulk(may.verb, "get", "plus")}
-          {may.keep && bulk("Stop looking", "skip", "close")}
-          {may.keep && bulk("Mark as in the library", "own", "check")}
-          {may.edit && bulk("Remove", "remove", "block")}
-        </SelectionBar>
-      )}
+      {rows.bar}
       {list.error && !list.data && <Problem error={list.error} retry={list.refetch} />}
       {!list.data && !list.error && <LoadingRows />}
       {list.data && total === 0 && (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-line bg-surface px-4 py-12 text-center">
-          <p className="text-muted">{active.length || query.q ? "No books match these filters." : "There are no books here yet."}</p>
+        <Empty text={active.length || query.q ? "No books match these filters." : "There are no books here yet."}>
           {(active.length > 0 || query.q) && <Button onClick={() => openView({ view: filters.view })}>Remove the filters</Button>}
-        </div>
+        </Empty>
       )}
       {total > 0 && (
         <div className={`flex gap-5 transition-opacity ${list.isPlaceholderData ? "opacity-60" : ""}`}>
           <div className="min-w-0 flex-1">
             {covers ? <Covers books={books} open={open} /> : wide ? (
               <Table
-                {...rowProps}
+                {...row}
+                open={open}
                 books={books}
                 columns={visibleColumns(query, session).filter((name) => !(roomy && query.book) || ["cover", "author", "audiobook", "ebook"].includes(name))}
                 sorting={{ ...order, onSort: (sort, direction) => update({ sort, direction }) }}
-                selected={may.get ? selected : undefined}
-                select={select}
                 current={query.book ?? ""}
               />
-            ) : <Cards books={books} {...rowProps} />}
+            ) : <Cards books={books} {...row} />}
             <More shown={books.length} total={total} busy={list.isFetching} more={() => list.fetchNextPage()} what="books" />
           </div>
           {roomy && query.book && <Panel books={books} current={query.book} setBook={(book) => setAddress({ book })} />}
@@ -528,7 +309,7 @@ export function BooksPage() {
         <Filters query={query} onChange={update} onClose={() => setSheet(null)} choices={choices.data} session={session} total={list.isFetching ? undefined : total} />
       )}
       {sheet === "view" && session && <View query={query} onChange={update} onClose={() => setSheet(null)} session={session} />}
-      {dialog && <ActionDialog {...dialog} verb={may.verb} onClose={() => setDialog(null)} onDone={() => setSelected(new Map())} />}
+      {rows.dialog}
     </Shell>
   );
 }

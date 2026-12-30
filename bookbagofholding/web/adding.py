@@ -74,9 +74,10 @@ def add_author(user, name, what, kinds):
     return authorid
 
 
-def find_new_books(query, source=''):
-    """ Books at the sources. Returns (books, problem). A book that we have, has our ID """
-    results, problem = search_with_error(query, sources.choice(source))
+def find_new_books(title, author='', source=''):
+    """ Books at the sources. An isbn can stand in the place of the title.
+        Returns (books, problem). A book that we have, has our ID """
+    results, problem = search_with_error('%s <ll> %s' % (title, author) if author else title, sources.choice(source))
     myDB, found = DBConnection(), []
     for result in results[:20]:
         ours = myDB.match('SELECT BookID FROM books WHERE BookID=?', (result['bookid'],))

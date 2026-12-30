@@ -123,20 +123,21 @@ class AuthorHandlers:
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    def dataGetAuthor(self, AuthorID='', kinds='', what='', search=''):
-        """ Gets every missing book of an author, or with what=new the ones that come later """
+    def dataGetAuthors(self, AuthorIDs='', kinds='', what='', search=''):
+        """ Gets every missing book of these authors, or with what=new the ones that come later """
         user = get_current_user()
-        chosen = _kinds(user, kinds)
-        if not authors.find(AuthorID):
+        chosen, ids = _kinds(user, kinds), [i for i in dict.fromkeys(_ids(AuthorIDs)) if authors.find(i)]
+        if not ids:
             return refuse(404, MISSING)
         if not chosen:
             return refuse(400, CHOOSE)
         if what == 'new':
-            authors.set_new_books(AuthorID, {kind.name: True for kind in chosen})
+            for authorid in ids:
+                authors.set_new_books(authorid, {kind.name: True for kind in chosen})
             return {'count': 0, 'searching': False, 'providers': have_providers()}
         if search == '1' and not perms_of(user) & Permission.SEARCH:
             return refuse(403, 'Your account may not search for books.')
-        found = authors.get_missing(user, chosen, search == '1', ' WHERE AuthorID=?', (AuthorID,))
+        found = authors.get_missing(user, chosen, search == '1', ' WHERE AuthorID IN (%s)' % ', '.join('?' * len(ids)), ids)
         return {**found, 'providers': have_providers()}
 
     # EDIT #########################################################
@@ -253,11 +254,11 @@ class AuthorHandlers:
 
     @cherrypy.expose
     @cherrypy.tools.json_out()
-    def dataFindBooks(self, q='', source=''):
+    def dataFindBooks(self, q='', author='', source=''):
         no_store()
         if len(q.strip()) < 2:
             return refuse(400, 'Type a title.')
-        found, problem = adding.find_new_books(q.strip(), source)
+        found, problem = adding.find_new_books(q.strip(), author.strip(), source)
         return refuse(502, problem) if problem and not found else {'books': found}
 
     @cherrypy.expose
