@@ -25,10 +25,9 @@ FROM ghcr.io/linuxserver/baseimage-ubuntu:resolute@sha256:6a32937b912aff97b0949e
 
 ARG TARGETPLATFORM
 
-# Pin Calibre version for compatibility with calibre-web
-# Calibre 9.0+ changed the database schema (removed books.isbn column)
-# which breaks calibre-web until it's updated to support the new schema
-ARG CALIBRE_VERSION=8.16.2
+# Use the same major version as calibre-web, because both open the same library.
+# calibre-web supports Calibre 9 since version 0.6.26.
+ARG CALIBRE_VERSION=9.21.0
 
 RUN \
   echo "**** install build dependencies ****" && \
