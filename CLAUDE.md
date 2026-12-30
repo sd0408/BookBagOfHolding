@@ -853,6 +853,16 @@ Unit tests are located in `bookbagofholding/unittests/`
 python -m pytest bookbagofholding/unittests/
 ```
 
+Browser tests are in `browser_tests/`. They start the application without internet access, add a few books, and open
+every page. Add new pages to the lists in `test_pages.py`. Set `BROWSER_PATH` to use a browser that is already installed.
+`scripts/test_docker_image.sh` checks that a Docker image starts. Pull requests run all of these.
+
+### Dependencies
+
+`uv.lock` holds the exact version of every Python library, and the tests and the Docker image both install from it.
+After changing the dependencies in `pyproject.toml`, run `uv lock` and commit both files. The Docker base images are
+pinned by digest. Dependabot opens pull requests for newer versions.
+
 See [UNITTESTING.md](UNITTESTING.md) for details.
 
 ---

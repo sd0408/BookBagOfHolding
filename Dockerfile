@@ -9,16 +9,19 @@
 # 3. Python venv + pip packages (occasionally changes)
 # 4. S6-overlay config (occasionally changes)
 # 5. Application source code (frequently changes)
+#
+# The images are pinned by digest, so that two builds of the same code match.
+# Dependabot opens a pull request when a newer one is available.
 
 # -----------------------------------------------------------------------------
 # Stage 1: Get unrar binary
 # -----------------------------------------------------------------------------
-FROM ghcr.io/linuxserver/unrar:latest AS unrar
+FROM ghcr.io/linuxserver/unrar:latest@sha256:9f1d78bb7c2439ae5938f73c294b17dbc2b9f61b8260eae91bd0a004c1de2198 AS unrar
 
 # -----------------------------------------------------------------------------
 # Stage 2: Download Calibre binaries
 # -----------------------------------------------------------------------------
-FROM ghcr.io/linuxserver/baseimage-ubuntu:noble AS calibre-builder
+FROM ghcr.io/linuxserver/baseimage-ubuntu:noble@sha256:87b13a4d09611954d9e17c59b0525724ce934c6b918868d66976e4d22a4142ac AS calibre-builder
 
 ARG TARGETPLATFORM
 
@@ -52,7 +55,7 @@ RUN \
 # -----------------------------------------------------------------------------
 # Stage 3: Main image
 # -----------------------------------------------------------------------------
-FROM ghcr.io/linuxserver/baseimage-ubuntu:noble
+FROM ghcr.io/linuxserver/baseimage-ubuntu:noble@sha256:87b13a4d09611954d9e17c59b0525724ce934c6b918868d66976e4d22a4142ac
 
 # Build arguments
 ARG BUILD_DATE
@@ -117,35 +120,26 @@ RUN \
   rm -rf /var/lib/apt/lists/* /var/tmp/*
 
 # -----------------------------------------------------------------------------
-# Layer 3: Python virtual environment (cached unless requirements change)
+# Layer 3: Python virtual environment (cached unless uv.lock changes)
 # -----------------------------------------------------------------------------
-# Note: Keep this list in sync with pyproject.toml dependencies
+# Installs the versions in uv.lock, which the tests also use. uv itself is only
+# needed here, so it is removed again.
+ARG UV_VERSION=0.11.32
+COPY pyproject.toml uv.lock /tmp/project/
 RUN \
-  echo "**** create python virtual environment ****" && \
-  python3 -m venv /lsiopy && \
-  /lsiopy/bin/pip install --no-cache-dir -U pip wheel && \
   echo "**** install python packages ****" && \
-  /lsiopy/bin/pip install --no-cache-dir \
-    cherrypy \
-    cherrypy-cors \
-    mako \
-    requests \
-    urllib3 \
-    httplib2 \
-    beautifulsoup4 \
-    feedparser \
-    httpagentparser \
-    fuzzywuzzy \
-    python-Levenshtein \
-    'bencode.py' \
-    python-magic \
-    unrar \
-    tinytag \
-    rfeed \
-    'APScheduler>=3.10.0,<4.0.0' \
-    bcrypt \
-    pyopenssl \
-    cryptography
+  python3 -m venv /tmp/uv && \
+  /tmp/uv/bin/pip install --no-cache-dir "uv==${UV_VERSION}" && \
+  UV_PROJECT_ENVIRONMENT=/lsiopy /tmp/uv/bin/uv sync \
+    --project /tmp/project \
+    --python /usr/bin/python3 \
+    --no-python-downloads \
+    --locked \
+    --no-dev \
+    --no-install-project \
+    --link-mode copy \
+    --no-cache && \
+  rm -rf /tmp/uv /tmp/project
 
 # -----------------------------------------------------------------------------
 # Layer 4: S6-overlay service configuration (cached unless config changes)

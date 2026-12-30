@@ -1,0 +1,137 @@
+#  This file is part of Bookbag of Holding.
+#
+#  Bookbag of Holding is free software: you can redistribute it and/or modify
+#  it under the terms of the GNU General Public License as published by
+#  the Free Software Foundation, either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  Bookbag of Holding is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  GNU General Public License for more details.
+#
+#  You should have received a copy of the GNU General Public License
+#  along with Bookbag of Holding.  If not, see <http://www.gnu.org/licenses/>.
+
+
+"""
+Starts Bookbag of Holding with an empty data folder, adds a few books, and signs in with a browser.
+"""
+
+import os
+import socket
+import sqlite3
+import subprocess
+import sys
+import time
+import urllib.request
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+USERNAME, PASSWORD = 'tester', 'browser-tests'
+AUTHORS = 3
+BOOKS_PER_AUTHOR = 5
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def add_library(dbfile):
+    """ The books have both kinds of status, so that every table has something to show """
+    with sqlite3.connect(dbfile) as db:
+        for a in range(AUTHORS):
+            db.execute("INSERT INTO authors (AuthorID, AuthorName, Status, HaveBooks, TotalBooks, UnignoredBooks) "
+                       "VALUES (?, ?, 'Active', ?, ?, ?)",
+                       ('author%s' % a, 'Author Number%s' % a, BOOKS_PER_AUTHOR, BOOKS_PER_AUTHOR, BOOKS_PER_AUTHOR))
+            for b in range(BOOKS_PER_AUTHOR):
+                status = 'Open' if b % 2 else 'Wanted'
+                db.execute("INSERT INTO books (BookID, AuthorID, BookName, BookLang, BookDate, BookAdded, BookRate, "
+                           "BookImg, Status, AudioStatus, BookSub, BookLink, WorkPage, BookGenre, SeriesDisplay) "
+                           "VALUES (?, ?, ?, 'en', '2020', '2026-01-01', 4, 'images/nocover.png', ?, ?, "
+                           "'', '', '', '', '')",
+                           ('book%s-%s' % (a, b), 'author%s' % a, 'Story %s of %s' % (b, a), status, status))
+    db.close()
+
+
+@pytest.fixture(scope='session')
+def server(tmp_path_factory):
+    """ The address of a running copy of the application """
+    datadir = tmp_path_factory.mktemp('data')
+    port = free_port()
+    address = 'http://127.0.0.1:%s/' % port
+    # The application can't reach the internet, so the tests don't depend on other sites or use anyone's quota
+    env = dict(os.environ, NO_PROXY='127.0.0.1', no_proxy='127.0.0.1')
+    for name in ('HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy'):
+        env[name] = 'http://127.0.0.1:9'
+    output = datadir / 'output.txt'
+    with open(output, 'w') as log:
+        process = subprocess.Popen([sys.executable, 'BookBagOfHolding.py', '--nolaunch', '--port', str(port),
+                                    '--datadir', str(datadir), '--config', str(datadir / 'config.ini')],
+                                   cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        for _ in range(60):
+            try:
+                opener.open(address, timeout=5)
+                break
+            except OSError:
+                if process.poll() is not None:
+                    break
+                time.sleep(0.5)
+        else:
+            process.kill()
+        if process.poll() is not None:
+            pytest.fail('The application did not start:\n' + output.read_text())
+        add_library(str(datadir / 'bookbagofholding.db'))
+        yield address
+    finally:
+        process.terminate()
+        try:
+            process.wait(10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+
+
+@pytest.fixture(scope='session')
+def context(server):
+    """ A browser that is signed in as the admin, and that doesn't load anything from other sites """
+    with sync_playwright() as playwright:
+        # BROWSER_PATH uses a browser that is already installed, instead of the one from Playwright
+        browser = playwright.chromium.launch(executable_path=os.environ.get('BROWSER_PATH'))
+        context = browser.new_context()
+        context.set_default_timeout(10000)
+        context.route(lambda url: not url.startswith(server), lambda route: route.abort())
+        page = context.new_page()
+        page.goto(server)
+        page.fill('#username', USERNAME)
+        page.fill('#password', PASSWORD)
+        page.fill('#password2', PASSWORD)
+        page.fill('#hc_token', 'not-a-real-token')
+        page.click('button[type=submit]')
+        page.get_by_text('Your admin account has been created').wait_for()
+        page.goto(server + 'home')
+        page.fill('#username', USERNAME)
+        page.fill('#password', PASSWORD)
+        page.click('button[type=submit]')
+        page.locator('#sidebar').wait_for()
+        page.close()
+        yield context
+        browser.close()
+
+
+@pytest.fixture
+def page(context):
+    """ A new tab, with a list of the problems that happened in it """
+    page = context.new_page()
+    page.problems = []
+    page.on('pageerror', lambda e: page.problems.append(str(e)))
+    # DataTables reports a failed request in an alert
+    page.on('dialog', lambda d: (page.problems.append(d.message), d.dismiss()))
+    page.on('response', lambda r: page.problems.append('%s %s' % (r.status, r.url)) if r.status >= 500 else None)
+    yield page
+    page.close()
