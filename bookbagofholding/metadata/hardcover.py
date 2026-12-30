@@ -317,7 +317,7 @@ def _to_book(item):
     """ What search results and the books table have in common """
     book = Book(source=Hardcover.name, id=Hardcover.prefix + str(item['id']))
     book.title = item.get('title') or ''
-    book.subtitle = item.get('subtitle') or ''
+    book.subtitle = (item.get('subtitle') or '').strip(' :')
     book.description = item.get('description') or book.description
     book.date = item.get('release_date') or str(item.get('release_year') or book.date)
     book.pages = check_int(item.get('pages'), 0)
