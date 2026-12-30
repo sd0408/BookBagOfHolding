@@ -278,7 +278,9 @@ def temp_db():
             LastLogin TEXT,
             CreatedAt TEXT,
             PasswordChangedAt TEXT,
-            PasswordAlgorithm TEXT DEFAULT 'md5'
+            PasswordAlgorithm TEXT DEFAULT 'md5',
+            PasswordResetToken TEXT,
+            PasswordResetExpiry TEXT
         );
 
         CREATE TABLE IF NOT EXISTS sessions (

@@ -33,6 +33,12 @@ import bookbagofholding
 from bookbagofholding.database import DBConnection
 
 
+@pytest.fixture
+def signed_in_admin():
+    with patch('bookbagofholding.webServe.WebInterface.is_admin', return_value=True):
+        yield
+
+
 # ============================================================================
 # Test WebInterface Index/Home Handlers
 # ============================================================================
@@ -375,6 +381,7 @@ class TestWebInterfaceGetIndex:
 # ============================================================================
 
 @pytest.mark.web
+@pytest.mark.usefixtures('signed_in_admin')
 class TestWebInterfaceAdminDelete:
     """Tests for admin user deletion handler."""
 
@@ -524,6 +531,7 @@ class TestWebInterfaceUserUpdate:
 # ============================================================================
 
 @pytest.mark.web
+@pytest.mark.usefixtures('signed_in_admin')
 class TestWebInterfaceAdminUserData:
     """Tests for admin user data retrieval handler."""
 
@@ -576,6 +584,7 @@ class TestWebInterfaceAdminUserData:
 # ============================================================================
 
 @pytest.mark.web
+@pytest.mark.usefixtures('signed_in_admin')
 class TestWebInterfaceUserAdmin:
     """Tests for user admin listing handler."""
 

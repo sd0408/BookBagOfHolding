@@ -36,6 +36,7 @@ import cherrypy
 
 import bookbagofholding
 from bookbagofholding import database
+from bookbagofholding.formatter import utcnow
 
 # Try to import bcrypt for secure password hashing
 try:
@@ -236,6 +237,50 @@ def create_user(username: str, password: str, email: str = '', name: str = '',
           perms, role, datetime.now().isoformat()))
 
     return user_id
+
+
+def set_password(user_id: str, password: str, keep_session: str = None) -> None:
+    """Give a user a new password, cancel any reset link, and sign them out everywhere.
+
+    Args:
+        user_id: The user's ID
+        password: The new plaintext password
+        keep_session: A session that stays signed in
+    """
+    password_hash, algorithm = hash_password(password)
+    database.DBConnection().action(
+        'UPDATE users SET Password=?, PasswordAlgorithm=?, PasswordChangedAt=?, '
+        'PasswordResetToken=NULL, PasswordResetExpiry=NULL WHERE UserID=?',
+        (password_hash, algorithm, utcnow().strftime("%Y-%m-%d %H:%M:%S"), user_id))
+    revoke_user_sessions(user_id, keep_session)
+
+
+def reset_password_prompt(username: str) -> str:
+    """Ask for a new password in the terminal. For an admin who can't sign in any more.
+
+    Args:
+        username: Whose password to change
+
+    Returns:
+        A message that says what happened
+
+    Raises:
+        SystemExit: If the password was not changed
+    """
+    import getpass
+    from bookbagofholding.common import pwd_check
+
+    user = get_user_by_username(username)
+    if not user:
+        names = [row['UserName'] for row in database.DBConnection().select('SELECT UserName FROM users')]
+        raise SystemExit("There is no user '%s'. The users are: %s" % (username, ', '.join(names) or 'none'))
+    password = getpass.getpass('New password for %s: ' % username)
+    if not pwd_check(password):
+        raise SystemExit('Password must be at least 8 characters with no spaces. Nothing was changed.')
+    if password != getpass.getpass('Repeat the password: '):
+        raise SystemExit('Passwords do not match. Nothing was changed.')
+    set_password(user['UserID'], password)
+    return 'The password of %s has been changed. You can sign in with it now.' % username
 
 
 # =============================================================================

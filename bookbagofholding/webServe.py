@@ -12,6 +12,7 @@
 
 
 import datetime
+import functools
 import hashlib
 import html
 import os
@@ -173,7 +174,8 @@ def serve_template(templatename, **kwargs):
 
         # Handle unauthenticated users for Forms auth
         if not authenticated and auth_method in ('Forms', 'External'):
-            if templatename not in auth_exempt_pages:
+            # someone who forgot their password can't sign in first
+            if templatename not in auth_exempt_pages + ["forgotpassword.html", "resetpassword.html"]:
                 templatename = "login.html"
                 kwargs['message'] = "Please log in to continue"
 
@@ -195,6 +197,17 @@ def serve_template(templatename, **kwargs):
             return template.render(perm=perm, user=username, fullname=fullname, role=role, **kwargs)
     except Exception:
         return exceptions.html_error_template().render()
+
+
+def admin_only(handler):
+    """ For handlers that only admins may call. Hiding a page is not enough, because anyone can request the address """
+    @functools.wraps(handler)
+    def check(self, *args, **kwargs):
+        if not self.is_admin():
+            cherrypy.response.status = 403
+            return "Only admins can manage user accounts."
+        return handler(self, *args, **kwargs)
+    return check
 
 
 # noinspection PyProtectedMember
@@ -792,169 +805,51 @@ class WebInterface(object):
         raise cherrypy.HTTPRedirect("/")
 
     @cherrypy.expose
-    def forgotPassword(self, message=''):
-        """Show the forgot password page."""
+    def forgotPassword(self, **kwargs):
+        """Explain how to get a new password. It never makes a reset link, because it can't know who is asking."""
         self.label_thread("FORGOTPWD")
-        return serve_template(templatename="forgotpassword.html", message=message)
+        return serve_template(templatename="forgotpassword.html")
 
-    @cherrypy.expose
-    def requestPasswordReset(self, username='', email=''):
-        """Process password reset request."""
-        self.label_thread("RESETREQ")
-
-        if not username or not email:
-            return serve_template(templatename="forgotpassword.html",
-                                  message="Please enter both username and email")
-
-        myDB = database.DBConnection()
-        user = myDB.match('SELECT UserID, Email FROM users WHERE UserName=?', (username,))
-
-        if not user:
-            # Don't reveal whether user exists
-            return serve_template(templatename="forgotpassword.html",
-                                  message="If that account exists with that email, a reset link has been sent.")
-
-        stored_email = user['Email'] if user['Email'] else ''
-        if not stored_email or stored_email.lower() != email.lower():
-            # Don't reveal whether email matches
-            return serve_template(templatename="forgotpassword.html",
-                                  message="If that account exists with that email, a reset link has been sent.")
-
-        # Generate reset token
-        import secrets
-        import datetime
-        token = secrets.token_urlsafe(32)
-        expires = utcnow() + datetime.timedelta(hours=1)
-        expires_str = expires.strftime("%Y-%m-%d %H:%M:%S")
-
-        myDB.action('UPDATE users SET PasswordResetToken=?, PasswordResetExpiry=? WHERE UserID=?',
-                    (token, expires_str, user['UserID']))
-
-        # Build reset URL
-        http_root = bookbagofholding.CONFIG.get('HTTP_ROOT', '')
-        if http_root and not http_root.endswith('/'):
-            http_root += '/'
-        reset_url = "resetPassword?token=%s" % token
-
-        # Try to send email if configured
-        email_sent = False
-        if bookbagofholding.CONFIG.get('EMAIL_SMTP_SERVER'):
-            try:
-                from bookbagofholding.common import notifyMessage
-                subject = "Password Reset Request - Bookbag of Holding"
-                body = """You requested a password reset for your Bookbag of Holding account.
-
-Click the link below to reset your password:
-%s%s
-
-This link will expire in 1 hour.
-
-If you did not request this reset, you can ignore this email.
-""" % (cherrypy.request.base + '/' + http_root, reset_url)
-                notifyMessage(subject, body, stored_email)
-                email_sent = True
-            except Exception as e:
-                logger.error("Failed to send password reset email: %s" % str(e))
-
-        if email_sent:
-            return serve_template(templatename="forgotpassword.html",
-                                  message="Password reset link sent! Check your email.")
-        else:
-            # No email configured - show token directly (for admin-assisted reset)
-            logger.info("Password reset token generated for %s: %s" % (username, token))
-            return serve_template(templatename="forgotpassword.html",
-                                  message="Email not configured. Your reset token is: %s (expires in 1 hour). "
-                                          "Use it at: resetPassword?token=%s" % (token, token))
-
-    @cherrypy.expose
-    def resetPassword(self, token='', message=''):
-        """Show the password reset form."""
-        self.label_thread("RESETPWD")
-
+    @staticmethod
+    def user_for_reset(token):
+        """ The user that a reset link is for, or None if the link is wrong or has expired """
         if not token:
-            return serve_template(templatename="login.html",
-                                  message="Invalid or missing reset token")
+            return None
+        return database.DBConnection().match(
+            'SELECT UserID, UserName FROM users WHERE PasswordResetToken=? AND PasswordResetExpiry > ?',
+            (token, utcnow().strftime("%Y-%m-%d %H:%M:%S"))) or None
 
-        # Validate token
-        import datetime
-        myDB = database.DBConnection()
-        user = myDB.match(
-            'SELECT UserID, UserName, PasswordResetExpiry FROM users WHERE PasswordResetToken=?',
-            (token,)
-        )
-
+    def reset_form(self, token, message=''):
+        user = self.user_for_reset(token)
         if not user:
             return serve_template(templatename="login.html",
-                                  message="Invalid or expired reset token")
-
-        expiry = user['PasswordResetExpiry'] if user['PasswordResetExpiry'] else ''
-        if expiry:
-            try:
-                expiry_dt = datetime.datetime.strptime(expiry, "%Y-%m-%d %H:%M:%S")
-                if utcnow() > expiry_dt:
-                    return serve_template(templatename="login.html",
-                                          message="Reset token has expired. Please request a new one.")
-            except ValueError:
-                pass
-
+                                  message="That reset link is wrong or has expired. Ask an admin for a new one.")
         return serve_template(templatename="resetpassword.html",
                               token=token, username=user['UserName'], message=message)
 
     @cherrypy.expose
-    def doResetPassword(self, token='', password='', password2=''):
+    def resetPassword(self, token='', **kwargs):
+        """Show the password reset form."""
+        self.label_thread("RESETPWD")
+        return self.reset_form(token)
+
+    @cherrypy.expose
+    def doResetPassword(self, token='', password='', password2='', **kwargs):
         """Process the password reset."""
+        from bookbagofholding.web.auth import set_password
+
         self.label_thread("DORESET")
-
-        if not token:
+        user = self.user_for_reset(token)
+        if user:
+            if password != password2:
+                return self.reset_form(token, "Passwords do not match")
+            if not pwd_check(password):
+                return self.reset_form(token, "Password must be at least 8 characters with no spaces")
+            set_password(user['UserID'], password)
+            logger.info("Password reset completed for user: %s" % user['UserName'])
             return serve_template(templatename="login.html",
-                                  message="Invalid reset token")
-
-        if not password or not password2:
-            return self.resetPassword(token=token, message="Please enter a password")
-
-        if password != password2:
-            return self.resetPassword(token=token, message="Passwords do not match")
-
-        if len(password) < 6:
-            return self.resetPassword(token=token, message="Password must be at least 6 characters")
-
-        # Validate token and get user
-        import datetime
-        myDB = database.DBConnection()
-        user = myDB.match(
-            'SELECT UserID, UserName, PasswordResetExpiry FROM users WHERE PasswordResetToken=?',
-            (token,)
-        )
-
-        if not user:
-            return serve_template(templatename="login.html",
-                                  message="Invalid or expired reset token")
-
-        expiry = user['PasswordResetExpiry'] if user['PasswordResetExpiry'] else ''
-        if expiry:
-            try:
-                expiry_dt = datetime.datetime.strptime(expiry, "%Y-%m-%d %H:%M:%S")
-                if utcnow() > expiry_dt:
-                    return serve_template(templatename="login.html",
-                                          message="Reset token has expired. Please request a new one.")
-            except ValueError:
-                pass
-
-        # Hash the new password
-        from bookbagofholding.web.auth import hash_password
-        new_hash, algorithm = hash_password(password, 'bcrypt')
-        now = utcnow().strftime("%Y-%m-%d %H:%M:%S")
-
-        # Update password and clear token
-        myDB.action(
-            'UPDATE users SET Password=?, PasswordAlgorithm=?, PasswordChangedAt=?, '
-            'PasswordResetToken=NULL, PasswordResetExpiry=NULL WHERE UserID=?',
-            (new_hash, algorithm, now, user['UserID'])
-        )
-
-        logger.info("Password reset completed for user: %s" % user['UserName'])
-        return serve_template(templatename="login.html",
-                              message="Password reset successful! You can now log in.")
+                                  message="Password reset successful! You can now log in.")
+        return self.reset_form(token)
 
     @cherrypy.expose
     def user_contact(self, **kwargs):
@@ -973,6 +868,8 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def userAdmin(self):
         self.label_thread('USERADMIN')
+        if not self.is_admin():
+            raise cherrypy.HTTPRedirect("home")
         myDB = database.DBConnection()
         title = "Manage User Accounts"
         cmd = 'SELECT UserID, UserName, Name, Email, SendTo, Perms, CalibreRead, CalibreToRead, BookType from users'
@@ -980,6 +877,7 @@ If you did not request this reset, you can ignore this email.
         return serve_template(templatename="users.html", title=title, users=users)
 
     @cherrypy.expose
+    @admin_only
     def admin_delete(self, **kwargs):
         myDB = database.DBConnection()
         user = kwargs['user']
@@ -1002,6 +900,7 @@ If you did not request this reset, you can ignore this email.
         return "No user!"
 
     @cherrypy.expose
+    @admin_only
     def admin_userdata(self, **kwargs):
         myDB = database.DBConnection()
         match = myDB.match('SELECT * from users where UserName=?', (kwargs['user'],))
@@ -1032,6 +931,7 @@ If you did not request this reset, you can ignore this email.
         return res
 
     @cherrypy.expose
+    @admin_only
     def adminResetPassword(self, username=''):
         """Generate a password reset token for admin use."""
         self.label_thread("ADMINRESET")
@@ -1047,7 +947,6 @@ If you did not request this reset, you can ignore this email.
 
         # Generate reset token
         import secrets
-        import datetime
         token = secrets.token_urlsafe(32)
         expires = utcnow() + datetime.timedelta(hours=1)
         expires_str = expires.strftime("%Y-%m-%d %H:%M:%S")
@@ -1059,6 +958,7 @@ If you did not request this reset, you can ignore this email.
         return "resetPassword?token=%s" % token
 
     @cherrypy.expose
+    @admin_only
     def admin_users(self, **kwargs):
         myDB = database.DBConnection()
         user = kwargs['user']
@@ -1158,10 +1058,10 @@ If you did not request this reset, you can ignore this email.
                     myDB.action('UPDATE users SET email=? WHERE UserID=?', (kwargs['email'], userid))
 
                 if kwargs['password']:
-                    pwd = md5_utf8(kwargs['password'])
-                    if pwd != details['Password']:
-                        changes += ' password'
-                        myDB.action('UPDATE users SET password=? WHERE UserID=?', (pwd, userid))
+                    from bookbagofholding.web.auth import get_session_from_cookie, set_password
+                    changes += ' password'
+                    # admins who change their own password stay signed in
+                    set_password(userid, kwargs['password'], keep_session=get_session_from_cookie())
 
                 if 'calread' in kwargs and details['CalibreRead'] != kwargs['calread']:
                     changes += ' CalibreRead'
@@ -1213,44 +1113,13 @@ If you did not request this reset, you can ignore this email.
             return "No changes made"
 
     @cherrypy.expose
-    def password_reset(self, **kwargs):
-        self.label_thread('PASSWORD_RESET')
-        res = {}
-        remote_ip = cherrypy.request.remote.ip
-        myDB = database.DBConnection()
-        if 'username' in kwargs and kwargs['username']:
-            logger.debug("Reset password request from %s, IP:%s" % (kwargs['username'], remote_ip))
-            res = myDB.match('SELECT UserID,Email from users where username=?', (kwargs['username'],))  # type: dict
-            if res:
-                if 'email' in kwargs and kwargs['email']:
-                    if res['Email']:
-                        if kwargs['email'] == res['Email']:
-                            msg = ''
-                        else:
-                            msg = 'Email does not match our records'
-                    else:
-                        msg = 'No email address registered'
-                else:
-                    msg = 'No email address supplied'
-            else:
-                msg = "Unknown username"
-        else:
-            msg = "Who are you?"
-
-        if res and not msg:
-            msg = "Password reset requires email notifications which are not configured"
-        else:
-            msg = "Password not reset: %s" % msg
-        logger.error("%s IP:%s" % (msg, remote_ip))
-        return msg
-
-    @cherrypy.expose
     def generatepwd(self):
         return pwd_generator()
 
     # CONFIG ############################################################
 
     @cherrypy.expose
+    @admin_only
     def saveUsers(self):
         self.label_thread('WEBSERVER')
         savedir = bookbagofholding.DATADIR
@@ -1259,6 +1128,7 @@ If you did not request this reset, you can ignore this email.
         return msg
 
     @cherrypy.expose
+    @admin_only
     def loadUsers(self):
         self.label_thread('WEBSERVER')
         savedir = bookbagofholding.DATADIR

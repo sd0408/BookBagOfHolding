@@ -79,3 +79,32 @@ def test_search_and_sort(server, page):
     assert 'Story 4 of 0' in first[0]
     assert 'Story 4 of 2' in first[1]
     assert problems(page, 'books') == []
+
+
+def test_password_reset_link(server, page, context):
+    """ An admin makes a link for someone, who opens it without signing in """
+    page.goto(server + 'userAdmin')
+    page.evaluate("$.get('admin_users', {user: '', username: 'reader', fullname: 'Reader', email: 'r@example.com', "
+                  "role: 'guest', password: 'old-password'})")
+    page.goto(server + 'userAdmin')
+    page.select_option('#user', 'reader')
+    page.click('#resetlink')
+    link = page.locator('.bootbox code').inner_text()
+    assert link.startswith(server + 'resetPassword?token=')
+
+    visitor = context.browser.new_context()
+    try:
+        page = visitor.new_page()
+        page.goto(server + 'forgotPassword')
+        expect(page.locator('.info-box').first).to_contain_text('Ask an admin')
+        page.goto(link)
+        page.fill('#password', 'new-password')
+        page.fill('#password2', 'new-password')
+        page.click('button[type=submit]')
+        page.get_by_text('Password reset successful').wait_for()
+        page.fill('#username', 'reader')
+        page.fill('#password', 'new-password')
+        page.click('button[type=submit]')
+        page.locator('#sidebar').wait_for()
+    finally:
+        visitor.close()

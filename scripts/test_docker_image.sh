@@ -33,6 +33,12 @@ starts=$(docker logs "$name" 2>&1 | grep -c "Starting BookBagOfHolding..." || tr
 wrong=$(docker exec "$name" find /config ! -user $id)
 [ -z "$wrong" ] || fail "these files have the wrong owner: $wrong"
 
+echo "Checking that the command for a forgotten password finds the database"
+# As in the README. There are no users yet, so it stops before it asks for a password
+answer=$(docker exec -u abc "$name" /lsiopy/bin/python3 /app/bookbagofholding/BookBagOfHolding.py \
+  --datadir /config --reset-password nobody 2>&1 || true)
+[[ "$answer" == *"There is no user 'nobody'"* ]] || fail "it could not reset a password: $answer"
+
 echo "Checking the Python libraries"
 docker exec "$name" /lsiopy/bin/python3 -c "
 import sys, apscheduler, bcrypt, bencode, bs4, cherrypy, cherrypy_cors, cryptography, feedparser

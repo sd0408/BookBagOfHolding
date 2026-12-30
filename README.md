@@ -481,6 +481,8 @@ Options:
   --config FILE      Use alternate config file
   -p, --pidfile FILE Write process ID to file
   --loglevel LEVEL   Set debug verbosity (0-4)
+  --reset-password USERNAME
+                     Ask for a new password for this user, save it and exit
 ```
 
 ---
@@ -723,6 +725,21 @@ chown -R $USER:$USER /path/to/books
 - Set `PUID` and `PGID` to the user and group that own your config folder. Run `id` on the host to find them
 - Older images could give `/config` to user 911 when a container was first created. Update to the latest image, or
   stop and start the same container once
+
+**Forgotten password**
+- An admin can select you on the **Users** page and make a reset link, which works for 1 hour. Only admins can make one,
+  and Bookbag doesn't send it, so the admin has to give it to you
+- If you are the only admin, set a new password on the computer that runs Bookbag. It can stay running:
+
+  ```bash
+  # Docker
+  docker exec -it -u abc bookbagofholding /lsiopy/bin/python3 /app/bookbagofholding/BookBagOfHolding.py \
+    --datadir /config --reset-password YOUR_USERNAME
+
+  # Manual installation
+  python BookBagOfHolding.py --datadir /path/to/data --reset-password YOUR_USERNAME
+  ```
+- A new password signs that user out everywhere
 
 **Database locked errors**
 - Ensure only one instance is running

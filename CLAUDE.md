@@ -251,6 +251,7 @@ BookBagOfHolding.py
 --config FILE     Override config file
 -p, --pidfile     Write PID to file
 --loglevel LEVEL  Set debug log level
+--reset-password USERNAME  Ask for a new password for this user, save it and exit
 ```
 
 ### Threading Model
@@ -516,6 +517,12 @@ perm_guest  = 4320       # Basic read access
 perm_friend = 5856       # Guest + search/status
 perm_admin  = 65535      # Full access
 ```
+
+---
+
+Hiding a page doesn't protect the handlers that it calls, because anyone can request their address. Put `@admin_only`
+under `@cherrypy.expose` on every handler that manages accounts. Never log a password reset token, or show it to
+anyone but an admin.
 
 ---
 
