@@ -274,7 +274,7 @@ def csv_job(params):
     elif error:
         raise metadata_jobs.SourceError(error)
     else:
-        raise metadata_jobs.NotFound('Google Books has no close match for this book.')
+        raise metadata_jobs.NotFound('There is no close match for this book.')
 
 
 metadata_jobs.HANDLERS['csv'] = csv_job
@@ -419,7 +419,7 @@ def import_CSV(search_dir=None, library='eBook'):
                   (authcount, plural(authcount), bookcount, library, plural(bookcount),
                    skipcount, library, plural(skipcount))
             if waitcount:
-                msg += ", %i waiting for Google Books" % waitcount
+                msg += ", %i waiting to be looked up" % waitcount
             logger.info(msg)
             if bookbagofholding.CONFIG['DELETE_CSV']:
                 if skipcount == 0:

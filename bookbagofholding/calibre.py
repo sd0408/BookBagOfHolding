@@ -19,6 +19,7 @@ import bookbagofholding
 from bookbagofholding import logger, database
 from bookbagofholding.formatter import unaccented, getList
 from bookbagofholding.importer import addAuthorNameToDB, search_for, import_book
+from bookbagofholding.metadata import sources
 from bookbagofholding.librarysync import find_book_in_db
 from fuzzywuzzy import fuzz
 from bookbagofholding.common import runScript
@@ -475,10 +476,7 @@ def calibreImportBook(filepath, bookid, authorname, bookname):
         logger.debug('Calibre ID: %s' % calibre_id)
 
         # Set metadata if we have it
-        if bookid.isdigit():
-            identifier = "goodreads:%s" % bookid
-        else:
-            identifier = "google:%s" % bookid
+        identifier = '%s:%s' % sources.identifier(bookid)
 
         # Set author, title, and identifier
         _, _, rc = calibredb('set_metadata', ['--field', 'authors:%s' % unaccented(authorname)], [calibre_id])

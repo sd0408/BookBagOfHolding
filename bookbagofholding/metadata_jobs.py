@@ -14,7 +14,7 @@ A queue of metadata lookups, saved in the metadata_jobs table.
 
 Lookups go through the queue so that running out of quota, a source being down, or
 a restart delays them and never loses them. One worker thread runs the jobs in order
-of priority, and does nothing while Google Books is paused or its key is rejected.
+of priority, and does nothing while none of the sources can be used.
 
 Each type of job has a handler, a function that takes the job's params. It returns
 when the work is done, or raises:
@@ -38,15 +38,14 @@ import threading
 import time
 import traceback
 
-import bookbagofholding
-from bookbagofholding import logger, database
+from bookbagofholding import logger, database, gbquota
 from bookbagofholding.metadata import sources
 
 PENDING = 'Pending'  # not started, or interrupted by a restart
 RUNNING = 'Running'
 WAITING = 'Waiting'  # for the source's rate limit
 RETRYING = 'Retrying'  # failed, will try again at NextTry
-ATTENTION = 'Needs attention'  # an admin has to fix the API key
+ATTENTION = 'Needs attention'  # an admin has to fix the source's key
 DONE = 'Done'
 NOT_FOUND = 'Not found'
 FAILED = 'Failed'
@@ -69,6 +68,7 @@ PRIORITY_REFRESH = 30  # scheduled
 
 RETRY_DELAYS = (60, 5 * 60, 15 * 60, 60 * 60)  # seconds, and then
 RETRY_LAST_DELAY = 6 * 60 * 60
+ATTENTION_DELAY = 6 * 60 * 60  # in case it was fixed at the source, see also release()
 MAX_ATTEMPTS = 8
 
 KEEP_FINISHED = 30 * 24 * 60 * 60  # seconds before finished jobs are deleted
@@ -90,7 +90,10 @@ class NotFound(Exception):
 
 
 class SourceError(Exception):
-    pass
+    def __init__(self, message, state=None):
+        """ state is the State of the source that the job needs """
+        super().__init__(message)
+        self.state = state
 
 
 def _in(statuses):
@@ -134,11 +137,15 @@ def recover():
 
 
 def _next_job(myDB):
-    # We only get here if google isn't paused and the key is good, so anything
-    # that was held up by those can go now, whatever its NextTry says
-    return myDB.match('SELECT * FROM metadata_jobs WHERE ' + _in((PENDING, WAITING, ATTENTION)) +
-                      ' OR (Status=? AND NextTry<=?) ORDER BY Priority, JobID LIMIT 1',
-                      (RETRYING, int(time.time())))
+    return myDB.match('SELECT * FROM metadata_jobs WHERE Status=? OR (' + _in((WAITING, ATTENTION, RETRYING)) +
+                      ' AND NextTry<=?) ORDER BY Priority, JobID LIMIT 1', (PENDING, int(time.time())))
+
+
+def release():
+    """ Try the jobs that were held up by a source again now, because its settings changed or its
+        pause was cleared. Those that still can't run will wait again """
+    database.DBConnection().action('UPDATE metadata_jobs SET NextTry=0 WHERE ' + _in((WAITING, ATTENTION)))
+    _wake.set()
 
 
 def _finish(myDB, job, status, reason='', attempts=0, next_try=0):
@@ -187,13 +194,14 @@ def run_next():
         if not handler:
             _finish(myDB, job, FAILED, 'Unknown type of job', job['Attempts'])
             return True
+        gbquota.set_background(job['Priority'] > PRIORITY_IMPORT)
         handler(json.loads(job['Params']))
     except NotFound as e:
         _finish(myDB, job, NOT_FOUND, str(e), job['Attempts'])
     except SourceError as e:
-        state = sources.state()
+        state = e.state or sources.state()
         if state.problem:
-            _finish(myDB, job, ATTENTION, state.message, job['Attempts'])
+            _finish(myDB, job, ATTENTION, state.message, job['Attempts'], int(time.time()) + ATTENTION_DELAY)
         elif state.paused_until and not state.outage:
             _finish(myDB, job, WAITING, state.message, job['Attempts'], state.paused_until)
         else:
@@ -204,6 +212,8 @@ def run_next():
         _failed(myDB, job, 'Something went wrong, check the log for details.')
     else:
         _finish(myDB, job, DONE, '', job['Attempts'])
+    finally:
+        gbquota.set_background(False)
     return True
 
 
@@ -302,6 +312,8 @@ def wait(jobid, timeout=None):
     while True:
         job = get_job(jobid)
         if not job or job['Status'] not in (PENDING, RUNNING, WAITING):
+            return job
+        if job['Status'] == WAITING and job['NextTry'] - time.time() > SHORT_WAIT:
             return job
         state = sources.state()
         if job['Status'] != RUNNING and (state.problem or state.paused_until - time.time() > SHORT_WAIT):

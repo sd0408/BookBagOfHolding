@@ -17,7 +17,6 @@
 The Google Books source. gbquota.py keeps track of its daily quota.
 """
 
-import re
 import time
 from urllib.parse import quote, quote_plus, urlencode
 
@@ -25,8 +24,8 @@ import bookbagofholding
 from bookbagofholding import gbquota, logger
 from bookbagofholding.cache import gb_json_request
 from bookbagofholding.formatter import plural, unaccented_str
+from bookbagofholding.metadata.matching import SAME_AUTHOR, author_score
 from bookbagofholding.metadata.record import Book, Result, State
-from fuzzywuzzy import fuzz
 
 URL = 'https://www.googleapis.com/books/v1/volumes'
 
@@ -40,29 +39,38 @@ AUTHOR_REQUESTS = (4, 2 * GB_PAGE_LIMIT)
 NO_ANSWER = 'Google Books did not answer. Please try again later.'
 
 
-def normalise_author(name):
-    """ Lowercase unaccented name with punctuation as spaces, so "J.K. Rowling" matches "J. K. Rowling" """
-    name = re.sub(r'[^\w\s]', ' ', unaccented_str(name).lower())
-    return ' '.join(name.split())
-
-
 def author_matches(item, authorname):
     """ True if any of the authors of a volume is a close match for authorname """
-    wanted = normalise_author(authorname)
-    for author in item.get('volumeInfo', {}).get('authors', []):
-        if fuzz.ratio(normalise_author(author), wanted) >= 90:
-            return True
-    return False
+    return any(author_score(author, authorname) >= SAME_AUTHOR
+               for author in item.get('volumeInfo', {}).get('authors', []))
+
+
+def test(key):
+    """ Returns (True if it works, message). Costs one request from the quota """
+    if not key.strip():
+        return False, 'Please enter your Google Books API key.'
+    saved = bookbagofholding.CONFIG['GB_API']
+    bookbagofholding.CONFIG['GB_API'] = key.strip()  # so that a refusal is about this key
+    try:
+        answer, _ = gb_json_request('%s?q=dune&key=%s' % (URL, quote(key.strip())), useCache=False)
+        if answer is not None:
+            return True, 'Google Books accepted the key.'
+        return False, gbquota.key_problem() or gbquota.pause_message() or NO_ANSWER
+    finally:
+        bookbagofholding.CONFIG['GB_API'] = saved
 
 
 class GoogleBooks:
     name = 'google'
     label = 'Google Books'
+    prefix = ''  # their IDs were in our database before there were other sources
+    author_requests = AUTHOR_REQUESTS
 
     def state(self):
         problem = gbquota.key_problem()
         return State(problem=problem, paused_until=gbquota.paused_until(), outage=gbquota.is_outage(),
-                     message=problem or gbquota.pause_message())
+                     message=problem or gbquota.pause_message(),
+                     unset=not bookbagofholding.CONFIG['GB_API'])
 
     def search(self, query):
         """ Search for an isbn, or as plain text for anything else """
@@ -110,7 +118,7 @@ class GoogleBooks:
         return self._result([item] if item else [], 0 if in_cache else 1, item is None)
 
     def description(self, author, title):
-        """ Result with a book that has a description, if there's a close match for author and title """
+        """ Books that may be this one, some with a description """
         params = {}
         if bookbagofholding.CONFIG['GB_API']:
             params['key'] = bookbagofholding.CONFIG['GB_API']
@@ -122,11 +130,7 @@ class GoogleBooks:
         answer, in_cache = gb_json_request(url)
         if answer and not in_cache:
             time.sleep(1)
-        result = self._result((answer or {}).get('items', []), 0 if in_cache else 1, answer is None)
-        result.books = [book for book in result.books if book.description != Book.description and
-                        fuzz.token_set_ratio(book.title, title) > 98 and
-                        fuzz.token_set_ratio(book.author, author) > 80][:1]
-        return result
+        return self._result((answer or {}).get('items', []), 0 if in_cache else 1, answer is None)
 
     def _result(self, items, requests, failed):
         result = Result([to_book(item) for item in items if item.get('id')], requests=requests)
@@ -134,6 +138,7 @@ class GoogleBooks:
             state = self.state()
             result.error = state.message or NO_ANSWER
             result.limited = bool(state.message) and not state.outage
+            result.state = state
             logger.warn(result.error)
         return result
 

@@ -33,6 +33,7 @@ from bookbagofholding.common import clearLog, cleanCache, restartJobs, showJobs,
 from bookbagofholding.csvfile import import_CSV, export_CSV, dump_table
 from bookbagofholding.formatter import formatAuthorName, check_int, plural, makeUnicode, makeBytestr
 from bookbagofholding.images import getAuthorImage, getAuthorImages, getBookCover, getBookCovers
+from bookbagofholding.metadata import hardcover, sources
 from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, import_book, search_for, update_totals
 from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, held, list_jobs
 from bookbagofholding.librarysync import LibraryScan
@@ -364,7 +365,7 @@ class Api(object):
             self.data = 'Invalid show: %s, use one of %s' % (show, ', '.join(FILTERS))
             return
         jobs, total = list_jobs(show)
-        self.data = {'held': held(), 'total': total, 'jobs': jobs}
+        self.data = {'held': ' '.join(sources.notices()) or held(), 'total': total, 'jobs': jobs}
 
     def _metadata_job(self, action, **kwargs):
         if self.user_perms != bookbagofholding.perm_admin:
@@ -1451,6 +1452,12 @@ class Api(object):
             logger.debug("Removing all references to author: %s" % AuthorName)
             myDB.action('DELETE from authors WHERE AuthorID=?', (kwargs['id'],))
 
+    @staticmethod
+    def _config_value(group, name):
+        if name.lower() == 'hc_token':  # it gives access to someone's Hardcover account
+            return hardcover.masked_token()
+        return bookbagofholding.CFG.get(group, name)
+
     def _writeCFG(self, **kwargs):
         if 'name' not in kwargs:
             self.data = 'Missing parameter: name'
@@ -1462,7 +1469,7 @@ class Api(object):
             self.data = 'Missing parameter: group'
             return
         try:
-            self.data = '["%s"]' % bookbagofholding.CFG.get(kwargs['group'], kwargs['name'])
+            self.data = '["%s"]' % self._config_value(kwargs['group'], kwargs['name'])
             bookbagofholding.CFG.set(kwargs['group'], kwargs['name'], kwargs['value'])
             with open(bookbagofholding.CONFIGFILE, 'w') as configfile:
                 bookbagofholding.CFG.write(configfile)
@@ -1478,7 +1485,7 @@ class Api(object):
             self.data = 'Missing parameter: group'
             return
         try:
-            self.data = '["%s"]' % bookbagofholding.CFG.get(kwargs['group'], kwargs['name'])
+            self.data = '["%s"]' % self._config_value(kwargs['group'], kwargs['name'])
         except configparser.Error:
             self.data = 'No CFG entry for %s: %s' % (kwargs['group'], kwargs['name'])
 

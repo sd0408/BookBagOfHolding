@@ -29,8 +29,8 @@ import traceback
 
 import bookbagofholding
 from bookbagofholding import logger, database, gbquota, metadata_jobs
-from bookbagofholding.formatter import formatAuthorName, plural
-from bookbagofholding.metadata.google import AUTHOR_REQUESTS
+from bookbagofholding.formatter import check_int, formatAuthorName, plural
+from bookbagofholding.metadata import hardcover, sources
 from bookbagofholding.importer import addAuthorToDB, autosearch, find_existing_author, never_loaded, update_totals
 
 THREAD_NAME = 'BULKADDAUTHORS'
@@ -96,16 +96,34 @@ def estimate(count):
     if count < 1:
         return ''
     ahead = metadata_jobs.count_unfinished(metadata_jobs.PRIORITY_BULK)
-    least, most = [count * requests for requests in AUTHOR_REQUESTS]
-    used = gbquota.calls_today()
-    limit = gbquota.DAILY_LIMIT
-    left = 0 if metadata_jobs.held() else max(0, limit - used)
-    msg = 'This needs between {:,} and {:,} requests to Google Books. '.format(least, most)
-    msg += 'The standard limit is {:,} a day, and {:,} {} been used today. '.format(limit, used,
-                                                                                   'has' if used == 1 else 'have')
+    source = sources.for_authors()
+    least, most = [count * requests for requests in source.author_requests]
+    if source.name == 'google':
+        used = gbquota.calls_today()
+        limit = gbquota.daily_limit()
+        left = max(0, limit - used)
+        msg = 'This needs between {:,} and {:,} requests to Google Books. '.format(least, most)
+        msg += 'The {} is {:,} a day, and {:,} {} been used today. '.format(
+            'limit' if check_int(bookbagofholding.CONFIG['GB_LIMIT'], 0) else 'standard limit', limit, used,
+            'has' if used == 1 else 'have')
+    else:
+        msg = 'This needs about {:,} requests to {}. '.format(most, source.label)
+        limit = left = None
+        if source.name == 'hardcover':
+            limit = hardcover.DAILY_LIMIT
+            left = hardcover.requests_left()
+            if left is None:
+                left = limit
+                msg += 'The standard limit is {:,} a day. '.format(limit)
+            else:
+                msg += '{:,} are left today. '.format(left)
     if ahead:
         msg += '{:,} lookup{} ahead of these authors. '.format(ahead, ' is' if ahead == 1 else 's are')
-    short = most + ahead * AUTHOR_REQUESTS[1] - left
+    needed = most + ahead * source.author_requests[1]
+    if limit is None or (needed <= left and source.name != 'google' and not source.state().message):
+        minutes = -(-needed // 60)  # we send one a second
+        return msg + 'It takes about {:,} minute{}.'.format(minutes, plural(minutes))
+    short = needed - (0 if source.state().message else left)
     if short <= 0:
         return msg + 'All of them should load today.'
     days = -(-short // limit)
@@ -133,8 +151,9 @@ def start_bulk_add(text, requester=''):
         return False, 'No author names found. Enter one author per line.'
     if len(names) > MAX_AUTHORS:
         return False, 'Too many authors (%s). The limit is %s per batch.' % (len(names), MAX_AUTHORS)
-    if not bookbagofholding.CONFIG.get('GB_API'):
-        return False, 'No GoogleBooks API key is set, so no books can be loaded. Add one in Settings first.'
+    problem = sources.state().problem
+    if problem:
+        return False, problem
 
     with _lock:
         if _job['running']:
@@ -236,7 +255,7 @@ def _report(result, info, all_wanted):
         _append('not_found', info['name'])
     elif result == 'waiting':
         _append('waiting', info)
-        _update(notice=metadata_jobs.held() or 'Google Books did not answer. These authors will be tried again.')
+        _update(notice=metadata_jobs.held() or 'Some lookups did not get an answer. These authors will be tried again.')
     else:
         wanted = info.pop('audio_wanted')
         all_wanted.extend(wanted)

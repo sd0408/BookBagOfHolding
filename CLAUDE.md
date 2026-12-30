@@ -95,7 +95,12 @@ BookBagOfHolding/
 │   │
 │   ├── metadata/                 # Everything that knows about book data sources
 │   │   ├── record.py             # Book, Query and Result, shared by every source
+│   │   ├── hardcover.py          # Hardcover source, and its token
+│   │   ├── openlibrary.py        # Open Library source
 │   │   ├── google.py             # Google Books source
+│   │   ├── gate.py               # Paces requests, pauses after limits and outages
+│   │   ├── matching.py           # Compares titles and authors, merges duplicates
+│   │   ├── languages.py          # Languages and isbns, chooses an edition
 │   │   ├── sources.py            # The list of sources, asked in order
 │   │   ├── search.py             # Ranks what the sources find for a search
 │   │   └── library.py            # Saves books from the sources in the database
@@ -420,7 +425,11 @@ AUDIOBOOK_TYPE = mp3,m4b       # Accepted audiobook formats
 
 [API Keys]
 GR_API =                       # Goodreads API key
+SOURCE_ORDER = hardcover, openlibrary, google
+HC_TOKEN =                     # Hardcover token, required for new installations
+OL_CONTACT =                   # Sent to Open Library
 GB_API =                       # Google Books API key
+GB_LIMIT = 0                   # Google Books requests a day, 0 if unknown
 LT_DEVKEY =                    # LibraryThing developer key
 ```
 
@@ -557,7 +566,9 @@ perm_admin  = 65535      # Full access
 
 | Source | Module | Purpose |
 |--------|--------|---------|
-| Google Books | metadata/google.py | Search, author book lists and book details |
+| Hardcover | metadata/hardcover.py | First source. BookIDs start with `hc:` |
+| Open Library | metadata/openlibrary.py | Second source. BookIDs start with `ol:` |
+| Google Books | metadata/google.py | Last source. BookIDs have no prefix |
 | LibraryThing | bookwork.py | Language detection from an ISBN |
 
 ### Download Providers
@@ -800,7 +811,10 @@ myDB.upsert('authors', {'AuthorName': name}, {'AuthorID': id})
 ### Adding a Metadata Source
 1. Create a module in `bookbagofholding/metadata/` with a class that has the same methods as `GoogleBooks`
    (`state`, `search`, `author_books`, `book` and `description`) and returns `Result` objects
-2. Add it to `SOURCES` in `metadata/sources.py`
+2. Give it a unique `name`, `label` and BookID `prefix`, and `author_requests`
+3. Add it to `SOURCES` in `metadata/sources.py`, and its name to `SOURCE_ORDER` in `__init__.py`
+
+`HC_TOKEN` gives access to someone's Hardcover account. Never log it, and only show `hardcover.masked_token()`.
 
 The rest of the application must not call a source directly. Use `importer.search_with_error()` to search,
 and `importer.addAuthorToDB()` or `importer.import_book()` to add something through the queue.

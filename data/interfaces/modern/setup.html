@@ -131,15 +131,15 @@
                 (SSO, multiple users), use a reverse proxy with Authentik or Authelia.
             </div>
 
-            %if 'message' in dir() and message:
-            <div class="alert alert-error">${message}</div>
+            %if context.get('message', ''):
+            <div class="alert alert-error">${context['message'] | h}</div>
             %endif
 
             <form class="setup-form" action="setupComplete" method="post">
                 <div class="ll-form-group">
                     <label class="ll-label" for="username">Username</label>
                     <input type="text" class="ll-input" id="username" name="username"
-                           placeholder="admin" required autofocus
+                           placeholder="admin" required autofocus value="${context.get('username', '') | h}"
                            minlength="3" pattern="[a-zA-Z0-9_-]+">
                 </div>
                 <div class="ll-form-group">
@@ -152,6 +152,14 @@
                     <label class="ll-label" for="password2">Confirm Password</label>
                     <input type="password" class="ll-input" id="password2" name="password2"
                            placeholder="Confirm your password" required>
+                </div>
+                <div class="ll-form-group">
+                    <label class="ll-label" for="hc_token">Hardcover Token</label>
+                    <input type="password" class="ll-input" id="hc_token" name="hc_token"
+                           placeholder="Paste your token" required autocomplete="off">
+                    <p class="password-hint">Bookbag looks up books on Hardcover. Create a free account, then copy the
+                        token from <a href="https://hardcover.app/account/api" target="_blank"
+                        rel="noopener noreferrer">your Hardcover API page</a>.</p>
                 </div>
                 <button type="submit" class="ll-btn ll-btn-primary">
                     Create Account & Start

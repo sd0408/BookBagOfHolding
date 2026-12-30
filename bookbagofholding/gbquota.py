@@ -29,13 +29,15 @@ from zoneinfo import ZoneInfo
 
 import bookbagofholding
 from bookbagofholding import logger
+from bookbagofholding.formatter import check_int
 
 PROVIDER = 'googleapis'
 STATE_FILE = 'googlebooks_quota.json'
 SHORT_PAUSE = 60  # seconds, for a per-minute limit when google doesn't say how long
 FORBIDDEN_PAUSE = 3600  # seconds, when refused for a reason that isn't a limit
 RESET_MARGIN = 60  # seconds to wait after midnight, in case the clocks differ
-DAILY_LIMIT = 1000  # requests, what google gives a new key. We can't ask it what this key's limit is
+DAILY_LIMIT = 1000  # requests, what google gives a new key. We can't ask it, but an admin can tell us
+BACKGROUND_SHARE = 0.7  # of the daily limit, the rest is for people who are searching
 OUTAGE_FAILURES = 3  # failed requests in a row before we give google a rest
 OUTAGE_PAUSES = (60, 120, 240, 480, 900)  # seconds, one request in between checks if it's back
 OUTAGE = 'Google Books is not answering'
@@ -43,6 +45,7 @@ KEY_RECHECK = 6 * 3600  # seconds before trying a rejected key again, in case it
 
 _lock = threading.RLock()
 _state = {'loaded_from': None, 'day': '', 'calls': 0, 'failures': 0}
+_thread = threading.local()  # .background is True while running a job that nobody is waiting for
 _rejected = {'key': None, 'until': 0}  # not saved, a restart costs one request to find out again
 
 
@@ -140,13 +143,28 @@ def calls_today():
         return _state['calls'] if _state['day'] == _today() else 0
 
 
+def daily_limit():
+    return check_int(bookbagofholding.CONFIG['GB_LIMIT'], 0) or DAILY_LIMIT
+
+
+def set_background(background):
+    """ Say whether this thread is doing something that can wait """
+    _thread.background = background
+
+
+def _background_share_spent():
+    """ We only keep a share back if an admin told us the limit, as it may be much higher than usual """
+    limit = check_int(bookbagofholding.CONFIG['GB_LIMIT'], 0)
+    return getattr(_thread, 'background', False) and limit and calls_today() >= limit * BACKGROUND_SHARE
+
+
 def paused_until():
     """ Unix time when google calls can start again, or 0 if they aren't paused """
     with _lock:
         _load()
         entry = _blocklist_entry()
         if not entry:
-            return 0
+            return int(time.time()) + seconds_to_reset() + RESET_MARGIN if _background_share_spent() else 0
         if time.time() < int(entry['resume']):
             return int(entry['resume'])
         _set_blocklist_entry(0, '')
@@ -199,9 +217,11 @@ def pause_message():
     if not resume:
         return ''
     entry = _blocklist_entry()
-    if entry and is_daily_limit(entry['reason']):
+    if not entry:
+        msg = "The rest of today's Google Books requests are for searches."
+    elif is_daily_limit(entry['reason']):
         msg = 'Google Books has reached its daily limit.'
-    elif entry and entry['reason'] == OUTAGE:
+    elif entry['reason'] == OUTAGE:
         msg = OUTAGE + '.'
     else:
         msg = 'Google Books is not accepting requests at the moment.'

@@ -60,10 +60,6 @@ def start_of(url):
 
 
 class TestAuthorMatching:
-    def test_normalise_author_punctuation_and_accents(self):
-        assert google.normalise_author('J.K. Rowling') == google.normalise_author('J. K. Rowling') == 'j k rowling'
-        assert google.normalise_author('Gabriel García Márquez') == 'gabriel garcia marquez'
-
     def test_author_matches_any_author(self):
         item = volume('x', ['Someone Else', 'Brandon Sanderson'])
         assert google.author_matches(item, 'Brandon Sanderson')
@@ -198,7 +194,7 @@ class TestBook:
 
 
 class TestDescription:
-    def test_closest_match_with_a_description(self, gb_config):
+    def test_title_and_author_are_searched(self, gb_config):
         bookbagofholding.CONFIG['GB_COUNTRY'] = 'US'
         items = [volume('1', ['Some Critic'], 'Sabriel'), volume('2', ['Garth Nix'], 'Sabriel'),
                  volume('3', ['Garth Nix'], 'Sabriel')]
@@ -206,7 +202,7 @@ class TestDescription:
         items[2]['volumeInfo']['description'] = 'right'
         with patch.object(google, 'gb_json_request', return_value=({'items': items}, True)) as req:
             result = google.GoogleBooks().description('Garth Nix', 'Sabriel')
-        assert [book.description for book in result.books] == ['right']
+        assert [book.description for book in result.books] == ['wrong', 'Not available', 'right']
         req.assert_called_once()
         assert 'q=Sabriel+Garth+Nix&' in req.call_args.args[0] and '&country=US' in req.call_args.args[0]
 

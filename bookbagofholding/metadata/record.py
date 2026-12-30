@@ -34,6 +34,7 @@ class Book:
     subtitle: str = ''
     author: str = ''  # only the first one
     isbn: str = ''
+    isbns: list = field(default_factory=list)  # of all editions, if the source knows them
     publisher: str = ''
     date: str = '0000'  # yyyy, yyyy-mm or yyyy-mm-dd
     description: str = 'Not available'
@@ -43,9 +44,11 @@ class Book:
     pages: int = 0
     rating: float = 0
     rating_count: int = 0
+    readers: int = 0  # how popular it is, only to compare with other books from the same source
     link: str = ''
     series: str = ''
     series_num: str = ''
+    collection: bool = False  # several books in one
 
 
 @dataclass
@@ -56,6 +59,8 @@ class Result:
     error: str = ''
     limited: bool = False
     requests: int = 0  # sent to the source, not counting answers from our cache
+    state: object = None  # the State of the source, if there's an error
+    saved_as: str = ''  # set by library.add_book, the BookID in our database
 
     @property
     def status(self):
@@ -80,6 +85,7 @@ class State:
     paused_until: int = 0  # unix time
     outage: bool = False  # it's paused because it isn't answering, and not for a rate limit
     message: str = ''  # to show to the user, empty if the source can be used
+    unset: bool = False  # the problem is that nobody has set it up
 
     @property
     def usable(self):

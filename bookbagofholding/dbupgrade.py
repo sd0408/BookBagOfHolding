@@ -218,9 +218,7 @@ def dbupgrade(db_current_version):
                     res = myDB.match("SELECT sql FROM sqlite_master WHERE type='table' AND name='wanted'")
                     myDB.action(res['sql'].replace('wanted', 'pastissues'))
 
-                    cmd = 'INSERT into users (UserID, UserName, Name, Password, Perms) VALUES (?, ?, ?, ?, ?)'
-                    myDB.action(cmd, (pwd_generator(), 'admin', 'admin', md5_utf8('admin'), 65535))
-                    logger.debug('Added admin user')
+                    # no users yet, so the setup page is shown and creates the admin
 
                     myDB.action('CREATE INDEX issues_Title_index ON issues (Title)')
                     myDB.action('CREATE INDEX books_index_authorid ON books(AuthorID)')

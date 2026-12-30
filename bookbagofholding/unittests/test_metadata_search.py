@@ -61,9 +61,9 @@ def test_parse():
 def test_best_match_is_first():
     results, _, _ = run('Dune <ll> Frank Herbert', book(1, 'Dune: House Atreides', 'Brian Herbert'),
                         book(2, 'Dune', 'Frank Herbert'), book(3, 'Dune', 'Frank Herbert', rating_count=5))
-    assert [r['bookid'] for r in results] == ['3', '2', '1']
+    assert [r['bookid'] for r in results] == ['3', '1']  # and only one of each
     assert results[0]['highest_fuzz'] == 100
-    assert results[2]['bookname'] == 'Dune. House Atreides'
+    assert results[1]['bookname'] == 'Dune. House Atreides'
 
 
 def test_series_in_the_title_is_ignored():

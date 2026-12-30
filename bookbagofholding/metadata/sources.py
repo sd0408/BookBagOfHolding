@@ -12,21 +12,68 @@
 
 
 # example
-
 """
 The metadata sources, in the order we ask them.
 """
 
-from bookbagofholding.metadata.google import GoogleBooks
-from bookbagofholding.metadata.record import Result, State
+from collections import Counter
 
-SOURCES = [GoogleBooks()]
+import bookbagofholding
+from bookbagofholding import database
+from bookbagofholding.formatter import getList
+from bookbagofholding.metadata.google import GoogleBooks
+from bookbagofholding.metadata.hardcover import Hardcover
+from bookbagofholding.metadata.openlibrary import OpenLibrary
+from bookbagofholding.metadata.record import Book, Result, State
+
+SOURCES = [Hardcover(), OpenLibrary(), GoogleBooks()]
+
+
+def in_order():
+    """ The sources to use, in the order from our settings """
+    names = {source.name: source for source in SOURCES}
+    chosen = [names[name] for name in getList(bookbagofholding.CONFIG['SOURCE_ORDER'].lower()) if name in names]
+    return list(dict.fromkeys(chosen)) or SOURCES
+
+
+def source_of(bookid):
+    """ The source that a BookID in our database comes from """
+    for source in SOURCES:
+        if source.prefix and bookid.startswith(source.prefix):
+            return source
+    return next(source for source in SOURCES if not source.prefix)
+
+
+def identifier(bookid):
+    """ (name, ID) as other programs, such as Calibre, expect them """
+    if bookid.isdigit():
+        return 'goodreads', bookid
+    source = source_of(bookid)
+    return source.name, bookid[len(source.prefix):]
+
+
+def blocked_authors():
+    """ AuthorIDs whose books come from a source that can't be used now """
+    blocked = [source.name for source in SOURCES if source.state().message]
+    if not blocked:
+        return set()
+    counts = {}
+    for row in database.DBConnection().select('SELECT AuthorID, min(BookID) AS BookID, count(*) AS n FROM books '
+                                              'GROUP BY AuthorID, substr(BookID, 1, 3)'):
+        counts.setdefault(row['AuthorID'], Counter())[source_of(row['BookID']).name] += row['n']
+    return {authorid for authorid, count in counts.items() if count.most_common(1)[0][0] in blocked}
+
+
+def main_source(bookids):
+    """ Name of the source that most of these books come from, or empty string if there are none """
+    counts = Counter(source_of(bookid).name for bookid in bookids)
+    return counts.most_common(1)[0][0] if counts else ''
 
 
 def state():
     """ Whether any lookup can go ahead. If no source can be used, it's the state of the
         one that will be back first """
-    states = [source.state() for source in SOURCES]
+    states = [source.state() for source in in_order()]
     for one in states:
         if one.usable:
             return State()
@@ -34,30 +81,94 @@ def state():
     return min(paused, key=lambda one: one.paused_until) if paused else states[0]
 
 
-def _ask(question, *args):
-    """ Ask each source until one of them knows. An error is only worth reporting if none did """
-    failure = None
-    result = Result()
-    for source in SOURCES:
-        result = getattr(source, question)(*args)
-        if result.books:
+def notices():
+    """ What to tell people about sources that are set up but can't be used now """
+    states = [source.state() for source in in_order()]
+    return [one.message for one in states if one.message and not one.unset]
+
+
+def for_authors():
+    """ The source that will be asked for the books of a new author """
+    for source in in_order():
+        if not source.state().problem:
+            return source
+    return in_order()[0]
+
+
+def _refused(state):
+    return Result(error=state.message, limited=True, state=state)
+
+
+def _ask(source, question, *args):
+    """ Ask one source, unless an admin has to fix it first. If it's only paused it may still
+        have the answer in its cache """
+    state = source.state()
+    return _refused(state) if state.problem else getattr(source, question)(*args)
+
+
+def _worst(failures):
+    """ The failure to report when nobody had an answer. A source that isn't set up only
+        matters if there's no other """
+    return next((one for one in failures if not one.state or not one.state.unset), None)
+
+
+def _until(good_enough, question, *args):
+    """ Ask each source until the answer is good enough. Returns (all the books, the failure to report) """
+    books = []
+    failures = []
+    answered = False
+    for source in in_order():
+        result = _ask(source, question, *args)
+        books.extend(result.books)
+        if result.error:
+            failures.append(result)
+        else:
+            answered = True
+        if result.books and good_enough(result.books):
+            return books, result if result.error else None
+    if answered:
+        return books, _worst(failures)
+    return books, _worst(failures) or (failures[0] if failures else None)
+
+
+def search(query, good_enough):
+    """ good_enough is a function that is given a list of books, and says whether to stop looking """
+    books, failure = _until(good_enough, 'search', query)
+    return Result(books, error=failure.error if failure else '', limited=bool(failure) and failure.limited,
+                  state=failure.state if failure else None)
+
+
+def author_books(authorname, refresh=False, only=''):
+    """ All the books by an author from the first source that knows them. With only, just ask
+        the source with that name, so an author's books keep the same IDs.
+        If a source is paused we don't try the next one, because the author would be stuck with
+        its list. The caller can try again later """
+    failures = []
+    answered = False
+    for source in [one for one in SOURCES if one.name == only] or in_order():
+        result = _ask(source, 'author_books', authorname, refresh)
+        if result.books or (result.error and not (result.state and result.state.problem)):
             return result
-        if result.error and not failure:
-            failure = result
-    return failure or result
-
-
-def search(query):
-    return _ask('search', query)
-
-
-def author_books(authorname, refresh=False):
-    return _ask('author_books', authorname, refresh)
+        if result.error:
+            failures.append(result)
+        else:
+            answered = True
+    failure = _worst(failures)
+    if not failure and not answered and failures:
+        failure = failures[0]
+    return failure or Result()
 
 
 def book(bookid):
-    return _ask('book', bookid)
+    """ Only the source that the ID comes from knows it """
+    return _ask(source_of(bookid), 'book', bookid)
 
 
-def description(author, title):
-    return _ask('description', author, title)
+def description(author, title, matches):
+    """ matches is a function that says if a book is the one we want """
+    def usable(books):
+        return [one for one in books if one.description != Book.description and matches(one)]
+
+    books, failure = _until(usable, 'description', author, title)
+    books = usable(books)
+    return Result(books[:1], error='' if books or not failure else failure.error)

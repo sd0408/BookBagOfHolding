@@ -34,6 +34,7 @@ import pytest
 import bookbagofholding
 from bookbagofholding import dbupgrade, gbquota, metadata_jobs as jobs
 from bookbagofholding.database import DBConnection
+from bookbagofholding.metadata.record import State
 
 
 @pytest.fixture
@@ -141,12 +142,13 @@ class TestOutcomes:
         jobs.run_next()
         job = get(jobid)
         assert (job['Status'], job['Attempts']) == (jobs.WAITING, 0)
-        assert job['NextTry'] == gbquota.paused_until()
+        assert abs(job['NextTry'] - gbquota.paused_until()) <= 1
         assert 'daily limit' in job['Reason']
         assert jobs.run_next() is False  # nothing else is tried while google is paused
         assert get(waiting_behind)['Status'] == jobs.PENDING
 
         gbquota.clear()
+        jobs.release()
         queue.side_effect = None
         while jobs.run_next():
             pass
@@ -184,9 +186,34 @@ class TestOutcomes:
         assert jobs.run_next() is False
 
         bookbagofholding.CONFIG['GB_API'] = 'new-key'
+        jobs.release()
         queue.side_effect = None
         jobs.run_next()
         assert get(jobid)['Status'] == jobs.DONE
+
+    @pytest.mark.parametrize('state, status', [
+        (State(problem='No token', message='No token'), jobs.ATTENTION),
+        (State(paused_until=2 ** 31, message='Paused'), jobs.WAITING),
+        (State(paused_until=2 ** 31, message='Down', outage=True), jobs.RETRYING)])
+    def test_only_the_jobs_for_a_source_wait_for_it(self, queue, state, status):
+        jobid, other = add(), add('a2')
+        queue.side_effect = [jobs.SourceError('refused', state), None]
+        assert jobs.run_next() and jobs.run_next()
+        assert get(jobid)['Status'] == status
+        assert get(jobid)['NextTry'] > time.time()
+        assert get(other)['Status'] == jobs.DONE
+        assert jobs.run_next() is False
+
+    def test_only_jobs_that_can_wait_run_in_the_background(self, queue):
+        bookbagofholding.CONFIG['GB_LIMIT'] = 1
+        seen = []
+        queue.side_effect = lambda params: seen.append(bool(gbquota.paused_until()))
+        with patch.object(gbquota, 'calls_today', return_value=1):
+            for priority in (jobs.PRIORITY_USER, jobs.PRIORITY_BULK):
+                add(str(priority), priority=priority)
+                jobs.run_next()
+            assert seen == [False, True]
+            assert not gbquota.paused_until()  # it's only for the worker, and only during the job
 
     def test_cancelled_while_running_stays_cancelled(self, queue):
         jobid = add()

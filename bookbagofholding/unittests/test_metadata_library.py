@@ -58,19 +58,25 @@ def statuses():
 
 class TestLoadAuthorBooks:
     def test_new_books(self):
-        assert load(book('b1', 'Sabriel: "One"', cover='http://x'), book('b2', date='2005'), bookstatus='Wanted') == ''
+        assert load(book('b1', 'Sabriel: "One"', cover='http://x'), book('b2', date='2005'), bookstatus='Wanted').error == ''
         row = DBConnection().match('SELECT * FROM books WHERE BookID="b1"')
         assert (row['BookName'], row['Status'], row['BookImg']) == ('Sabriel. One', 'Wanted', 'b1.jpg')
         author = DBConnection().match('SELECT * FROM authors')
         assert (author['Status'], author['LastBookID']) == ('Active', 'b2')
 
     def test_books_are_kept_when_the_source_fails_partway(self):
-        assert load(book('b1'), error='No answer') == 'No answer'
+        assert load(book('b1'), error='No answer').error == 'No answer'
         assert statuses() == {'b1': 'Skipped'}
 
     def test_crash(self):
         with patch.object(sources, 'author_books', side_effect=RuntimeError('boom')):
-            assert 'check the log' in library.load_author_books('a1', 'Garth Nix')
+            assert 'check the log' in library.load_author_books('a1', 'Garth Nix').error
+
+    def test_same_book_from_another_source_is_not_added(self):
+        load(book('b1', 'Sabriel (Old Kingdom 1)', isbn='9780064471831'), book('b2', 'Lirael'))
+        load(book('hc:1', 'Sabriel'), book('hc:2', 'Lirael!'), book('hc:3', 'Other Title', isbns=['0064471837']),
+             book('hc:4', 'Abhorsen'))
+        assert set(statuses()) == {'b1', 'b2', 'hc:4'}
 
     def test_rejected(self):
         load(book('b1', '?!'), book('b2', author=''), book('b3', language='fr'), Book('test', 'b4', author='Garth Nix',
@@ -133,7 +139,7 @@ class TestAddBook:
             return library.add_book('b1', **kwargs)
 
     def test_known_author(self):
-        assert self.add(book('b1'), bookstatus='Wanted') == ''
+        assert self.add(book('b1'), bookstatus='Wanted').saved_as == 'b1'
         row = DBConnection().match('SELECT * FROM books')
         assert (row['AuthorID'], row['Status']) == ('a1', 'Wanted')
 
@@ -147,7 +153,14 @@ class TestAddBook:
         assert enqueue.called is added
 
     def test_nothing_to_add(self):
-        assert self.add() == ''
-        assert self.add(book('b1', author='')) == ''
-        assert self.add(error='No answer') == 'No answer'
+        for answer, error in [(self.add(), ''), (self.add(book('b1', author='')), ''),
+                              (self.add(error='No answer'), 'No answer')]:
+            assert (answer.error, answer.saved_as) == (error, '')
         assert statuses() == {}
+
+    def test_book_we_have_from_another_source(self):
+        self.add(book('b1', 'The Old Kingdom: Sabriel', isbn='0064471837'))
+        for new in (book('hc:1', 'Old Kingdom: Sabriel (Abhorsen #1)'),
+                    book('hc:2', 'Something Else', isbns=['9999999999999', '9780064471831'])):
+            assert self.add(new).saved_as == 'b1'
+        assert len(statuses()) == 1

@@ -48,7 +48,7 @@ BookBagOfHolding is an open-source metadata aggregation and download automation 
 
 ### Core Functionality
 - **Author Monitoring** - Follow your favorite authors and automatically track new releases
-- **Multi-Source Metadata** - Aggregates data from Goodreads, Google Books, and LibraryThing
+- **Multi-Source Metadata** - Looks up books on Hardcover, Open Library and Google Books
 - **Automated Downloads** - Searches and downloads based on your preferences
 - **Library Management** - Organize, rename, and manage your digital collection
 - **Series Tracking** - Track book series and reading order
@@ -192,7 +192,8 @@ sudo dnf install file-libs unrar
 
 ## Configuration
 
-On first run, BookBagOfHolding creates a `config.ini` file in your data directory. You can configure settings through the web interface at **Config** or by editing the file directly.
+On first run, BookBagOfHolding creates a `config.ini` file in your data directory. The first page you see asks for
+an admin account and a [Hardcover token](#hardcover-required). You can configure settings through the web interface at **Config** or by editing the file directly.
 
 ### Basic Settings
 
@@ -207,9 +208,35 @@ On first run, BookBagOfHolding creates a `config.ini` file in your data director
 
 ### Metadata Sources
 
-BookBagOfHolding uses multiple sources to gather comprehensive metadata:
+BookBagOfHolding asks these sources in order, and goes on to the next one when a source is not available or
+has no good match. You can change the order in **Settings → Importing**, and a source that you leave out is
+not used.
 
-#### Google Books API (Recommended)
+| Source | Used for | Setup | Published limit |
+|--------|----------|-------|-----------------|
+| Hardcover | Search, author book lists, series | A free token is required | 60 requests a minute, and 5,000 a day |
+| Open Library | When Hardcover has no match or is not available | None | 1 request a second, or 3 with a contact |
+| Google Books | Last resort, and authors who were added from it | Optional API key | 1,000 requests a day |
+
+#### Hardcover (Required)
+1. Create a free account at [Hardcover](https://hardcover.app/)
+2. Copy the token from [your API page](https://hardcover.app/account/api)
+3. Paste it into the setup page when you first start BookBagOfHolding, or into **Settings → Importing** if you
+   are upgrading, and press **Test**
+
+The token gives access to your Hardcover account. It is stored in `config.ini`, is only sent to Hardcover, and is
+never shown in full or written to the logs. Tokens expire after a year at most, and admins see a reminder 30 days
+and 7 days before that. Hardcover can also reset tokens at any time. If a token stops working, or you upgrade
+without one, your library keeps working and lookups use the other sources until an admin adds a new token.
+
+#### Open Library
+No key is needed. If you enter an email or web address under **Open Library Contact**, it is sent to Open Library
+with each request, and it allows BookBagOfHolding to send three requests a second in place of one.
+
+Authors who are already in your library keep getting their books from the source they were added from, so
+that no book is added twice.
+
+#### Google Books API (Optional)
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
 2. Create a new project or select existing
 3. Enable the Books API
@@ -227,10 +254,10 @@ show when that will be. The pause and the number of calls made today are kept ac
 
 Adding authors and books, bulk adds, CSV imports, library scans and author refreshes all go through a
 saved queue, so running out of quota or restarting delays them and never loses them. Things people ask
-for run before scheduled refreshes. If Google doesn't answer, a lookup is tried again after 1, 5, 15 and
+for run before scheduled refreshes. If a source doesn't answer, a lookup is tried again after 1, 5, 15 and
 60 minutes and then every 6 hours, up to 8 times. After three failed requests in a row the whole queue
 takes a break of 1 to 15 minutes, so a long outage doesn't use up the tries of every lookup. Files that a library scan couldn't match because
-Google was unavailable are scanned again when the lookup is done.
+the sources were unavailable are scanned again when the lookup is done.
 
 **Activity → Metadata Queue** shows every lookup that is waiting, who asked for it, why it is waiting and
 when it will be tried next. Everyone who is signed in can see it, and admins can retry, cancel or move
@@ -239,6 +266,9 @@ bulk-add page estimates how long a list will take, and author pages say if their
 
 The **Blocked Providers** button in Settings shows the pause and can clear it, for example after your quota
 has been raised.
+
+If you enter the daily limit of your key in Settings, scheduled and bulk lookups stop at 70% of it, so that the
+rest is left for people who are searching.
 
 If Google rejects the API key itself, searches say so and ask for an admin to check the key in Settings.
 
@@ -314,9 +344,9 @@ The web interface provides full control over BookBagOfHolding:
 Notes:
 - Authors already in your library aren't reloaded, but their audiobooks are still marked Wanted
 - Authors with no books found are skipped and not left in your library
-- If Google Books can't be reached, or its daily limit runs out, the remaining authors are saved and listed as **Waiting for Google Books**. Their books load automatically later, and their audiobooks are marked Wanted then
+- If a source can't be reached, or its daily limit runs out, the remaining authors are saved and listed as **Waiting to load**. Their books load automatically later, and their audiobooks are marked Wanted then
 - If **Search when added** (`IMP_AUTOSEARCH`) is on in Settings, an audiobook search starts when the batch finishes; otherwise the scheduled search picks them up
-- A GoogleBooks API key is required. Up to 500 authors per batch, one batch at a time. You can leave the page and come back; progress is kept until the next batch starts
+- Up to 500 authors per batch, one batch at a time. You can leave the page and come back; progress is kept until the next batch starts
 
 #### Managing Books
 - **Wanted** - Books to search for
@@ -559,7 +589,7 @@ BookBagOfHolding/
 │   ├── common.py                # Utilities and scheduler
 │   │
 │   ├── # Metadata Sources
-│   ├── metadata/                # Book data sources (Google Books)
+│   ├── metadata/                # Book data sources (Hardcover, Open Library, Google Books)
 │   ├── grsync.py                # Goodreads sync
 │   │
 │   ├── # Search & Providers

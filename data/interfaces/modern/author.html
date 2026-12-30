@@ -192,7 +192,7 @@
                 </a>
                 %endif
                 <button type="button" id="refreshAuthorBtn" class="ll-btn ll-btn-secondary"
-                        title="Fetch latest book list and metadata from Google Books">
+                        title="Fetch latest book list and metadata">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" class="refresh-icon">
                         <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
                         <path d="M3 3v5h5"></path>
@@ -221,7 +221,7 @@
                 %endif
                 %if perm&bookbagofholding.perm_search:
                 <button type="button" id="addBookBtn" class="ll-btn ll-btn-primary"
-                        title="Search Google Books to add a specific book for this author">
+                        title="Search to add a specific book for this author">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
                         <line x1="12" y1="5" x2="12" y2="19"></line>
                         <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -653,7 +653,7 @@
             selectedGoogleBookId = null;
 
             var $content = $('<div></div>');
-            $content.append('<p class="text-muted">Search Google Books for a specific title by ' + escapeHtml(authorName) + '</p>');
+            $content.append('<p class="text-muted">Search for a specific title by ' + escapeHtml(authorName) + '</p>');
             $content.append('<div style="margin-bottom: 1rem;">' +
                 '<input type="text" id="googleBookSearch" class="form-control" ' +
                 'placeholder="Enter book title..." value="">' +
@@ -709,7 +709,7 @@
                 return;
             }
 
-            $('#googleBookResults').html('<p class="text-muted text-center">Searching Google Books...</p>');
+            $('#googleBookResults').html('<p class="text-muted text-center">Searching...</p>');
 
             $.ajax({
                 url: 'searchGoogleBooksForAuthor',

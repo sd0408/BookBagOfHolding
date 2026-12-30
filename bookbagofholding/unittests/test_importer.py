@@ -56,13 +56,13 @@ class TestSearchWithError:
 
 class TestAuthorNotice:
     @pytest.mark.parametrize('added, status, reason, heading, details', [
-        ('1970-01-01', jobs.PENDING, '', 'Waiting for Google Books', 'in the queue'),
-        ('1970-01-01', jobs.RETRYING, 'No answer', 'Waiting for Google Books', 'No answer'),
+        ('1970-01-01', jobs.PENDING, '', 'Waiting for the book list', 'in the queue'),
+        ('1970-01-01', jobs.RETRYING, 'No answer', 'Waiting for the book list', 'No answer'),
         ('1970-01-01', jobs.FAILED, 'No answer', 'Never loaded', 'No answer'),
         ('1970-01-01', jobs.CANCELLED, '', 'Never loaded', 'cancelled'),
         ('1970-01-01', None, '', 'Never loaded', 'Refresh the author'),
         ('1970-01-01', jobs.RUNNING, '', '', ''),
-        ('2026-01-01', jobs.WAITING, 'No answer', 'Waiting for Google Books', 'No answer'),
+        ('2026-01-01', jobs.WAITING, 'No answer', 'Waiting for the book list', 'No answer'),
         ('2026-01-01', jobs.PENDING, '', '', ''),
         ('2026-01-01', jobs.DONE, '', '', ''),
         ('2026-01-01', None, '', '', '')])

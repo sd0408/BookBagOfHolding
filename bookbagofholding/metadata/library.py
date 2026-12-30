@@ -27,22 +27,23 @@ from bookbagofholding.cache import cache_img
 from bookbagofholding.formatter import getList, md5_utf8, plural, today
 from bookbagofholding.images import getBookCover
 from bookbagofholding.metadata import NEVER_LOADED, sources
-from bookbagofholding.metadata.search import clean_title
+from bookbagofholding.metadata.record import Result
+from bookbagofholding.metadata.search import clean_title, find_in_library
 
 # reasons to reject a book that IMP_IGNORE turns into adding it with status Ignored
 IGNORABLE = ('future', 'date', 'isbn')
 
 
 def load_author_books(authorid, authorname, bookstatus='Skipped', audiostatus='Skipped', entrystatus='Active',
-                      refresh=False):
-    """ Import the books by an author. Returns an empty string, or why we couldn't get the whole
-        list. Any books we did get are still imported """
+                      refresh=False, only=''):
+    """ Import the books by an author, with only from just that source. Returns the Result. If it has
+        an error we couldn't get the whole list, but any books we did get are still imported """
     # noinspection PyBroadException
     try:
         logger.debug('[%s] Now processing books' % authorname)
         myDB = database.DBConnection()
         myDB.upsert('authors', {'Status': 'Loading'}, {'AuthorID': authorid})
-        answer = sources.author_books(authorname, refresh)
+        answer = sources.author_books(authorname, refresh, only)
         if not answer.books and not answer.error:
             logger.warn('Found no results for %s' % authorname)
         counts = dict.fromkeys(('added', 'updated', 'locked', 'ignored', 'language', 'duplicates', 'removed',
@@ -73,10 +74,10 @@ def load_author_books(authorid, authorname, bookstatus='Skipped', audiostatus='S
         logger.info('[%s] Book processing complete: Added %s book%s / Updated %s book%s' %
                     (authorname, counts['added'], plural(counts['added']),
                      counts['updated'], plural(counts['updated'])))
-        return answer.error
+        return answer
     except Exception:
         logger.error('Unhandled exception in load_author_books: %s' % traceback.format_exc())
-        return 'Loading the books failed, check the log for details.'
+        return Result(error='Loading the books failed, check the log for details.')
 
 
 def _import_book(myDB, book, authorid, authorname, bookstatus, audiostatus, refresh, counts):
@@ -163,6 +164,11 @@ def _reject(myDB, book, bookname, authorname, counts):
                      (book.id, authorname, bookname, match['BookID']))
         counts['duplicates'] += 1
         return 'bookid', 'Got under different bookid %s' % book.id
+    other = find_in_library(myDB, book, authorname)
+    if other and sources.source_of(other).name != book.source:  # their titles can be a little different
+        logger.debug('Rejecting bookid %s for [%s][%s] already got %s' % (book.id, authorname, bookname, other))
+        counts['duplicates'] += 1
+        return 'bookid', 'Got under different bookid %s' % other
     return '', ''
 
 
@@ -207,17 +213,17 @@ def _check_language(myDB, book, counts):
 
 
 def add_book(bookid, bookstatus=None, audiostatus=None):
-    """ Add a single book. Returns an empty string, or why we couldn't get an answer.
-        If the book isn't there afterwards and there's no error, nobody knows it """
+    """ Add a single book, unless we have it from another source. Returns the Result, where saved_as is
+        its BookID in our database. If that's empty and there's no error, nobody knows it """
     answer = sources.book(bookid)
     if not answer.books:
         logger.debug('No results found for %s' % bookid)
-        return answer.error
+        return answer
     book = answer.books[0]
     bookname = clean_title(book.title)
     if not book.author:
         logger.debug('Book %s does not contain author field, skipping' % bookname)
-        return ''
+        return answer
 
     # warn if it's one we wouldn't normally import, but user said they wanted this book
     valid_langs = getList(bookbagofholding.CONFIG['IMP_PREFLANG'])
@@ -229,6 +235,10 @@ def add_book(bookid, bookstatus=None, audiostatus=None):
         logger.warn('Book %s Future publication date does not match preference, %s' % (bookname, book.date))
 
     myDB = database.DBConnection()
+    answer.saved_as = find_in_library(myDB, book)
+    if answer.saved_as:
+        logger.debug('Already got %s as %s' % (bookid, answer.saved_as))
+        return answer
     bookstatus = bookstatus or bookbagofholding.CONFIG['NEWBOOK_STATUS']
     audiostatus = audiostatus or bookbagofholding.CONFIG['NEWAUDIO_STATUS']
     _save(myDB, book, {'AuthorID': _find_or_add_author(myDB, book.author), 'BookName': bookname,
@@ -236,7 +246,8 @@ def add_book(bookid, bookstatus=None, audiostatus=None):
                        'BookAdded': today()})
     logger.info('%s by %s added to the books database, %s/%s' % (bookname, book.author, bookstatus, audiostatus))
     _save_work_page(myDB, bookid)
-    return ''
+    answer.saved_as = bookid
+    return answer
 
 
 def _find_or_add_author(myDB, authorname):

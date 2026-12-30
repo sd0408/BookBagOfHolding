@@ -25,6 +25,7 @@ from bookbagofholding.formatter import safe_unicode, plural, cleanName, unaccent
     check_int, replace_all, check_year, getList
 
 import requests
+from fuzzywuzzy import fuzz
 
 
 def setAllBookAuthors():
@@ -335,7 +336,9 @@ def get_book_desc(isbn=None, author=None, title=None):
         return ''
 
     from bookbagofholding.metadata import sources  # which imports us
-    result = sources.description(cleanName(author), cleanName(title))
+    author, title = cleanName(author), cleanName(title)
+    result = sources.description(author, title, lambda book: fuzz.token_set_ratio(book.title, title) > 98 and
+                                 fuzz.token_set_ratio(book.author, author) > 80)
     if result.books:
         return result.books[0].description
     return None if result.error else ''

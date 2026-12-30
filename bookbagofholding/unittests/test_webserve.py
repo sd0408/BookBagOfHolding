@@ -1329,4 +1329,4 @@ class TestMetadataQueuePages:
         self.add()
         with patch('bookbagofholding.metadata_jobs.held', return_value='<b>x</b>'):
             page = web.authorPage('a1')
-        assert 'Waiting for Google Books' in page and '&lt;b&gt;x' in page
+        assert 'Waiting for the book list' in page and '&lt;b&gt;x' in page

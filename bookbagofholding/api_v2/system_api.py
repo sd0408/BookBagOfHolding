@@ -35,6 +35,7 @@ from bookbagofholding.common import (
     cleanCache, logHeader
 )
 from bookbagofholding.librarysync import LibraryScan
+from bookbagofholding.metadata import hardcover
 from bookbagofholding.postprocess import processDir
 
 # TODO: magazineScan module not yet implemented
@@ -161,6 +162,8 @@ class SystemApi(ApiBase):
 
         try:
             value = config.get(group, name)
+            if name == 'HC_TOKEN':  # it gives access to someone's Hardcover account
+                value = hardcover.masked_token()
             return self.success(data={name: value})
         except (configparser.NoSectionError, configparser.NoOptionError):
             return self.error("Config not found: [%s] %s" % (group, name))
@@ -199,7 +202,7 @@ class SystemApi(ApiBase):
             if name in bookbagofholding.CONFIG:
                 bookbagofholding.CONFIG[name] = value
 
-            logger.info("Config updated: [%s] %s = %s" % (group, name, value))
+            logger.info("Config updated: [%s] %s = %s" % (group, name, '(hidden)' if name == 'HC_TOKEN' else value))
             return self.success(message="Config updated")
 
         except Exception as e:

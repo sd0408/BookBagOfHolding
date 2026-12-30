@@ -282,6 +282,9 @@
                 </div>
             </div>
             %endif
+            %if perm == bookbagofholding.perm_admin:
+            <%include file="sourcereminder.html"/>
+            %endif
             ${next.body()}
         </main>
     </div>
