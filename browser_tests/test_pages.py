@@ -106,5 +106,18 @@ def test_password_reset_link(server, page, context):
         page.fill('#password', 'new-password')
         page.click('button[type=submit]')
         page.locator('#sidebar').wait_for()
+
+        # a guest can browse, but not open the settings
+        page.on('pageerror', lambda e: page.problems.append(str(e)))
+        page.on('dialog', lambda d: (page.problems.append(d.message), d.dismiss()))
+        page.on('response', lambda r: page.problems.append('%s %s' % (r.status, r.url)) if r.status in (401, 403, 500) else None)
+        for name in ('books', 'authorPage?AuthorID=author1', 'authors', 'metadataQueue'):
+            page.problems = []
+            page.goto(server + name)
+            page.wait_for_timeout(500)
+            assert page.url == server + name
+            assert problems(page, name) == []
+        page.goto(server + 'config')
+        assert page.url == server + 'home'
     finally:
         visitor.close()

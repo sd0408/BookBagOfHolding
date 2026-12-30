@@ -418,6 +418,21 @@ Notes:
 - **Ignored** - Books you don't want
 - **Skipped** - Temporarily skipped
 
+### User Accounts
+
+When signing in is turned on, nothing except the sign-in page works without an account. The role of an account also
+limits what it can do:
+
+| Role | Can do |
+|------|--------|
+| **Read Only** | Browse |
+| **Guest** | Browse and download, and keep a reading list |
+| **Friend** | Also search, add books and authors, and change the status of books |
+| **Manager** | Everything except the settings, the logs, user accounts and library updates |
+| **Admin** | Everything |
+
+RSS readers can't sign in, so add `&user=` and your user ID to the address of the feed (`/rssFeed?type=eBook`).
+
 ### REST API
 
 The API is available at `/api` with your API key:
@@ -435,6 +450,9 @@ curl "http://localhost:5299/api?cmd=forceBookSearch&apikey=YOUR_API_KEY"
 # Get specific author
 curl "http://localhost:5299/api?cmd=getAuthor&id=AUTHOR_ID&apikey=YOUR_API_KEY"
 ```
+
+The API key in the settings can use every command, and so can the key of an admin on their profile page. The key of
+another user can only browse, and search, add or refresh books and authors if their account may do that too.
 
 #### Common API Commands
 
@@ -458,7 +476,9 @@ curl "http://localhost:5299/api?cmd=getAuthor&id=AUTHOR_ID&apikey=YOUR_API_KEY"
 BookBagOfHolding provides an OPDS catalog for e-reader apps:
 
 - **URL:** `http://localhost:5299/opds`
-- **Authentication:** Uses your web credentials if enabled
+- **Authentication:** Your Bookbag user name and password, when signing in is turned on. To use a separate name and
+  password for e-readers instead, turn on **OPDS Requires Credentials** in the settings. If your reader can't send a
+  password, it can't use the catalog while signing in is turned on
 
 Compatible with apps like:
 - Moon+ Reader

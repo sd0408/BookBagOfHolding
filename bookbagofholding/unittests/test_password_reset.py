@@ -2,17 +2,6 @@
 #
 #  Bookbag of Holding is free software, licensed under the GNU GPL v3.
 
-"""The Docker image's startup order.
-
-s6-overlay runs services at the same time unless a file in dependencies.d says that one waits for another.
-"""
-
-from pathlib import Path
-
-import pytest
-
-SERVICES = Path(__file__).resolve().parents[2] / 'docker/root/etc/s6-overlay/s6-rc.d'
-
 
 
 """
@@ -147,6 +136,12 @@ def test_admin_sets_a_password(web, name):
     assert can_sign_in(name, NEW)
     assert not auth.get_user_by_session(web.sessions['reader']) == (name == 'reader')
     assert auth.get_user_by_session(web.sessions['boss'])
+
+
+def test_new_users_get_a_strong_hash(web):
+    web.session = web.sessions['boss']
+    assert 'New user added' in web.admin_users(**dict(NEW_USER, email='m@example.com'))
+    assert user('mallory')['PasswordAlgorithm'] == 'bcrypt' and can_sign_in('mallory', NEW)
 
 
 class TestCommandLine:

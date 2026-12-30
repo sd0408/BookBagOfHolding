@@ -530,6 +530,7 @@ mark {
                               <input type="checkbox" id="opds_authentication" name="opds_authentication" value="1" ${checked} />
                               OPDS Requires Credentials</label>
                             </div>
+                            <small>Without this, readers sign in with a Bookbag user name and password</small>
                             <div id="opdscredentials">
                               <small>If the user/pass below are blank the webserver user/pass will be used</small>
                               <div class="input-group">
@@ -538,7 +539,7 @@ mark {
                                 <span class="input-group-addon">Pass</span>
                                 <input type="password" id="opds_password" name="opds_password" value="${bookbagofholding.CONFIG['OPDS_PASSWORD']}" class="form-control" placeholder="Password">
                               </div>
-                              <small>NOTE - some OPDS readers do not send authentication for cover images or searches, so we don't send them. If you are getting lists with no images try disabling authentication or upgrading your reader</small>
+                              <small>NOTE - some OPDS readers do not send authentication for cover images or searches, so we don't send them. If you are getting lists with no images try upgrading your reader</small>
                             </div>
                             <div class="checkbox">
                               <%
