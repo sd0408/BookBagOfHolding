@@ -98,7 +98,7 @@ def add_library(dbfile):
     db.close()
 
 
-@pytest.fixture(scope='session')
+@pytest.fixture(scope='module')
 def server(tmp_path_factory):
     """ The address of a running copy of the application """
     datadir = tmp_path_factory.mktemp('data')
@@ -146,7 +146,7 @@ def server(tmp_path_factory):
             process.kill()
 
 
-@pytest.fixture(scope='session')
+@pytest.fixture(scope='module')
 def context(server):
     """ A browser that is signed in as the admin, and that doesn't load anything from other sites """
     with sync_playwright() as playwright:
