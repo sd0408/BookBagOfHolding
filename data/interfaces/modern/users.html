@@ -372,11 +372,12 @@
                 return;
             }
             $.get("adminResetPassword", {'username': user}, function(data) {
+                var link = new URL(data, window.location.href).href;
                 bootbox.dialog({
                     title: 'Password Reset Link',
                     message: '<p>Share this reset link with the user:</p>' +
                              '<div style="background: #f8fafc; padding: 12px; border-radius: 6px; margin-top: 12px; word-break: break-all;">' +
-                             '<code>' + window.location.origin + window.location.pathname.replace(/\/users\/?$/, '/') + data + '</code>' +
+                             '<code>' + link + '</code>' +
                              '</div>' +
                              '<p style="margin-top: 12px; color: #666; font-size: 13px;">This link will expire in 1 hour.</p>',
                     buttons: {
@@ -384,7 +385,6 @@
                             label: "Copy Link",
                             className: 'll-btn ll-btn-secondary',
                             callback: function() {
-                                var link = window.location.origin + window.location.pathname.replace(/\/users\/?$/, '/') + data;
                                 navigator.clipboard.writeText(link);
                                 return false;
                             }

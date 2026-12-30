@@ -95,6 +95,9 @@ def main():
     p.add_option('--loglevel',
                  dest='loglevel', default=None,
                  help="Debug loglevel")
+    p.add_option('--reset-password',
+                 dest='reset_password', default=None, metavar='USERNAME',
+                 help="Ask for a new password for this user, save it and exit")
 
     options, args = p.parse_args()
 
@@ -145,11 +148,19 @@ def main():
     if not os.access(bookbagofholding.DATADIR, os.W_OK):
         raise SystemExit('Cannot write to the data directory: ' + bookbagofholding.DATADIR + '. Exit ...')
 
+    bookbagofholding.DBFILE = os.path.join(bookbagofholding.DATADIR, 'bookbagofholding.db')
+    if options.reset_password:
+        # Works while the application is running
+        if not os.path.isfile(bookbagofholding.DBFILE):
+            raise SystemExit('There is no database in ' + bookbagofholding.DATADIR + '. Use --datadir to say where it is.')
+        from bookbagofholding.web.auth import reset_password_prompt
+        print(reset_password_prompt(options.reset_password))
+        return
+
     print("Bookbag of Holding is starting up...")
     time.sleep(4)  # allow a bit of time for old task to exit if restarting. Needs to free logfile and server port.
 
     # create database and config
-    bookbagofholding.DBFILE = os.path.join(bookbagofholding.DATADIR, 'bookbagofholding.db')
     bookbagofholding.CFG = configparser.RawConfigParser()
     bookbagofholding.CFG.read(bookbagofholding.CONFIGFILE)
 
