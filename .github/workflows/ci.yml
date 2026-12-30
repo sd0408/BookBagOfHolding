@@ -8,6 +8,9 @@ on:
     branches: [master, main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   DOCKERHUB_REPO: ${{ vars.DOCKERHUB_REPO }}
   # Keep this the same as UV_VERSION in the Dockerfile
