@@ -21,7 +21,7 @@ FROM ghcr.io/linuxserver/unrar:latest@sha256:9f1d78bb7c2439ae5938f73c294b17dbc2b
 # -----------------------------------------------------------------------------
 # Stage 2: Download Calibre binaries
 # -----------------------------------------------------------------------------
-FROM ghcr.io/linuxserver/baseimage-ubuntu:noble@sha256:87b13a4d09611954d9e17c59b0525724ce934c6b918868d66976e4d22a4142ac AS calibre-builder
+FROM ghcr.io/linuxserver/baseimage-ubuntu:resolute@sha256:6a32937b912aff97b0949e240cb3b727b56000ad0ce06d426708f20852cbbb8b AS calibre-builder
 
 ARG TARGETPLATFORM
 
@@ -55,7 +55,7 @@ RUN \
 # -----------------------------------------------------------------------------
 # Stage 3: Main image
 # -----------------------------------------------------------------------------
-FROM ghcr.io/linuxserver/baseimage-ubuntu:noble@sha256:87b13a4d09611954d9e17c59b0525724ce934c6b918868d66976e4d22a4142ac
+FROM ghcr.io/linuxserver/baseimage-ubuntu:resolute@sha256:6a32937b912aff97b0949e240cb3b727b56000ad0ce06d426708f20852cbbb8b
 
 # Build arguments
 ARG BUILD_DATE

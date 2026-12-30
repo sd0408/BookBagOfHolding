@@ -52,12 +52,12 @@ jobs:
           uv run --no-sync python -m pytest bookbagofholding/unittests/ -v --tb=short
 
       - name: Run tests with coverage
-        if: matrix.python-version == '3.12'
+        if: matrix.python-version == '3.14'
         run: |
           uv run --no-sync python -m pytest bookbagofholding/unittests/ --cov=bookbagofholding --cov-report=xml --cov-report=term-missing
 
       - name: Upload coverage to Codecov
-        if: matrix.python-version == '3.12'
+        if: matrix.python-version == '3.14'
         uses: codecov/codecov-action@v7
         with:
           files: ./coverage.xml
@@ -73,7 +73,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Install linting tools
         run: pip install flake8
@@ -99,12 +99,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Install dependencies
         run: |
           pip install "uv==$UV_VERSION"
-          uv sync --locked --extra browser --python 3.12
+          uv sync --locked --extra browser --python 3.14
           uv run --no-sync playwright install --with-deps chromium-headless-shell
 
       - name: Run browser tests

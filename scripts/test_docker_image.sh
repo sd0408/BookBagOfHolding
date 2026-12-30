@@ -60,6 +60,27 @@ if [ -z "${SKIP_CALIBRE:-}" ]; then
     ebook-convert /tmp/book.epub /tmp/book.mobi >> /tmp/convert.log 2>&1 &&
     test -s /tmp/book.mobi && calibredb --version || { cat /tmp/convert.log; exit 1; }' \
     || fail "Calibre could not convert a book"
+
+  echo "Checking that the application can add a book to a Calibre library"
+  docker exec -w /app/bookbagofholding "$name" /lsiopy/bin/python3 -c "
+import bookbagofholding, tempfile
+from bookbagofholding import calibre
+bookbagofholding.SYS_ENCODING = 'UTF-8'
+bookbagofholding.CONFIG.update({
+    'LOGLIMIT': 500, 'IMP_CALIBREDB': 'calibredb', 'CALIBRE_USE_SERVER': 0, 'CALIBRE_LIBRARY': tempfile.mkdtemp()})
+ok, message = calibre.calibreImportBook('/tmp/book.epub', 'hc:123', 'Jane Doe', 'A Test')
+assert ok, message
+res, err, rc = calibre.calibredb('add_custom_column', ['haveread', 'haveread', 'bool'])
+assert not rc, err
+res, err, rc = calibre.calibredb('set_custom', ['haveread', '1', 'true'], [])
+assert not rc, err
+book, = calibre.calibreList('haveread', '')
+assert (book['title'], book['authors'], book['*haveread']) == ('A Test', 'Jane Doe', True), book
+res, err, rc = calibre.calibredb('list', None, ['--for-machine', '--fields', 'identifiers,isbn,formats'])
+assert '123' in res and 'EPUB' in res.upper(), res + err
+res, err, rc = calibre.calibredb('remove', ['1'], [])
+assert not rc and calibre.calibreList('', '') == [], err
+" || fail "the application could not use calibredb"
 fi
 
 echo "The image works"
