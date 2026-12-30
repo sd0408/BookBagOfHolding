@@ -2,17 +2,6 @@
 #
 #  Bookbag of Holding is free software, licensed under the GNU GPL v3.
 
-"""The Docker image's startup order.
-
-s6-overlay runs services at the same time unless a file in dependencies.d says that one waits for another.
-"""
-
-from pathlib import Path
-
-import pytest
-
-SERVICES = Path(__file__).resolve().parents[2] / 'docker/root/etc/s6-overlay/s6-rc.d'
-
 
 
 """
