@@ -279,3 +279,21 @@ class TestDbV54SourceIDs:
             ('123', 'goodreads', '123', 0)]
         db.action('DELETE FROM books')
         assert not db.select('SELECT * FROM book_ids')
+
+    def test_v56(self, google, tmp_path):
+        import bookbagofholding
+        from bookbagofholding import dbupgrade
+        from bookbagofholding.database import DBConnection
+        db = DBConnection()
+        query = ("SELECT name, sql FROM sqlite_master WHERE tbl_name IN ('cleanup_books', 'deleted_books') "
+                 "OR name='failedsearch_book_index' ORDER BY name")
+        new = [tuple(row) for row in db.select(query)]
+        assert len(new) == 6
+        db.action('DROP TABLE cleanup_books')
+        db.action('DROP TABLE deleted_books')
+        db.action('DROP INDEX failedsearch_book_index')
+        with open(str(tmp_path / 'log.txt'), 'w') as log:
+            dbupgrade.db_v56(db, log)
+            dbupgrade.db_v56(db, log)
+        bookbagofholding.UPDATE_MSG = ''
+        assert [tuple(row) for row in db.select(query)] == new

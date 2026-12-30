@@ -44,7 +44,7 @@ from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_t
     search_with_error, import_book, job_message, author_notice
 from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, UNFINISHED, held, list_jobs, release
 from bookbagofholding.librarysync import LibraryScan
-from bookbagofholding.metadata import google, hardcover, identity, migrate, openlibrary, sources
+from bookbagofholding.metadata import cleanup, google, hardcover, identity, migrate, openlibrary, sources
 from bookbagofholding.manualbook import searchItem
 from bookbagofholding.postprocess import processAlternate, processDir, delete_task, getDownloadProgress
 from bookbagofholding.providers import test_provider
@@ -1870,6 +1870,41 @@ If you did not request this reset, you can ignore this email.
         if action not in self.LIBRARY_ACTIONS:
             return {'success': False, 'message': 'Unknown action'}
         error = self.LIBRARY_ACTIONS[action]()
+        return {'success': not error, 'message': error}
+
+    @cherrypy.expose
+    def libraryCleanup(self):
+        """Serve the page to delete books that were not found and are not on disk. Only for admins."""
+        if not self.is_admin():
+            raise cherrypy.HTTPRedirect("home")
+        return serve_template(templatename="librarycleanup.html", title="Library Cleanup",
+                              current_page='libraryupdate')
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def getLibraryCleanup(self, show='missing', search='', start='0', **kwargs):
+        """Return the progress, and a page of the books in a group. Only for admins."""
+        if not self.is_admin():
+            cherrypy.response.status = 403
+            return {}
+        rows, total = cleanup.report(show, search, max(0, check_int(start, 0)), self.QUEUE_PAGE)
+        return dict(cleanup.status(), rows=rows, total=total, page=self.QUEUE_PAGE)
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def libraryCleanupAction(self, action='', groups='', bookid='', **kwargs):
+        """Check, delete, undo, or keep a book. Only for admins."""
+        if cherrypy.request.method != 'POST':
+            return {'success': False, 'message': 'POST required'}
+        if not self.is_admin():
+            cherrypy.response.status = 403
+            return {'success': False, 'message': 'Only admins can clean up the library.'}
+        if action in (cleanup.CHECK, cleanup.DELETE, cleanup.UNDO):
+            error = cleanup.start(action, groups)
+        elif action in ('keep', 'unkeep'):
+            error = cleanup.keep(bookid, action == 'keep')
+        else:
+            error = 'Unknown action'
         return {'success': not error, 'message': error}
 
     @cherrypy.expose

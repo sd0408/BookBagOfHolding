@@ -28,6 +28,7 @@ from bookbagofholding.cache import cache_img
 from bookbagofholding.formatter import getList, md5_utf8, plural, today
 from bookbagofholding.images import getBookCover
 from bookbagofholding.metadata import NEVER_LOADED, identity, sources
+from bookbagofholding.metadata.matching import title_key
 from bookbagofholding.metadata.record import Book, Result
 from bookbagofholding.metadata.search import clean_title
 
@@ -56,10 +57,13 @@ def load_author_books(authorid, authorname, bookstatus='Skipped', audiostatus='S
             row = myDB.match('SELECT DateAdded FROM authors WHERE AuthorID=?', (authorid,))
             since = row['DateAdded'] or today()
         matches = identity.match(myDB, authorid, answer.books)
+        deleted = _deleted_books(myDB, authorid, first_load)
         for book in answer.books:
             old = since and book.date[:10] < since[:len(book.date)]
             if matches[book.id].bookids:
                 _update_books(myDB, book, matches[book.id], authorid, refresh, counts)
+            elif _was_deleted(book, deleted):
+                counts['deleted'] += 1
             elif book.author:  # no author is no book
                 _import_book(myDB, book, authorid, authorname, _unwanted(bookstatus) if old else bookstatus,
                              _unwanted(audiostatus) if old else audiostatus, refresh, counts, matches[book.id])
@@ -92,6 +96,20 @@ def load_author_books(authorid, authorname, bookstatus='Skipped', audiostatus='S
     except Exception:
         logger.error('Unhandled exception in load_author_books: %s' % traceback.format_exc())
         return Result(error='Loading the books failed, check the log for details.')
+
+
+def _deleted_books(myDB, authorid, first_load):
+    """ What cleanup.py deleted of this author """
+    if first_load:  # someone added the author again, so start afresh
+        myDB.action('DELETE FROM deleted_books WHERE AuthorID=?', (authorid,))
+    return myDB.select('SELECT BookID, TitleKey, Source FROM deleted_books WHERE AuthorID=?', (authorid,))
+
+
+def _was_deleted(book, deleted):
+    """ Books were deleted because Source didn't know them. If it does now, or someone asks for one with
+        add_book, it's welcome. Other sources often have one book with several IDs """
+    return any(book.id == row['BookID'] or (book.source != row['Source'] and title_key(book.title) == row['TitleKey'])
+               for row in deleted)
 
 
 def update_matched(myDB, authorid, books, matches):
@@ -303,6 +321,7 @@ def add_book(bookid, bookstatus=None, audiostatus=None):
         logger.debug('Already got %s as %s' % (bookid, answer.saved_as))
         identity.remember(myDB, answer.saved_as, bookid, 'found')
         return answer
+    myDB.action('DELETE FROM deleted_books WHERE BookID=?', (book.id,))
     bookstatus = bookstatus or bookbagofholding.CONFIG['NEWBOOK_STATUS']
     audiostatus = audiostatus or bookbagofholding.CONFIG['NEWAUDIO_STATUS']
     _save(myDB, book, {'AuthorID': _find_or_add_author(myDB, book.author), 'BookName': bookname,

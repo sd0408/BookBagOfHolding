@@ -134,6 +134,9 @@
                 actions.push(['check', 'Check my library', 'primary']);
             }
         }
+        if ((data.step === 'checked' || data.step === 'updated') && data.books.unmatched) {
+            text.push('<a href="libraryCleanup">Clean up the books that were not found</a> to delete the ones that you have no file of.');
+        }
         el('updateText').innerHTML = text.map(function(line) { return '<p>' + line + '</p>'; }).join('');
         var html = actions.map(function(action) {
             return '<button type="button" class="ll-btn ll-btn-' + action[2] + '" data-action="' + action[0] + '">' + action[1] + '</button>';

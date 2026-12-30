@@ -254,6 +254,29 @@ author in total, so with the 5,000 requests a day that Hardcover allows, a libra
 more than a day for the check. The backup contains your user accounts, so keep it private. You can delete it when
 you no longer need to undo.
 
+##### Deleting the books that were not found
+After the check or the update, the **Library Update** page links to **Library Cleanup** (admins only). It deletes the
+entries of books that the new source doesn't know and that you have no file of. It never deletes files.
+
+1. **Check my folders** looks in your eBook and AudioBook folders, and lists the books that were not found:
+
+   | Group | Deleted |
+   |-------|---------|
+   | Not in your folders, including books marked as Wanted | Yes, unless you clear the box |
+   | None of the author's books were found, so the author may not have been recognized | Only if you choose it |
+   | Edited by hand, marked as owned, or on a user's reading list | Only if you choose it |
+   | Looks like a file that isn't linked to a book | Only if you choose it |
+   | In your library, or being downloaded | Never |
+
+2. **Keep** protects a single book, also the next time.
+3. **Delete** checks your folders again, saves a backup of the database next to it, and then deletes the books. Deleted
+   books don't come back when their author is refreshed. They can if Hardcover learns about them, if you add the
+   book yourself, or if you add the author again.
+4. **Undo** puts back the books of the last time from the backup.
+
+Nothing is checked or deleted if a folder is missing or can't be read, or if most of the files that BookBagOfHolding
+knows are not on the disk, for example because a drive isn't connected.
+
 If BookBagOfHolding isn't sure that a book is one you have, it doesn't add it. Admins can answer under
 **Activity → Book Matches**.
 

@@ -116,9 +116,9 @@ def start_update():
     return ''
 
 
-def _backup(myDB):
+def _backup(myDB, reason='before-update'):
     """ Copy the database to a file next to it, and return its name """
-    name = '%s.before-update-%s' % (bookbagofholding.DBFILE, time.strftime('%Y%m%d-%H%M%S'))
+    name = '%s.%s-%s' % (bookbagofholding.DBFILE, reason, time.strftime('%Y%m%d-%H%M%S'))
     size = os.path.getsize(bookbagofholding.DBFILE)
     if shutil.disk_usage(os.path.dirname(os.path.abspath(name))).free < 2 * size:
         raise OSError('There is not enough disk space for a copy of the database')
@@ -130,7 +130,7 @@ def _backup(myDB):
             raise OSError('The copy of the database is damaged')
     finally:
         copy.close()
-    logger.info('Library update saved a backup as %s' % name)
+    logger.info('Saved a backup of the database as %s' % name)
     return name
 
 

@@ -100,8 +100,9 @@ def upgrade_needed():
     # 53 add metadata_jobs table for metadata lookups waiting to be done
     # 54 add book_ids, author_ids and book_reviews tables, for the IDs that books and authors have at the sources
     # 55 add library_update, library_checks and library_check_books tables, for moving to another source
+    # 56 add cleanup_books and deleted_books tables, for deleting books that the new source doesn't know
 
-    db_current_version = 55
+    db_current_version = 56
 
     if db_version < db_current_version:
         return db_current_version
@@ -217,6 +218,7 @@ def dbupgrade(db_current_version):
                     create_metadata_jobs(myDB)
                     create_source_ids(myDB)
                     create_library_update(myDB)
+                    create_library_cleanup(myDB)
 
                     # pastissues table has same layout as wanted table, code below is to save typos if columns change
                     res = myDB.match("SELECT sql FROM sqlite_master WHERE type='table' AND name='wanted'")
@@ -1530,3 +1532,32 @@ def db_v55(myDB, upgradelog):
     upgradelog.write("%s v55: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
     create_library_update(myDB)
     upgradelog.write("%s v55: complete\n" % time.ctime())
+
+
+def create_library_cleanup(myDB):
+    """ See metadata/cleanup.py """
+    myDB.action('CREATE TABLE IF NOT EXISTS cleanup_books ('
+                'BookID TEXT NOT NULL PRIMARY KEY REFERENCES books (BookID) ON DELETE CASCADE, '
+                'Category TEXT, '
+                'Note TEXT, '
+                'Keep INTEGER DEFAULT 0, '
+                'Checked INTEGER)')
+    myDB.action('CREATE TABLE IF NOT EXISTS deleted_books ('
+                'BookID TEXT NOT NULL PRIMARY KEY, '
+                'AuthorID TEXT, '
+                'BookName TEXT, '
+                'TitleKey TEXT, '
+                'Source TEXT, '
+                'Backup TEXT, '
+                'Deleted INTEGER)')
+    myDB.action('CREATE INDEX IF NOT EXISTS deleted_books_author_index ON deleted_books (AuthorID)')
+    # looked at for every book we delete
+    myDB.action('CREATE INDEX IF NOT EXISTS failedsearch_book_index ON failedsearch (BookID)')
+
+
+def db_v56(myDB, upgradelog):
+    # Delete books that the new metadata source doesn't know and that aren't in the library
+    bookbagofholding.UPDATE_MSG = 'Creating tables for cleaning up the library'
+    upgradelog.write("%s v56: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
+    create_library_cleanup(myDB)
+    upgradelog.write("%s v56: complete\n" % time.ctime())
