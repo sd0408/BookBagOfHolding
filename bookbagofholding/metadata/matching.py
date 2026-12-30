@@ -48,6 +48,35 @@ def title_key(title):
     return re.sub(r'^(the|a|an) (?=.)', '', key) or title.strip().lower()
 
 
+# subtitles that say nothing about which book it is
+PLAIN_SUBTITLE = re.compile(r'(a|an|the)( \w+){0,4} (novels?|thriller|mystery|story|romance|adventure|book)( \d+)?|'
+                            r'(book|volume|vol|part) (\d+|one|two|three|four|five)( (of|in) .*)?|'
+                            r'novel|roman|a memoir|(\w+ )?(\w+ )?edition')
+
+
+# words that make it another book than the one it's about
+OTHER_KIND = {'graphic', 'comic', 'comics', 'manga', 'dramatized', 'dramatised', 'coloring', 'colouring', 'companion',
+              'annotated', 'annotations', 'quotes', 'screenplay', 'workbook', 'summary', 'guide', 'abridged', 'part'}
+
+
+def edition_key(title, subtitle='', series=''):
+    """ Like title_key, but without a subtitle that is only the series or the kind of book. The
+        titles in our library have a . in place of a : """
+    parts = [part for part in re.split(r': |\. ', title) if part.strip()] + ([subtitle] if subtitle else [])
+    kept = parts[:1]
+    for part in parts[1:]:
+        text = normalise(part)
+        plain = PLAIN_SUBTITLE.fullmatch(text) or (series and normalise(series) in text)
+        if not plain or OTHER_KIND.intersection(text.split()):
+            kept.append(part)
+    return title_key(' '.join(kept))
+
+
+def variant(title):
+    """ If this is different for two titles it's another volume, or another kind of book """
+    return sorted(word for word in normalise(title).split() if word.isdigit() or word in OTHER_KIND)
+
+
 def is_collection(book):
     """ True if it's several books in one """
     return book.collection or bool(COLLECTION.search('%s %s' % (book.title, book.subtitle)))

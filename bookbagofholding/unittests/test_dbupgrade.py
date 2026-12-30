@@ -228,7 +228,7 @@ class TestDbV53MetadataJobs:
         from bookbagofholding.database import DBConnection
         old = DBConnection()
         old.action('PRAGMA user_version=52')
-        assert dbupgrade.upgrade_needed() == 53
+        assert dbupgrade.upgrade_needed() > 52
         with open(str(tmp_path / 'log.txt'), 'w') as log:
             dbupgrade.db_v53(old, log)
             dbupgrade.db_v53(old, log)  # running it twice does no harm
@@ -240,3 +240,39 @@ class TestDbV53MetadataJobs:
             assert dbupgrade.upgrade_needed() == 0
             assert self._tables(DBConnection()) == self._tables(old)
         assert len(self._tables(old)) == 3
+
+
+class TestDbV54SourceIDs:
+    """Tests for db_v54, which fills the tables from the BookIDs we have."""
+
+    def test_upgrade(self, google, tmp_path):
+        import bookbagofholding
+        from bookbagofholding import dbupgrade
+        from bookbagofholding.database import DBConnection
+        db = DBConnection()
+
+        def tables():
+            return {row['name']: row['sql'] for row in
+                    db.select("SELECT name, sql FROM sqlite_master WHERE tbl_name IN ('book_ids', 'author_ids', "
+                              "'book_reviews')")}
+
+        new = tables()
+        assert len([sql for sql in new.values() if sql]) == 4
+        for table in ('book_ids', 'author_ids', 'book_reviews'):
+            db.action('DROP TABLE %s' % table)
+        for authorid in ('123', 'GB:abc'):
+            db.action('INSERT INTO authors (AuthorID, AuthorName) VALUES (?, ?)', (authorid, authorid))
+        for bookid in ('hc:1', 'ol:OL1W', 'zyT', '456'):
+            db.action('INSERT INTO books (BookID, AuthorID) VALUES (?, "123")', (bookid,))
+        with open(str(tmp_path / 'log.txt'), 'w') as log:
+            dbupgrade.db_v54(db, log)
+            dbupgrade.db_v54(db, log)  # running it twice does no harm
+        bookbagofholding.UPDATE_MSG = ''
+        assert tables() == new
+        assert {(row['BookID'], row['SourceID'], row['Source']) for row in db.select('SELECT * FROM book_ids')} == {
+            ('hc:1', 'hc:1', 'hardcover'), ('ol:OL1W', 'ol:OL1W', 'openlibrary'), ('zyT', 'zyT', 'google'),
+            ('456', '456', 'goodreads')}
+        assert [tuple(row) for row in db.select('SELECT AuthorID, Source, SourceID, Checked FROM author_ids')] == [
+            ('123', 'goodreads', '123', 0)]
+        db.action('DELETE FROM books')
+        assert not db.select('SELECT * FROM book_ids')

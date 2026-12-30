@@ -19,7 +19,6 @@ The metadata sources, in the order we ask them.
 from collections import Counter
 
 import bookbagofholding
-from bookbagofholding import database
 from bookbagofholding.formatter import getList
 from bookbagofholding.metadata.google import GoogleBooks
 from bookbagofholding.metadata.hardcover import Hardcover
@@ -50,18 +49,6 @@ def identifier(bookid):
         return 'goodreads', bookid
     source = source_of(bookid)
     return source.name, bookid[len(source.prefix):]
-
-
-def blocked_authors():
-    """ AuthorIDs whose books come from a source that can't be used now """
-    blocked = [source.name for source in SOURCES if source.state().message]
-    if not blocked:
-        return set()
-    counts = {}
-    for row in database.DBConnection().select('SELECT AuthorID, min(BookID) AS BookID, count(*) AS n FROM books '
-                                              'GROUP BY AuthorID, substr(BookID, 1, 3)'):
-        counts.setdefault(row['AuthorID'], Counter())[source_of(row['BookID']).name] += row['n']
-    return {authorid for authorid, count in counts.items() if count.most_common(1)[0][0] in blocked}
 
 
 def main_source(bookids):
@@ -138,16 +125,28 @@ def search(query, good_enough):
                   state=failure.state if failure else None)
 
 
-def author_books(authorname, refresh=False, only=''):
-    """ All the books by an author from the first source that knows them. With only, just ask
-        the source with that name, so an author's books keep the same IDs.
+def for_author(own=''):
+    """ The sources to ask for the books of an author, in order. own is the source that an author in our
+        library has books from. We only change from that to our first choice, if an admin has turned
+        that on, and never to one that would do in place of it """
+    chosen = in_order()
+    if own not in [source.name for source in chosen]:
+        return chosen
+    return [source for source in chosen if source.name == own or
+            (source is chosen[0] and bookbagofholding.CONFIG['SWITCH_SOURCE'])]
+
+
+def author_books(authorname, refresh=False, own='', ids=None):
+    """ All the books by an author from the first source that knows them. See for_author for own.
+        ids are the IDs of the author at the sources, if we know them.
         If a source is paused we don't try the next one, because the author would be stuck with
         its list. The caller can try again later """
     failures = []
     answered = False
-    for source in [one for one in SOURCES if one.name == only] or in_order():
-        result = _ask(source, 'author_books', authorname, refresh)
+    for source in for_author(own):
+        result = _ask(source, 'author_books', authorname, refresh, (ids or {}).get(source.name, ''))
         if result.books or (result.error and not (result.state and result.state.problem)):
+            result.source = source.name
             return result
         if result.error:
             failures.append(result)

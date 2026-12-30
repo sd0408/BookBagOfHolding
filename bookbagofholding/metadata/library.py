@@ -26,34 +26,50 @@ from bookbagofholding.bookwork import getWorkPage, setStatus, thingLang
 from bookbagofholding.cache import cache_img
 from bookbagofholding.formatter import getList, md5_utf8, plural, today
 from bookbagofholding.images import getBookCover
-from bookbagofholding.metadata import NEVER_LOADED, sources
-from bookbagofholding.metadata.record import Result
-from bookbagofholding.metadata.search import clean_title, find_in_library
+from bookbagofholding.metadata import NEVER_LOADED, identity, sources
+from bookbagofholding.metadata.record import Book, Result
+from bookbagofholding.metadata.search import clean_title
 
 # reasons to reject a book that IMP_IGNORE turns into adding it with status Ignored
 IGNORABLE = ('future', 'date', 'isbn')
 
 
 def load_author_books(authorid, authorname, bookstatus='Skipped', audiostatus='Skipped', entrystatus='Active',
-                      refresh=False, only=''):
-    """ Import the books by an author, with only from just that source. Returns the Result. If it has
-        an error we couldn't get the whole list, but any books we did get are still imported """
+                      refresh=False, first_load=False):
+    """ Import the books by an author. Returns the Result. If it has an error we couldn't get the
+        whole list, but any books we did get are still imported """
     # noinspection PyBroadException
     try:
         logger.debug('[%s] Now processing books' % authorname)
         myDB = database.DBConnection()
         myDB.upsert('authors', {'Status': 'Loading'}, {'AuthorID': authorid})
-        answer = sources.author_books(authorname, refresh, only)
+        own = '' if first_load else identity.author_source(myDB, authorid)
+        answer = sources.author_books(authorname, refresh, own, identity.author_ids(myDB, authorid))
         if not answer.books and not answer.error:
             logger.warn('Found no results for %s' % authorname)
         counts = dict.fromkeys(('added', 'updated', 'locked', 'ignored', 'language', 'duplicates', 'removed',
-                                'thinglang', 'langchange', 'langcached'), 0)
+                                'thinglang', 'langchange', 'langcached', 'review'), 0)
+        since = ''
+        if own and answer.source and answer.source != own:
+            # it's not news that another source knows more old books, so don't download them all
+            logger.info('[%s] Books now come from %s and not from %s' % (authorname, answer.source, own))
+            row = myDB.match('SELECT DateAdded FROM authors WHERE AuthorID=?', (authorid,))
+            since = row['DateAdded'] or today()
+        matches = identity.match(myDB, authorid, answer.books)
         for book in answer.books:
-            if book.author:  # no author is no book
-                _import_book(myDB, book, authorid, authorname, bookstatus, audiostatus, refresh, counts)
+            old = since and book.date[:10] < since[:len(book.date)]
+            if matches[book.id].bookids:
+                for bookid in matches[book.id].bookids:
+                    _update_book(myDB, book, bookid, authorid, refresh, counts)
+                    identity.remember(myDB, bookid, book.id, matches[book.id].how)
+            elif book.author:  # no author is no book
+                _import_book(myDB, book, authorid, authorname, _unwanted(bookstatus) if old else bookstatus,
+                             _unwanted(audiostatus) if old else audiostatus, refresh, counts, matches[book.id])
             else:
                 logger.debug('Skipped a result without author')
 
+        if answer.books and not answer.error and answer.source:
+            identity.remember_author(myDB, authorid, answer.source, answer.authorid)
         lastbook = myDB.match('SELECT BookName, BookLink, BookDate, BookImg, BookID from books WHERE AuthorID=? '
                               'AND Status != "Ignored" order by BookDate DESC', (authorid,))
         myDB.upsert('authors', {
@@ -80,8 +96,50 @@ def load_author_books(authorid, authorname, bookstatus='Skipped', audiostatus='S
         return Result(error='Loading the books failed, check the log for details.')
 
 
-def _import_book(myDB, book, authorid, authorname, bookstatus, audiostatus, refresh, counts):
-    """ Add or update one of an author's books, if it's one we want """
+def _unwanted(status):
+    return 'Skipped' if status == 'Wanted' else status
+
+
+def _known_values(book, columns):
+    """ Only the columns that the source knows """
+    defaults = (None, '', 0, '0000', Book.description, Book.cover, 'Unknown')
+    return {column: value for column, value in columns.items() if value not in defaults}
+
+
+def _update_book(myDB, book, bookid, authorid, refresh, counts):
+    """ Update a book in our library. The title, isbn, language and status stay as they are, because
+        files are named after them and people chose them """
+    row = myDB.match('SELECT * FROM books WHERE BookID=?', (bookid,))
+    if not row or row['AuthorID'] != authorid:  # we have it from a co-author
+        return
+    _save_series(myDB, book, bookid, authorid)
+    if (row['Manual'] or '').isdigit() and int(row['Manual']):
+        counts['locked'] += 1
+        return
+    columns = _known_values(book, _from_source(book))
+    if (row['BookDate'] or '').startswith(book.date):  # ours is more precise
+        columns.pop('BookDate', None)
+    columns.pop('BookImg', None)
+    if row['BookIsbn']:
+        columns.pop('BookIsbn', None)
+    if book.language and row['BookLang'] in (None, '', 'Unknown'):
+        columns['BookLang'] = book.language
+    if bookbagofholding.CONFIG['FOUND_STATUS'] == 'Open':
+        if row['Status'] == 'Have' and row['BookFile']:
+            columns['Status'] = 'Open'
+        if row['AudioStatus'] == 'Have' and row['AudioFile']:
+            columns['AudioStatus'] = 'Open'
+    if columns:
+        myDB.upsert('books', columns, {'BookID': bookid})
+    if book.cover and book.cover.startswith('http') and (refresh or not (row['BookImg'] or '').startswith('cache')):
+        _cache_cover(myDB, bookid, book.cover, refresh)
+    if not row['WorkPage']:
+        _save_work_page(myDB, bookid)
+    counts['updated'] += 1
+
+
+def _import_book(myDB, book, authorid, authorname, bookstatus, audiostatus, refresh, counts, match):
+    """ Add one of an author's books, if it's one we want """
     language = book.language
     valid_langs = getList(bookbagofholding.CONFIG['IMP_PREFLANG'])
     if 'All' not in valid_langs:  # do we care about language?
@@ -94,38 +152,18 @@ def _import_book(myDB, book, authorid, authorname, bookstatus, audiostatus, refr
     bookname = clean_title(book.title)
     rejected, reason = _reject(myDB, book, bookname, authorname, counts)
 
-    check_status = False
-    match = myDB.match('SELECT AuthorName,BookName,AudioStatus,books.Status FROM books,authors '
-                       'WHERE authors.AuthorID = books.AuthorID AND BookID=?', (book.id,))
-    if match:  # we have a book with this bookid already
-        check_status = bookname == match['BookName'] and authorname == match['AuthorName']
-        logger.debug('Already got bookid %s for [%s][%s] as [%s][%s]' %
-                     (book.id, authorname, bookname, match['AuthorName'], match['BookName']))
-        counts['duplicates'] += 1
-        rejected, reason = 'got', 'Already got this book in database'
-        # Make sure we don't reject books we have got
-        if match['Status'] in ['Open', 'Have'] or match['AudioStatus'] in ['Open', 'Have']:
-            rejected, reason = '', ''
-
     ignorable = rejected in IGNORABLE or (rejected == 'lang' and bookbagofholding.CONFIG['NO_LANG'])
     if rejected and not ignorable:
         counts['removed'] += 1
-    if rejected and not check_status and not (bookbagofholding.CONFIG['IMP_IGNORE'] and ignorable):
+    if rejected and not (bookbagofholding.CONFIG['IMP_IGNORE'] and ignorable):
+        return
+    if match.doubt:
+        logger.debug('Not adding %s [%s], it may be the same as %s' % (book.id, bookname, match.doubt))
+        identity.ask(myDB, book, authorid, match.doubt, match.reason)
+        counts['review'] += 1
         return
 
     status = {'Status': bookstatus, 'AudioStatus': audiostatus, 'BookAdded': today()}
-    existing = myDB.match('SELECT Status,AudioStatus,BookFile,AudioFile,Manual,BookAdded FROM books WHERE BookID=?',
-                          (book.id,))
-    if existing:
-        if (existing['Manual'] or '').isdigit() and int(existing['Manual']):
-            counts['locked'] += 1
-            return
-        status = {column: existing[column] for column in status}
-        if bookbagofholding.CONFIG['FOUND_STATUS'] == 'Open':
-            if status['Status'] == 'Have' and existing['BookFile']:
-                status['Status'] = 'Open'
-            if status['AudioStatus'] == 'Have' and existing['AudioFile']:
-                status['AudioStatus'] = 'Open'
     if ignorable:
         status.update({'Status': 'Ignored', 'AudioStatus': 'Ignored'})
         counts['ignored'] += 1
@@ -133,10 +171,10 @@ def _import_book(myDB, book, authorid, authorname, bookstatus, audiostatus, refr
     _save(myDB, book, dict(status, AuthorID=authorid, BookName=bookname, BookLang=language, WorkID='',
                            ScanResult=reason))
     if book.cover and book.cover.startswith('http'):
-        _cache_cover(myDB, book, refresh)
+        _cache_cover(myDB, book.id, book.cover, refresh)
     setStatus(book.id, bookstatus)
     _save_work_page(myDB, book.id)
-    counts['updated' if existing else 'added'] += 1
+    counts['added'] += 1
 
 
 def _reject(myDB, book, bookname, authorname, counts):
@@ -164,11 +202,6 @@ def _reject(myDB, book, bookname, authorname, counts):
                      (book.id, authorname, bookname, match['BookID']))
         counts['duplicates'] += 1
         return 'bookid', 'Got under different bookid %s' % book.id
-    other = find_in_library(myDB, book, authorname)
-    if other and sources.source_of(other).name != book.source:  # their titles can be a little different
-        logger.debug('Rejecting bookid %s for [%s][%s] already got %s' % (book.id, authorname, bookname, other))
-        counts['duplicates'] += 1
-        return 'bookid', 'Got under different bookid %s' % other
     return '', ''
 
 
@@ -235,9 +268,10 @@ def add_book(bookid, bookstatus=None, audiostatus=None):
         logger.warn('Book %s Future publication date does not match preference, %s' % (bookname, book.date))
 
     myDB = database.DBConnection()
-    answer.saved_as = find_in_library(myDB, book)
+    answer.saved_as = identity.find(myDB, book)
     if answer.saved_as:
         logger.debug('Already got %s as %s' % (bookid, answer.saved_as))
+        identity.remember(myDB, answer.saved_as, bookid, 'found')
         return answer
     bookstatus = bookstatus or bookbagofholding.CONFIG['NEWBOOK_STATUS']
     audiostatus = audiostatus or bookbagofholding.CONFIG['NEWAUDIO_STATUS']
@@ -279,9 +313,8 @@ def new_author_id(authorname):
     return 'GB:' + md5_utf8(authorname)
 
 
-def _save(myDB, book, columns):
-    """ Add or update a row in the books table. columns are the ones that don't come from the source """
-    myDB.upsert('books', dict({
+def _from_source(book):
+    return {
         'BookSub': book.subtitle,
         'BookDesc': book.description,
         'BookIsbn': book.isbn,
@@ -292,7 +325,14 @@ def _save(myDB, book, columns):
         'BookRate': float(book.rating),
         'BookPages': book.pages,
         'BookDate': book.date,
-    }, **columns), {'BookID': book.id})
+    }
+
+
+def _save(myDB, book, columns):
+    """ Add a row to the books table. columns are the ones that don't come from the source """
+    myDB.upsert('books', dict(_from_source(book), **columns), {'BookID': book.id})
+    identity.remember(myDB, book.id, book.id, 'added')
+    _save_series(myDB, book, book.id, columns['AuthorID'])
     if 'nocover' in book.cover or 'nophoto' in book.cover:
         # try to get a cover from another source
         workcover, source = getBookCover(book.id)
@@ -301,12 +341,31 @@ def _save(myDB, book, columns):
             myDB.upsert('books', {'BookImg': workcover}, {'BookID': book.id})
 
 
-def _cache_cover(myDB, book, refresh=False):
-    link, success, _ = cache_img('book', book.id, book.cover, refresh=refresh)
-    if success:
-        myDB.upsert('books', {'BookImg': link}, {'BookID': book.id})
+def _save_series(myDB, book, bookid, authorid):
+    """ Set the series a book is in, if the source knows. We only keep the main one """
+    if not book.series:
+        return
+    row = myDB.match('SELECT SeriesID FROM series WHERE SeriesName=? COLLATE NOCASE', (book.series,))
+    if row:
+        seriesid = row['SeriesID']
     else:
-        logger.debug('Failed to cache image for %s' % book.cover)
+        seriesid = (myDB.match('SELECT max(SeriesID) AS last FROM series')['last'] or 0) + 1
+        myDB.action('INSERT INTO series (SeriesID, SeriesName, Status) VALUES (?, ?, "Active")',
+                    (seriesid, book.series))
+    myDB.action('DELETE FROM member WHERE BookID=?', (bookid,))
+    myDB.action('INSERT INTO member (SeriesID, BookID, WorkID, SeriesNum) VALUES (?, ?, "", ?)',
+                (seriesid, bookid, book.series_num))
+    myDB.action('INSERT OR IGNORE INTO seriesauthors (SeriesID, AuthorID) VALUES (?, ?)', (seriesid, authorid))
+    display = '%s #%s' % (book.series, book.series_num) if book.series_num else book.series
+    myDB.action('UPDATE books SET SeriesDisplay=? WHERE BookID=?', (display, bookid))
+
+
+def _cache_cover(myDB, bookid, cover, refresh=False):
+    link, success, _ = cache_img('book', bookid, cover, refresh=refresh)
+    if success:
+        myDB.upsert('books', {'BookImg': link}, {'BookID': bookid})
+    else:
+        logger.debug('Failed to cache image for %s' % cover)
 
 
 def _save_work_page(myDB, bookid):

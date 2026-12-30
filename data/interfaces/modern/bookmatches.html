@@ -1,0 +1,152 @@
+<%inherit file="base.html" />
+<%
+    current_page = 'bookmatches'
+%>
+<%def name="headIncludes()">
+</%def>
+<%def name="styleIncludes()">
+.ll-match-detail {
+    color: var(--ll-text-light);
+    font-size: 0.8125rem;
+    white-space: normal;
+}
+.ll-match-actions {
+    white-space: nowrap;
+    text-align: right;
+}
+</%def>
+<%def name="body()">
+    <div class="ll-page-header">
+        <div class="ll-page-header-content">
+            <h1 class="ll-page-title">${title}</h1>
+            <p class="ll-page-subtitle">Books that may already be in your library under another title. They are added only after you answer.</p>
+        </div>
+    </div>
+
+    <div class="ll-toolbar">
+        <div class="ll-toolbar-left"></div>
+        <div class="ll-toolbar-right">
+            <input type="search" id="matchSearch" class="ll-input" placeholder="Search titles and authors..." aria-label="Search titles and authors">
+        </div>
+    </div>
+
+    <div class="ll-card">
+        <div class="ll-card-body ll-card-body-flush">
+            <div class="table-responsive">
+                <table class="ll-table">
+                    <thead>
+                        <tr>
+                            <th>In your library</th>
+                            <th>Found</th>
+                            <th>Why we ask</th>
+                            <th><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="matchRows"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 1rem; margin-top: 1rem;">
+        <button type="button" class="ll-btn ll-btn-secondary ll-btn-sm" id="matchPrev">Previous</button>
+        <button type="button" class="ll-btn ll-btn-secondary ll-btn-sm" id="matchNext">Next</button>
+        <span class="ll-text-muted" id="matchCount"></span>
+    </div>
+</%def>
+<%def name="javascriptIncludes()">
+<script>
+(function() {
+    'use strict';
+
+    var start = 0;
+    var latest = 0;
+    var searchTimer = null;
+
+    function el(id) { return document.getElementById(id); }
+
+    function escapeHtml(text) {
+        var div = document.createElement('div');
+        div.textContent = text || '';
+        return div.innerHTML.replace(/"/g, '&quot;');
+    }
+
+    function describe(title, subtitle, link, details) {
+        var text = escapeHtml(title);
+        if (/^https?:/.test(link || '')) {
+            text = '<a href="' + escapeHtml(link) + '" target="_blank" rel="noopener">' + text + '</a>';
+        }
+        if (subtitle) details.unshift(subtitle);
+        return text + '<div class="ll-match-detail">' + details.filter(Boolean).map(escapeHtml).join('<br>') + '</div>';
+    }
+
+    function year(date) { return date && date !== '0000' ? date.substring(0, 4) : ''; }
+
+    function row(book) {
+        function button(decision, label, style) {
+            return ' <button type="button" class="ll-btn ' + style + ' ll-btn-sm" data-decision="' + decision +
+                '" data-review="' + book.ReviewID + '">' + label + '</button>';
+        }
+        return '<tr><td>' + describe(book.BookName, book.BookSub, book.BookLink,
+                [book.AuthorName, year(book.BookDate), book.BookIsbn && 'ISBN ' + book.BookIsbn]) +
+            '</td><td>' + describe(book.Title, book.Subtitle, book.Link,
+                [book.Source, year(book.NewDate), book.Isbn && 'ISBN ' + book.Isbn]) +
+            '</td><td class="ll-match-detail">' + escapeHtml(book.Reason) +
+            '</td><td class="ll-match-actions">' + button('same', 'Same book', 'll-btn-primary') +
+            button('different', 'Different book', 'll-btn-secondary') + '</td></tr>';
+    }
+
+    function load() {
+        var request = ++latest;
+        $.ajax({
+            url: 'getBookMatches',
+            data: { search: el('matchSearch').value, start: start },
+            dataType: 'json',
+            cache: false,
+            success: function(data) {
+                if (request !== latest) return;  // the search has changed since
+                if (!data.books.length && start) {  // the last page has been answered
+                    start = 0;
+                    load();
+                    return;
+                }
+                el('matchRows').innerHTML = data.books.map(row).join('') ||
+                    '<tr><td colspan="4" class="text-center">There is nothing to review.</td></tr>';
+                el('matchCount').textContent = data.total ?
+                    (start + 1) + ' to ' + (start + data.books.length) + ' of ' + data.total : '';
+                el('matchPrev').disabled = !start;
+                el('matchNext').disabled = start + data.books.length >= data.total;
+                el('matchNext').dataset.page = data.page;
+            }
+        });
+    }
+
+    el('matchSearch').addEventListener('input', function() {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function() { start = 0; load(); }, 300);
+    });
+    el('matchPrev').addEventListener('click', function() {
+        start = Math.max(0, start - Number(el('matchNext').dataset.page));
+        load();
+    });
+    el('matchNext').addEventListener('click', function() {
+        start += Number(this.dataset.page);
+        load();
+    });
+    el('matchRows').addEventListener('click', function(e) {
+        var target = e.target.closest('button[data-decision]');
+        if (!target) return;
+        target.disabled = true;
+        $.post('bookMatchAction', { decision: target.dataset.decision, reviewid: target.dataset.review })
+            .done(function(response) {
+                if (window.llToast) window.llToast.show(response.message, response.success ? 'success' : 'error');
+            })
+            .fail(function() {
+                if (window.llToast) window.llToast.show('Your answer could not be saved.', 'error');
+            })
+            .always(load);
+    });
+
+    document.addEventListener('DOMContentLoaded', load);
+})();
+</script>
+</%def>

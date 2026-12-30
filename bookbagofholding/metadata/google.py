@@ -88,8 +88,8 @@ class GoogleBooks:
         items, hits, failed = self._get_items(q, max_pages=GB_SEARCH_PAGE_LIMIT)
         return self._result(items, hits, failed)
 
-    def author_books(self, authorname, refresh=False):
-        """ All the books by an author.
+    def author_books(self, authorname, refresh=False, authorid=''):
+        """ All the books by an author. Google has no IDs for authors.
             Google Books stopped answering inauthor: queries in late September 2026, so search
             for the name as plain text, both as a phrase and unquoted as neither finds everything,
             and keep only volumes with a matching author as plain text also finds books about them

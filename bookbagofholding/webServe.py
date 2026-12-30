@@ -44,7 +44,7 @@ from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_t
     search_with_error, import_book, job_message, author_notice
 from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, UNFINISHED, held, list_jobs, release
 from bookbagofholding.librarysync import LibraryScan
-from bookbagofholding.metadata import google, hardcover, openlibrary, sources
+from bookbagofholding.metadata import google, hardcover, identity, openlibrary, sources
 from bookbagofholding.manualbook import searchItem
 from bookbagofholding.postprocess import processAlternate, processDir, delete_task, getDownloadProgress
 from bookbagofholding.providers import test_provider
@@ -1802,6 +1802,41 @@ If you did not request this reset, you can ignore this email.
         if action != 'cancel':
             message = ('%s %s' % (message, held())).strip()
         return {'success': True, 'message': message}
+
+    @cherrypy.expose
+    def bookMatches(self):
+        """Serve the page that asks if books are the same. Only for admins."""
+        if not self.is_admin():
+            raise cherrypy.HTTPRedirect("home")
+        return serve_template(templatename="bookmatches.html", title="Book Matches", current_page='bookmatches')
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def getBookMatches(self, search='', start='0', **kwargs):
+        """Return a page of the books that may be the same. Only for admins."""
+        if not self.is_admin():
+            cherrypy.response.status = 403
+            return {'books': [], 'total': 0, 'page': self.QUEUE_PAGE}
+        books, total = identity.reviews(search, max(0, check_int(start, 0)), self.QUEUE_PAGE)
+        return {'books': books, 'total': total, 'page': self.QUEUE_PAGE}
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def bookMatchAction(self, decision='', reviewid='', **kwargs):
+        """Save whether two books are the same. Only for admins."""
+        if cherrypy.request.method != 'POST':
+            return {'success': False, 'message': 'POST required'}
+        if not self.is_admin():
+            cherrypy.response.status = 403
+            return {'success': False, 'message': 'Only admins can answer this.'}
+        title = identity.review_title(reviewid)
+        sourceid = identity.decide(reviewid, decision)
+        if not sourceid:
+            return {'success': False, 'message': 'That has been answered since the page loaded.'}
+        if decision == identity.SAME:
+            return {'success': True, 'message': 'Saved. The details are updated when the author is next refreshed.'}
+        import_book(sourceid, 'Skipped', 'Skipped', title=title, requester=self.requester())
+        return {'success': True, 'message': 'Saved. The book will be added as Skipped.'}
 
     @cherrypy.expose
     def toggleAuth(self):

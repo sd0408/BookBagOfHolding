@@ -60,6 +60,8 @@ class Result:
     limited: bool = False
     requests: int = 0  # sent to the source, not counting answers from our cache
     state: object = None  # the State of the source, if there's an error
+    source: str = ''  # set by sources.author_books, with the author's ID there
+    authorid: str = ''
     saved_as: str = ''  # set by library.add_book, the BookID in our database
 
     @property

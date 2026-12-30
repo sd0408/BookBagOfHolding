@@ -25,9 +25,8 @@ import traceback
 import bookbagofholding
 from bookbagofholding import database, logger
 from bookbagofholding.formatter import getList, is_valid_isbn, plural, replace_all, unaccented
-from bookbagofholding.metadata import sources
+from bookbagofholding.metadata import identity, sources
 from bookbagofholding.metadata.matching import author_score, is_collection, merge, normalise, title_key
-from bookbagofholding.metadata.languages import isbn13
 from bookbagofholding.metadata.record import Book, Query
 from fuzzywuzzy import fuzz
 
@@ -117,20 +116,6 @@ def order(book, query):
     return score(book, query) + 5 * math.log10(1 + popularity(book))
 
 
-def find_in_library(myDB, book, authorname=''):
-    """ The BookID of a book we already have, maybe from another source. Empty string if we don't """
-    if myDB.match('SELECT BookID FROM books WHERE BookID=?', (book.id,)):
-        return book.id
-    isbns = {isbn13(isbn) for isbn in book.isbns + [book.isbn]} - {''}
-    key = title_key(clean_title(book.title))
-    for row in myDB.select('SELECT BookID, BookName, BookIsbn FROM books, authors WHERE '
-                           'books.AuthorID=authors.AuthorID AND AuthorName=? COLLATE NOCASE',
-                           (authorname or book.author,)):
-        if title_key(row['BookName'] or '') == key or isbn13(row['BookIsbn']) in isbns:
-            return row['BookID']
-    return ''
-
-
 def rank(book, query, myDB):
     """ Return a book as a dict for the results page, with how well it matches the query """
     author_fuzz = fuzz.ratio(book.author, query.author or query.text)
@@ -151,7 +136,7 @@ def rank(book, query, myDB):
     return {
         'authorname': book.author,
         'authorid': match['AuthorID'] if match else '',
-        'bookid': find_in_library(myDB, book) or book.id,
+        'bookid': identity.find(myDB, book) or book.id,
         'bookname': clean_title(book.title),
         'booksub': book.subtitle,
         'bookisbn': book.isbn,

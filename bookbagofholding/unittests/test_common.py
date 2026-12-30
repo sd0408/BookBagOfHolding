@@ -545,10 +545,10 @@ class TestNextAuthorUpdate:
                   (status, int(time.time()) - days_ago * 86400))
         assert common.next_author_update()['AuthorID'] == expected
 
-    def test_skips_authors_whose_source_is_paused(self, db):
+    def test_waits_if_the_first_source_is_paused(self, db):
         db.action('INSERT INTO books (BookID, AuthorID) VALUES ("x", "old")')
         with patch('bookbagofholding.gbquota.pause_message', return_value='Paused'):
-            assert common.next_author_update()['AuthorID'] == 'new'
+            assert not common.next_author_update()  # they all wait for it
 
     def test_nobody(self, db):
         db.action('DELETE FROM authors')

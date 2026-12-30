@@ -72,12 +72,6 @@ class TestLoadAuthorBooks:
         with patch.object(sources, 'author_books', side_effect=RuntimeError('boom')):
             assert 'check the log' in library.load_author_books('a1', 'Garth Nix').error
 
-    def test_same_book_from_another_source_is_not_added(self):
-        load(book('b1', 'Sabriel (Old Kingdom 1)', isbn='9780064471831'), book('b2', 'Lirael'))
-        load(book('hc:1', 'Sabriel'), book('hc:2', 'Lirael!'), book('hc:3', 'Other Title', isbns=['0064471837']),
-             book('hc:4', 'Abhorsen'))
-        assert set(statuses()) == {'b1', 'b2', 'hc:4'}
-
     def test_rejected(self):
         load(book('b1', '?!'), book('b2', author=''), book('b3', language='fr'), Book('test', 'b4', author='Garth Nix',
                                                                                     language='eng'))
