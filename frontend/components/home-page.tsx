@@ -6,9 +6,9 @@ import { Cover } from "@/components/cover";
 import { Shell } from "@/components/shell";
 import { Button, Card, Heading, LinkButton, Loading, Problem, TextLink } from "@/components/ui";
 import { change, read, type Download, type Downloads, type Home, type Session, type ShelfBook } from "@/lib/api";
+import { bookLink, number } from "@/lib/books";
 import { useSession } from "@/lib/session";
 
-const number = (n: number) => n.toLocaleString("en-US");
 
 type Need = { count?: number; title: string; text: string; link: string; action: string };
 
@@ -117,8 +117,7 @@ function Shelf({ title, books }: { title: string; books: ShelfBook[] }) {
         <ul className="flex snap-x gap-4 overflow-x-auto pb-2">
           {books.map((book) => (
             <li key={book.id} className="w-28 flex-none snap-start sm:w-32">
-              {/* the author has every book, until there is a page for one book */}
-              <a href={`authorPage?AuthorID=${encodeURIComponent(book.authorId)}`} className="block">
+              <a href={bookLink(book.id)} className="block">
                 <Cover title={book.title} author={book.author} src={book.cover} />
                 <span className="mt-2 block truncate text-sm font-semibold">{book.title}</span>
                 <span className="block truncate text-[13px] text-muted">{book.author}</span>
@@ -184,14 +183,17 @@ function Tasks({ session }: { session: Session }) {
     },
     onSuccess: () => client.invalidateQueries({ queryKey: ["session"] }),
   });
+  const search = useMutation({
+    mutationFn: () => change("dataSearchWanted", {}).then(() => "Searching for every wanted book."),
+  });
   return (
     <div className="-mx-4 flex max-w-[100vw] items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
       <span role="status" className="text-sm text-muted empty:hidden">
-        {scan.error?.message ?? scan.data}
+        {scan.error?.message ?? search.error?.message ?? scan.data ?? search.data}
       </span>
-      <LinkButton href="forceSearch?source=books" icon="search">
+      <Button icon="search" disabled={search.isPending} onClick={() => search.mutate()}>
         Search for wanted books
-      </LinkButton>
+      </Button>
       <Button icon="refresh" disabled={scan.isPending} onClick={() => scan.mutate("eBook")}>
         Scan eBooks
       </Button>

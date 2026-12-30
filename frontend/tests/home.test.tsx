@@ -44,7 +44,7 @@ test("home for an admin", async () => {
   expect(await screen.findByText("20,443 more wanted")).toBeTruthy();
   expect(await screen.findByText("Nothing is downloading.")).toBeTruthy();
   const book = screen.getAllByText("Suttree")[0].closest("a");
-  expect(book?.getAttribute("href")).toBe("authorPage?AuthorID=a%201");
+  expect(book?.getAttribute("href")).toBe("book?BookID=b1");
 });
 
 test("home for a friend has no maintenance", async () => {

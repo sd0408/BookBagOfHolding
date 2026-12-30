@@ -6,6 +6,8 @@ const BUTTON =
 const KINDS = {
   primary: "border-primary bg-primary text-on-primary hover:brightness-110",
   plain: "border-line bg-surface text-ink hover:bg-sunk",
+  quiet: "border-transparent text-soft-ink hover:bg-sunk",
+  danger: "border-line bg-surface text-bad-ink hover:bg-bad",
 };
 type Look = { kind?: keyof typeof KINDS; icon?: IconName; children?: ReactNode };
 
@@ -19,9 +21,9 @@ export function LinkButton({ href, kind = "plain", icon, children, label }: Look
   );
 }
 
-export function Button({ kind = "plain", icon, children, ...rest }: Look & ButtonHTMLAttributes<HTMLButtonElement>) {
+export function Button({ kind = "plain", icon, children, className = "", ...rest }: Look & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" {...rest} className={`${BUTTON} ${KINDS[kind]}`}>
+    <button type="button" {...rest} className={`${BUTTON} ${KINDS[kind]} ${className}`}>
       {icon && <Icon name={icon} />}
       {children}
     </button>
@@ -58,4 +60,48 @@ export function Problem({ error, retry }: { error: Error; retry: () => void }) {
 
 export function Loading({ className = "" }: { className?: string }) {
   return <div aria-hidden="true" className={`animate-pulse rounded-xl bg-sunk motion-reduce:animate-none ${className}`} />;
+}
+
+export const FIELD = "min-h-11 w-full rounded-lg border border-line bg-surface px-3 text-ink sm:min-h-10";
+
+/** A label above its input */
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-sm font-semibold">{label}</span>
+      {children}
+      {hint && <span className="text-[13px] text-muted">{hint}</span>}
+    </label>
+  );
+}
+
+/** One of a few options, with a line about what it does */
+export function Choice({ name, title, text, checked, onChange }: {
+  name: string;
+  title: string;
+  text: string;
+  checked: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <label className={`flex gap-3 rounded-xl border p-3.5 ${checked ? "border-primary bg-soft/40" : "border-line hover:bg-sunk"}`}>
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="mt-0.5 size-4.5 flex-none" />
+      <span>
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-sm break-words text-muted">{text}</span>
+      </span>
+    </label>
+  );
+}
+
+/** For something that takes long, and can't say how far it is */
+export function LoadingBar({ text }: { text: string }) {
+  return (
+    <div role="status" className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5">
+      <span className="font-semibold">{text}</span>
+      <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-sunk">
+        <span className="block h-full w-1/3 animate-pulse rounded-full bg-primary" />
+      </span>
+    </div>
+  );
 }

@@ -11,7 +11,7 @@ export function coverColour(title: string) {
 }
 
 /** The cover of a book, or a drawn one with the title when there is no picture */
-export function Cover({ title, author, src }: { title: string; author: string; src: string }) {
+export function Cover({ title, author, src, small }: { title: string; author: string; src: string; small?: boolean }) {
   const [failed, setFailed] = useState(false);
   if (src && !failed) {
     return (
@@ -20,10 +20,20 @@ export function Cover({ title, author, src }: { title: string; author: string; s
         alt=""
         loading="lazy"
         onError={() => setFailed(true)}
-        className="aspect-2/3 w-full rounded-md bg-sunk object-cover"
+        className={`aspect-2/3 w-full bg-sunk object-cover ${small ? "rounded" : "rounded-md"}`}
       />
     );
   }
+  if (small)
+    return (
+      <span
+        aria-hidden="true"
+        style={{ background: coverColour(title) }}
+        className="flex aspect-2/3 w-full items-center justify-center rounded text-xs font-bold text-white"
+      >
+        {title.slice(0, 1).toUpperCase()}
+      </span>
+    );
   return (
     <div
       aria-hidden="true"

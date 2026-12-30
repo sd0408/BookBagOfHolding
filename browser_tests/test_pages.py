@@ -34,11 +34,20 @@ KNOWN_PROBLEMS = {'authors': ['jQuery is not defined']}
 
 PAGES = ['home', 'authors', 'activeDownloads', 'config', 'metadataQueue', 'bookMatches', 'libraryUpdate',
          'libraryCleanup', 'bulkAddAuthors', 'profile', 'searchForAuthor', 'userAdmin']
-HAVE_NEW_VERSION = ['home']
+HAVE_NEW_VERSION = ['home', 'books', 'manage', 'interactiveSearch']
 
 # How many rows each table has in total
 TABLES = {'books': BOOKS, 'audio': BOOKS, 'manage': WANTED, 'authorPage?AuthorID=author1': BOOKS_PER_AUTHOR,
           'history': 0, 'blocklist': 0, 'unmatchedFiles': 0, 'logs': None}
+
+
+@pytest.fixture(scope='module', autouse=True)
+def old_versions(server, context):
+    """ Shows the old version of the pages that have a new one """
+    choices = '.'.join(name + '-old' for name in HAVE_NEW_VERSION)
+    context.add_cookies([{'name': 'bookbag_pages', 'value': choices, 'url': server}])
+    yield
+    context.clear_cookies(name='bookbag_pages')
 
 
 def problems(page, name):
@@ -48,15 +57,11 @@ def problems(page, name):
 
 @pytest.mark.parametrize('name', PAGES)
 def test_page(server, page, name):
-    if name in HAVE_NEW_VERSION:
-        page.goto(server + 'switchPage?version=old&page=' + name)
     response = page.goto(server + name)
     page.wait_for_timeout(500)  # for the scripts that run after the page has loaded
     assert response.status == 200
     assert page.locator('#sidebar').count() == 1, 'this is not a page of the application'
     assert problems(page, name) == []
-    if name in HAVE_NEW_VERSION:
-        page.goto(server + 'switchPage?version=new&page=' + name)
 
 
 @pytest.mark.parametrize('name', TABLES)

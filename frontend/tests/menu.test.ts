@@ -28,7 +28,7 @@ test("a friend only sees pages that open for them", () => {
   const friend = session({ permissions: ["audio", "ebook", "search", "status"] });
   expect(names(mainMenu(friend))).toEqual(["Home", "Books", "Authors", "Activity"]);
   expect(mainMenu(friend).find((item) => item.name === "Activity")?.href).toBe("metadataQueue");
-  expect(names(otherPages(friend))).toEqual(["Audiobooks"]);
+  expect(names(otherPages(friend))).toEqual([]);
 });
 
 test("a manager gets the review page that managers may open", () => {

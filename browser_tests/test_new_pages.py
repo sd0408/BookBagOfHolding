@@ -8,11 +8,12 @@ Opens the new pages from frontend/, on a computer and on a phone, and uses the s
 """
 
 import os
+import re
 
 import pytest
 from playwright.sync_api import expect
 
-from conftest import AUTHORS, ROOT
+from conftest import AUTHORS, BOOKS_PER_AUTHOR, ROOT
 
 pytestmark = pytest.mark.skipif(not os.path.exists(os.path.join(ROOT, 'data', 'frontend', 'home.html')),
                                 reason='run "npm ci && npm run build" in frontend/ first')
@@ -74,15 +75,16 @@ def test_dark(server, new_page):
 def test_an_admin_sets_a_page_back(server, new_page):
     page = new_page
     page.goto(server + 'pageVersions')
-    page.get_by_role('button', name='Go back to the old version').click()
-    page.get_by_text('Everyone sees the old version.').wait_for()
+    home = page.get_by_role('listitem').filter(has=page.get_by_role('heading', name='Home'))
+    home.get_by_role('button', name='Go back to the old version').click()
+    home.get_by_text('Everyone sees the old version.').wait_for()
     page.goto(server + 'home')
     page.locator('#sidebar').wait_for()
     page.problems.clear()
 
     page.goto(server + 'pageVersions')
-    page.get_by_role('button', name='Use the new version').click()
-    page.get_by_text('Everyone sees the new version.').wait_for()
+    home.get_by_role('button', name='Use the new version').click()
+    home.get_by_text('Everyone sees the new version.').wait_for()
     page.goto(server + 'home')
     page.get_by_role('heading', name='Waiting for you').wait_for()
     assert page.problems == []
@@ -93,4 +95,131 @@ def test_scan(server, new_page):
     page.goto(server + 'home')
     page.get_by_role('button', name='Scan eBooks').click()
     page.get_by_text('eBook library scan').wait_for()
+    assert page.problems == []
+
+
+# BOOKS ############################################################
+
+BOOKS = AUTHORS * BOOKS_PER_AUTHOR
+BOOK_PAGES = {'books?view=all': 'Books', 'book?BookID=book1-1': 'Story 1 of 1', 'manage': 'Wanted',
+              'interactiveSearch?bookid=book1-2&library=eBook': 'Choose a release',
+              'editBook?bookid=book1-1': 'Edit book details'}
+
+
+@pytest.mark.parametrize('size', SIZES)
+@pytest.mark.parametrize('name', BOOK_PAGES)
+def test_book_pages(server, new_page, name, size):
+    page = new_page
+    page.set_viewport_size(dict(zip(('width', 'height'), SIZES[size])))
+    page.goto(server + name)
+    expect(page.locator('h1')).to_have_text(BOOK_PAGES[name])
+    page.wait_for_load_state('networkidle')
+    assert page.locator('[aria-label=Loading]').count() == 0
+    too_wide = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+    assert too_wide <= 0, 'the page scrolls sideways'
+    assert page.problems == []
+
+
+def test_find_a_book(server, new_page):
+    page = new_page
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.goto(server + 'books')
+    rows = page.locator('tbody tr')
+    expect(rows).to_have_count(AUTHORS * 2)  # the ones in the library
+    page.get_by_role('button', name='Everything').click()
+    expect(rows).to_have_count(BOOKS)
+    page.get_by_role('button', name='Title').click()
+    expect(rows.first).to_contain_text('Story 0 of 0')
+    page.get_by_label('Filter this list').fill('story 4')
+    expect(rows).to_have_count(AUTHORS)
+
+    page.get_by_role('button', name='Columns').click()
+    page.get_by_role('checkbox', name='Rating').check()
+    page.get_by_label('Save this view as').fill('Fourth ones')
+    page.get_by_role('button', name='Save view').click()
+    page.goto(server + 'books')
+    expect(rows).to_have_count(AUTHORS * 2)
+    page.get_by_role('button', name='Fourth ones', exact=True).click()
+    expect(rows).to_have_count(AUTHORS)
+    expect(page.get_by_role('columnheader', name='Rating')).to_be_visible()
+    page.get_by_role('button', name='Delete the view Fourth ones').click()
+    expect(page.get_by_role('button', name='Fourth ones', exact=True)).to_have_count(0)
+
+    # a click opens the book next to the list, and the address keeps it
+    rows.first.get_by_role('link').first.click()
+    panel = page.get_by_role('complementary', name='Selected book')
+    expect(panel.locator('h2').first).to_contain_text('Story 4 of')
+    page.reload()
+    expect(panel).to_be_visible()
+    assert page.problems == []
+
+
+def test_get_a_book(server, new_page):
+    """ Skip a book, and get it again with one click """
+    page = new_page
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.goto(server + 'book?BookID=book0-0')
+    ebook = page.get_by_role('region', name='eBook')
+    ebook.get_by_role('button', name='Stop looking').click()
+    page.get_by_role('dialog').get_by_role('button', name='Stop looking').click()
+    expect(ebook).to_contain_text('Skipped')
+
+    page.goto(server + 'books?view=all&q=story 0 of 0')
+    page.get_by_role('button', name='Get the ebook of Story 0 of 0').click()
+    page.get_by_text('Searching for Story 0 of 0.').wait_for()
+    page.goto(server + 'book?BookID=book0-0')
+    expect(ebook).to_contain_text('sent to the download app', timeout=20000)
+    assert page.problems == []
+
+
+def test_choose_a_release(server, new_page):
+    page = new_page
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.goto(server + 'interactiveSearch?bookid=book1-0&library=eBook')
+    page.get_by_role('heading', name='2 releases pass your filters').wait_for()
+    page.get_by_role('heading', name='1 release does not pass').wait_for()
+    row = page.locator('tr', has_text='pdf')
+    row.get_by_role('button', name=re.compile('^Block')).click()
+    page.get_by_role('heading', name='1 release passes your filters').wait_for()
+    page.locator('tr', has_text='epub').get_by_role('button', name=re.compile('^Download')).click()
+    page.get_by_role('link', name='Back to the book').click()
+    expect(page.get_by_role('region', name='eBook')).to_contain_text('Downloading')
+    assert page.problems == []
+
+
+def test_wanted(server, new_page):
+    page = new_page
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.goto(server + 'manage?library=AudioBook')
+    page.get_by_label('Filter wanted books').fill('Number2')
+    rows = page.locator('tbody tr')
+    expect(rows).to_have_count(3)
+    page.get_by_label('Select every book that is shown').check()
+    page.get_by_role('toolbar').get_by_role('button', name='Stop looking').click()
+    page.get_by_text('No wanted books match.').wait_for()
+    page.get_by_role('button', name=re.compile('^Both')).click()
+    expect(rows).to_have_count(3)
+    page.goto(server + 'manage?whichStatus=Skipped&library=AudioBook')
+    page.get_by_role('button', name='Remove the filter Audiobook: Skipped').wait_for()
+    assert page.problems == []
+
+
+def test_edit_and_remove_a_book(server, new_page):
+    page = new_page
+    page.goto(server + 'editBook?bookid=book2-3')
+    page.get_by_label('Title', exact=True).fill('Another title')
+    page.get_by_role('combobox', name='Author').fill('Nobody')
+    page.get_by_role('button', name='Save').click()
+    page.get_by_text('does not have this author yet').wait_for()
+    page.get_by_role('combobox', name='Author').fill('Author Number2')
+    page.get_by_label('Series').fill('Stories')
+    page.get_by_label('Number').fill('3')
+    page.get_by_role('button', name='Save').click()
+    page.wait_for_url(server + 'book?BookID=book2-3')
+    page.get_by_text('Book 3 of Stories').wait_for()
+    page.problems.clear()  # the browser reports the answer 400 for the wrong author
+
+    page.get_by_role('button', name='Remove').click()
+    page.get_by_role('dialog').get_by_role('button', name='Remove', exact=True).click()
+    expect(page.get_by_role('region', name='eBook')).to_contain_text('Ignored')
     assert page.problems == []

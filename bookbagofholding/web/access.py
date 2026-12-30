@@ -42,24 +42,31 @@ SIGNED_IN = {
 PERMISSIONS = {
     BROWSE: {
         'authors', 'getIndex', 'authorPage', 'books', 'audio', 'getBooks', 'bookWall', 'audioWall', 'wallColumns',
-        'bookdesc', 'openBook', 'requestBook'},
+        'bookdesc', 'openBook', 'requestBook', 'book', 'dataBooks', 'dataBookChoices', 'dataSaveView', 'dataBook',
+        'dataSetReading'},
+    Permission.DOWNLOAD: {'downloadBook'},
     Permission.SEARCH: {
         'searchForAuthor', 'search', 'booksearch', 'searchSourceForAuthor', 'addAuthor', 'addAuthorID',
         'bulkAddAuthors', 'bulkAddAuthorsStart', 'bulkAddAuthorsStatus', 'bulkAddEstimate', 'countProviders',
         'startBookSearch', 'searchForBook', 'searchSelectedBooks', 'interactiveSearch',
-        'getInteractiveSearchResults', 'snatchBook', 'blacklistSearchResult'},
+        'getInteractiveSearchResults', 'snatchBook', 'blacklistSearchResult', 'dataReleases',
+        'dataDownloadRelease', 'dataBlockRelease'},
     Permission.STATUS: {
         'markBooks', 'markAuthors', 'addBook', 'cancelDownload', 'cancelAllDownloads', 'markhistory',
         'deletehistory', 'clearhistory', 'cleardownloads', 'deleteBlocklistItem', 'clearBlocklist',
-        'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile'},
+        'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile', 'dataGetBooks',
+        'dataSetBooks'},
     Permission.FORCE: {
         'setAuthor', 'pauseAuthor', 'wantAuthor', 'resumeAuthor', 'ignoreAuthor', 'removeAuthor', 'refreshAuthor',
-        'forceUpdate', 'forceProcess', 'forceSearch', 'forceWish', 'libraryScan', 'libraryScanAuthor'},
-    Permission.EDIT: {'editAuthor', 'authorUpdate', 'editBook', 'bookUpdate'},
+        'forceUpdate', 'forceProcess', 'forceSearch', 'forceWish', 'libraryScan', 'libraryScanAuthor',
+        'dataSearchWanted'},
+    Permission.EDIT: {'editAuthor', 'authorUpdate', 'editBook', 'bookUpdate', 'dataEditBook', 'dataSaveBook',
+                      'dataCovers', 'dataSetCover', 'dataRemoveBooks'},
     Permission.HISTORY: {
         'history', 'getHistory', 'dlinfo', 'showdownloads', 'activeDownloads', 'getActiveDownloads', 'blocklist',
         'getBlocklist', 'dataDownloads'},
-    Permission.MANAGE_BOOKS: {'manage', 'unmatchedFiles', 'getUnmatchedFiles', 'searchBooksForMatch'},
+    Permission.MANAGE_BOOKS: {'manage', 'unmatchedFiles', 'getUnmatchedFiles', 'searchBooksForMatch',
+                              'dataWanted'},
     Permission.LOGS: {'logs', 'getLog', 'clearLog', 'saveLog', 'toggleLog'},
     Permission.CONFIG: {
         'config', 'configUpdate', 'generateAPI', 'logHeader', 'show_Jobs', 'show_Stats', 'restart_Jobs',

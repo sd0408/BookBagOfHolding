@@ -19,6 +19,8 @@
   --soft-ink: #0a5a53;
   --warn: #fbe9c6;
   --warn-ink: #7a4900;
+  --info: #dce8f8;
+  --info-ink: #1c4b8a;
   --bad: #fae1de;
   --bad-ink: #98251c;
   color-scheme: light;
@@ -40,6 +42,8 @@
   --soft-ink: #9be3d7;
   --warn: #46340f;
   --warn-ink: #f6cf85;
+  --info: #17304f;
+  --info-ink: #a9cbf5;
   --bad: #4b1f1b;
   --bad-ink: #f8b4ac;
   color-scheme: dark;
@@ -61,6 +65,8 @@
   --color-soft-ink: var(--soft-ink);
   --color-warn: var(--warn);
   --color-warn-ink: var(--warn-ink);
+  --color-info: var(--info);
+  --color-info-ink: var(--info-ink);
   --color-bad: var(--bad);
   --color-bad-ink: var(--bad-ink);
   --font-sans: "Inter Variable", system-ui, sans-serif;
@@ -83,6 +89,13 @@
   :focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--primary);
+  }
+  body:has(dialog[open]) {
+    overflow: hidden;
   }
   @media (prefers-reduced-motion: reduce) {
     ::view-transition-group(*) {

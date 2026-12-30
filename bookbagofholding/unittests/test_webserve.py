@@ -1248,7 +1248,7 @@ class TestGoogleBooksPausePages:
 
     def test_search_pages_have_the_sources(self, web):
         bookbagofholding.CONFIG.update({'TOGGLES': 1, 'DELAYSEARCH': 0, 'BOOK_IMG': 1})
-        bookbagofholding.CONFIG['SOURCE_ORDER'] = 'hardcover, openlibrary, google'
+        bookbagofholding.CONFIG.update({'SOURCE_ORDER': 'hardcover, openlibrary, google', 'OLD_PAGES': 'manage'})
         for page in (web.searchForAuthor(), web.manage()):
             assert '<option value="hardcover" selected>' in page
             assert 'Open Library' in page and 'Google Books' in page and 'Automatic' in page

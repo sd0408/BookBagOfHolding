@@ -188,6 +188,10 @@ type Props = {
   /** The name of the entry in the menu */
   current: string;
   title: string;
+  /** The page has its own heading, so this title is only for screen readers */
+  hideTitle?: boolean;
+  /** The page above this one */
+  back?: { href: string; label: string };
   /** The name of the handler, if this page also has an old version */
   page?: string;
   /** Buttons next to the title */
@@ -196,7 +200,7 @@ type Props = {
 };
 
 /** The menu, the search box and the title around every page */
-export function Shell({ current, title, page, actions, children }: Props) {
+export function Shell({ current, title, hideTitle, back, page, actions, children }: Props) {
   const { data: session, error, refetch } = useSession();
   const canSearch = session && (session.admin || session.permissions.includes("search"));
   return (
@@ -236,7 +240,13 @@ export function Shell({ current, title, page, actions, children }: Props) {
         </header>
         {error && !session && <Problem error={error} retry={refetch} />}
         <main className="flex flex-col gap-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          {back && (
+            <a href={back.href} className="-mb-2 inline-flex min-h-9 items-center gap-1 self-start font-semibold text-soft-ink">
+              <Icon name="left" />
+              {back.label}
+            </a>
+          )}
+          <div className={hideTitle ? "sr-only" : "flex flex-wrap items-center justify-between gap-3"}>
             <h1 className="font-display text-[28px] leading-tight font-bold tracking-tight">{title}</h1>
             {actions}
           </div>

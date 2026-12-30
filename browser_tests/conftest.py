@@ -23,8 +23,12 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, quote, urlsplit
+from xml.sax.saxutils import escape
 
 import pytest
 from playwright.sync_api import sync_playwright
@@ -40,6 +44,41 @@ def free_port():
     with socket.socket() as s:
         s.bind(('127.0.0.1', 0))
         return s.getsockname()[1]
+
+
+class Indexer(BaseHTTPRequestHandler):
+    """ A search provider that has two releases of every book, and a bad one """
+    def do_GET(self):
+        address = urlsplit(self.path)
+        if address.path.startswith('/get/'):
+            answer = '<nzb/>'
+        else:
+            query = parse_qs(address.query).get('q', [''])[0]
+            answer = '<rss><channel>%s</channel></rss>' % ''.join(
+                '<item><title>%s</title><link>http://%s/get/%s</link><pubDate>Tue, 01 Dec 2026 10:00:00 +0000</pubDate>'
+                '<enclosure url="http://%s/get/%s" length="%s"/><category>7020</category></item>'
+                % (escape(title), self.headers['Host'], quote(title), self.headers['Host'], quote(title), size)
+                for title, size in ((query + ' epub', 6500000), (query + ' pdf', 7900000), ('Something else', 5000)))
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(answer.encode())
+
+    def log_message(self, *args):
+        pass
+
+
+# The titles of the test books have digits, which lowers the score of a release
+CONFIG = """[General]
+match_ratio = 60
+[USENET]
+nzb_downloader_blackhole = 1
+nzb_blackholedir = %s
+[Newznab0]
+dispname = Test indexer
+enabled = 1
+host = http://127.0.0.1:%s
+api = x
+"""
 
 
 def add_library(dbfile):
@@ -69,6 +108,10 @@ def server(tmp_path_factory):
     env = dict(os.environ, NO_PROXY='127.0.0.1', no_proxy='127.0.0.1')
     for name in ('HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy'):
         env[name] = 'http://127.0.0.1:9'
+    indexer = ThreadingHTTPServer(('127.0.0.1', 0), Indexer)
+    threading.Thread(target=indexer.serve_forever, daemon=True).start()
+    (datadir / 'nzb').mkdir()
+    (datadir / 'config.ini').write_text(CONFIG % (datadir / 'nzb', indexer.server_port))
     output = datadir / 'output.txt'
     with open(output, 'w') as log:
         process = subprocess.Popen([sys.executable, 'BookBagOfHolding.py', '--nolaunch', '--port', str(port),
@@ -95,6 +138,7 @@ def server(tmp_path_factory):
         add_library(str(datadir / 'bookbagofholding.db'))
         yield address
     finally:
+        indexer.shutdown()
         process.terminate()
         try:
             process.wait(10)
