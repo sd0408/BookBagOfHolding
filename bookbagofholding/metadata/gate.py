@@ -31,6 +31,7 @@ from bookbagofholding.formatter import check_int
 
 SHORT_PAUSE = 60  # seconds, when refused and the source doesn't say for how long
 LONGEST_PAUSE = 24 * 3600
+TIMED_OUT = 408  # the source took too long, and is often quicker the second time
 OUTAGE_FAILURES = 3  # failed requests in a row before we give it a rest
 OUTAGE_PAUSES = (60, 120, 240, 480, 900)  # seconds, one request in between checks if it's back
 
@@ -118,7 +119,8 @@ class Gate:
             try:
                 response = requests.request(method, url, headers=headers, proxies=proxyList(),
                                             timeout=check_int(bookbagofholding.CONFIG['HTTP_TIMEOUT'], 30), **kwargs)
-                break
+                if response.status_code != TIMED_OUT:
+                    break
             except Exception as e:  # don't log the details, as they could include the url or headers
                 if retry or not isinstance(e, requests.exceptions.ConnectionError):
                     self._failed(type(e).__name__)
@@ -128,7 +130,7 @@ class Gate:
             self.pause(max(1, int(retry_after)) if re.fullmatch(r'\d+', retry_after) else SHORT_PAUSE,
                        'Too many requests')
             return None
-        if response.status_code >= 500:
+        if response.status_code >= 500 or response.status_code == TIMED_OUT:
             self._failed('HTTP %s' % response.status_code)
             return None
         with self._lock:

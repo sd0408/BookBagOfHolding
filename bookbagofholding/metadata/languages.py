@@ -65,7 +65,7 @@ def choose(codes):
 def isbn13(isbn):
     """ Digits only, and 13 of them, so we can compare isbns. Empty string if it isn't valid """
     isbn = re.sub(r'[\s-]', '', isbn or '').upper()
-    if re.fullmatch(r'\d{13}', isbn):
+    if re.fullmatch(r'97[89]\d{10}', isbn):
         return isbn
     if not re.fullmatch(r'\d{9}[\dX]', isbn):
         return ''

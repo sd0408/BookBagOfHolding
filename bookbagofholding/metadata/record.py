@@ -33,6 +33,7 @@ class Book:
     title: str = ''
     subtitle: str = ''
     author: str = ''  # only the first one
+    authors: int = 1  # how many there are
     isbn: str = ''
     isbns: list = field(default_factory=list)  # of all editions, if the source knows them
     publisher: str = ''
