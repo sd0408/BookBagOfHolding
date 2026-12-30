@@ -393,6 +393,9 @@ mark {
 <div class="ll-page-header" style="margin-bottom: 1rem;">
     <h1 class="ll-page-title">${title}</h1>
     <div class="ll-page-header-actions">
+      %if new_pages:
+      <a href="pageVersions" class="ll-btn ll-btn-secondary">New pages</a>
+      %endif
       <button type="submit" class="ll-btn ll-btn-primary">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
           <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>

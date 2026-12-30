@@ -52,7 +52,21 @@ RUN \
   rm /tmp/calibre.txz
 
 # -----------------------------------------------------------------------------
-# Stage 3: Main image
+# Stage 3: Build the new web pages
+# -----------------------------------------------------------------------------
+# The result is plain files that Python sends, so Node.js is not in the final
+# image. They are the same for every architecture, so this never runs in an emulator.
+FROM --platform=$BUILDPLATFORM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS frontend
+
+ENV NEXT_TELEMETRY_DISABLED=1
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+# -----------------------------------------------------------------------------
+# Stage 4: Main image
 # -----------------------------------------------------------------------------
 FROM ghcr.io/linuxserver/baseimage-ubuntu:resolute@sha256:6a32937b912aff97b0949e240cb3b727b56000ad0ce06d426708f20852cbbb8b
 
@@ -151,6 +165,7 @@ COPY docker/root/ /
 COPY --chown=abc:abc bookbagofholding/ /app/bookbagofholding/bookbagofholding/
 COPY --chown=abc:abc BookBagOfHolding.py /app/bookbagofholding/
 COPY --chown=abc:abc data/ /app/bookbagofholding/data/
+COPY --from=frontend --chown=abc:abc /build/data/frontend/ /app/bookbagofholding/data/frontend/
 COPY --chown=abc:abc init/ /app/bookbagofholding/init/
 COPY --chown=abc:abc examples/ /app/bookbagofholding/examples/
 

@@ -48,6 +48,13 @@ docs/
 bookbagofholding/unittests/
 pytest.ini
 
+# The image builds these itself
+data/frontend/
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/tests/
+
 # Development files
 requirements-dev.txt
 browser_tests/

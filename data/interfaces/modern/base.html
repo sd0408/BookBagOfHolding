@@ -299,6 +299,15 @@
                 </div>
             </div>
             %endif
+            <%
+                from bookbagofholding.web.pages import link_to_new
+                new_version = link_to_new()
+            %>
+            %if new_version:
+            <p style="margin: 0 0 1rem; text-align: right;">
+                <a href="${new_version | h}" id="newVersion">Use the new version of this page</a>
+            </p>
+            %endif
             %if perm == bookbagofholding.perm_admin:
             <%include file="sourcereminder.html"/>
             %endif
