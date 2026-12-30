@@ -298,6 +298,11 @@ def test_page(source):
         run()
         answer = web.getLibraryUpdate(show='uncertain', search='Author 3')
         assert (answer['step'], answer['total'], answer['rows'][0]['SourceTitle']) == ('checked', 1, 'Third: A New Start')
+        question = answer['rows'][0]
+        assert question['Reason'] and web.bookMatchAction('same', question['ReviewID'])['success']
+        assert web.getLibraryUpdate(show='uncertain', search='Author 3')['total'] == 0
+        assert web.getLibraryUpdate(show='matched', search='Author 3')['total'] == 3
+        assert 'ReviewID' not in web.getLibraryUpdate(show='matched')['rows'][0]
         assert not web.libraryUpdateAction('pause')['success']
         assert not web.libraryUpdateAction('nonsense')['success']
         request.method = 'GET'

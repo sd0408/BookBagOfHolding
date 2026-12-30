@@ -10,16 +10,14 @@
     font-size: 0.8125rem;
     white-space: normal;
 }
-.ll-match-actions {
-    white-space: nowrap;
-    text-align: right;
-}
+.ll-match-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+.ll-match-actions button { white-space: nowrap; }
 </%def>
 <%def name="body()">
     <div class="ll-page-header">
         <div class="ll-page-header-content">
             <h1 class="ll-page-title">${title}</h1>
-            <p class="ll-page-subtitle">Books that may already be in your library under another title. They are added only after you answer.</p>
+            <p class="ll-page-subtitle">Books that may already be in your library under another title. Your own books are first. Nothing changes until you answer, and you can leave a question open.</p>
         </div>
     </div>
 
@@ -33,7 +31,7 @@
     <div class="ll-card">
         <div class="ll-card-body ll-card-body-flush">
             <div class="table-responsive">
-                <table class="ll-table">
+                <table class="ll-table ll-table-stack">
                     <thead>
                         <tr>
                             <th>In your library</th>
@@ -86,13 +84,13 @@
             return ' <button type="button" class="ll-btn ' + style + ' ll-btn-sm" data-decision="' + decision +
                 '" data-review="' + book.ReviewID + '">' + label + '</button>';
         }
-        return '<tr><td>' + describe(book.BookName, book.BookSub, book.BookLink,
-                [book.AuthorName, year(book.BookDate), book.BookIsbn && 'ISBN ' + book.BookIsbn]) +
-            '</td><td>' + describe(book.Title, book.Subtitle, book.Link,
+        return '<tr><td data-label="In your library">' + describe(book.BookName, book.BookSub, book.BookLink,
+                [book.Owned && 'You have this book', book.AuthorName, year(book.BookDate), book.BookIsbn && 'ISBN ' + book.BookIsbn]) +
+            '</td><td data-label="Found">' + describe(book.Title, book.Subtitle, book.Link,
                 [book.Source, year(book.NewDate), book.Isbn && 'ISBN ' + book.Isbn]) +
-            '</td><td class="ll-match-detail">' + escapeHtml(book.Reason) +
-            '</td><td class="ll-match-actions">' + button('same', 'Same book', 'll-btn-primary') +
-            button('different', 'Different book', 'll-btn-secondary') + '</td></tr>';
+            '</td><td class="ll-match-detail" data-label="Why we ask">' + escapeHtml(book.Reason) +
+            '</td><td><div class="ll-match-actions">' + button('same', 'Same book', 'll-btn-primary') +
+            button('different', 'Different book', 'll-btn-secondary') + '</div></td></tr>';
     }
 
     function load() {
