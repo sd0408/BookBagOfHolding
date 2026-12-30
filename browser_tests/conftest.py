@@ -77,14 +77,18 @@ def server(tmp_path_factory):
     try:
         for _ in range(60):
             try:
-                opener.open(address, timeout=5)
-                break
-            except OSError:
-                if process.poll() is not None:
+                # The web server starts first, and shows another page until the new database is ready
+                if (b'Initial Setup' in opener.open(address + 'home', timeout=5).read() and
+                        'Database updated to version' in output.read_text()):
                     break
-                time.sleep(0.5)
+            except OSError:
+                pass
+            if process.poll() is not None:
+                break
+            time.sleep(0.5)
         else:
             process.kill()
+            process.wait()
         if process.poll() is not None:
             pytest.fail('The application did not start:\n' + output.read_text())
         add_library(str(datadir / 'bookbagofholding.db'))
