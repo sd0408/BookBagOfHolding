@@ -37,7 +37,7 @@ from bookbagofholding.importer import update_totals
 from bookbagofholding.metadata import migrate
 from bookbagofholding.metadata.languages import isbn13
 from bookbagofholding.metadata.matching import edition_key, normalise, title_key
-from fuzzywuzzy import fuzz
+from bookbagofholding import fuzz
 
 FILE = 'file'  # we have its file, or it's being downloaded. These are never deleted
 SIMILAR = 'similar'  # a file that we don't know the book of looks like this one

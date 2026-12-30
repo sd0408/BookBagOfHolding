@@ -32,6 +32,7 @@ import ssl
 import sqlite3
 import cherrypy
 
+import rarfile
 import requests
 import urllib3
 
@@ -1013,10 +1014,9 @@ def logHeader():
         header += 'sqlite3: missing required functionality. Try upgrading to v3.5.4 or newer. You have '
     header += "sqlite3: %s\n" % getattr(sqlite3, 'sqlite_version', None)
     try:
-        from unrar import rarfile
-        version = rarfile.unrarlib.RARGetDllVersion()
-        header += "unrar: DLL version %s\n" % version
-    except Exception as e:
+        rarfile.tool_setup()
+        header += "unrar: found, rarfile %s\n" % rarfile.__version__
+    except rarfile.Error as e:
         header += "unrar: missing: %s\n" % str(e)
 
     header += "openssl: %s\n" % getattr(ssl, 'OPENSSL_VERSION', None)

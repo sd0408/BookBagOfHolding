@@ -16,7 +16,7 @@ from bookbagofholding import logger, database
 from bookbagofholding.formatter import getList, unaccented_str, plural
 from bookbagofholding.providers import IterateOverRSSSites, IterateOverTorrentSites, IterateOverNewzNabSites, \
     IterateOverDirectSites
-from fuzzywuzzy import fuzz
+from bookbagofholding import fuzz
 from urllib.parse import quote_plus
 
 

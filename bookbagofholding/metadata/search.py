@@ -28,7 +28,7 @@ from bookbagofholding.formatter import getList, is_valid_isbn, plural, replace_a
 from bookbagofholding.metadata import identity, sources
 from bookbagofholding.metadata.matching import author_score, is_collection, merge, normalise, title_key
 from bookbagofholding.metadata.record import Book, Query
-from fuzzywuzzy import fuzz
+from bookbagofholding import fuzz
 
 GOOD_MATCH = 85  # out of 100, if a source has a result this good we don't ask the next one
 

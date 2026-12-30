@@ -19,7 +19,7 @@ from bookbagofholding.images import getAuthorImage
 from bookbagofholding.cache import cache_img
 from bookbagofholding.formatter import today, formatAuthorName, makeUnicode
 from bookbagofholding.metadata import NEVER_LOADED, library, search, sources
-from fuzzywuzzy import fuzz
+from bookbagofholding import fuzz
 
 AUTHOR_STATUSES = ('Active', 'Wanted', 'Ignored', 'Paused')
 SCAN_PARAM = 'scan '

@@ -24,6 +24,7 @@ import threading
 import traceback
 
 import bookbagofholding
+import rarfile
 import zipfile
 
 from bookbagofholding import database, logger, utorrent, transmission, qbittorrent, \
@@ -41,7 +42,7 @@ from bookbagofholding.metadata import sources
 from bookbagofholding.metadata_jobs import PRIORITY_IMPORT
 from bookbagofholding.librarysync import get_book_info, find_book_in_db, LibraryScan
 from bookbagofholding.deluge_client import DelugeRPCClient
-from fuzzywuzzy import fuzz
+from bookbagofholding import fuzz
 
 # Need to remove characters we don't want in the filename BEFORE adding to drive identifier
 # as windows drive identifiers have colon, eg c:  but no colons allowed elsewhere in pathname
@@ -578,15 +579,27 @@ def move_into_subdir(sourcedir, targetdir, fname, move='move'):
     return cnt
 
 
+def extract_wanted(names, read, targetdir):
+    """ Write the files that we want (inc jpg for cbr/cbz) to targetdir.
+        read is a function that returns the contents of a file in the archive """
+    wanted = [name for name in names if not name.endswith('/') and is_valid_type(name)]
+    basenames = [os.path.basename(name) for name in wanted]
+    # We look for the book at the top level, so leave out the folders unless two files have the same name
+    flat = len(set(basenames)) == len(basenames)
+    for name, basename in zip(wanted, basenames):
+        target = os.path.join(targetdir, basename if flat else name)
+        if not os.path.realpath(target).startswith(os.path.realpath(targetdir) + os.sep):
+            logger.warn('Not extracting %s, it is outside the folder' % name)
+            continue
+        logger.debug('Extracting %s to %s' % (name, targetdir))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as f:
+            f.write(read(name))
+
+
 def unpack_archive(archivename, download_dir, title):
     """ See if archivename is an archive containing a book
         returns new directory in download_dir with book in it, or empty string """
-    # noinspection PyBroadException
-    try:
-        from unrar import rarfile
-    except Exception:
-        rarfile = None
-
     archivename = makeUnicode(archivename)
     if not os.path.isfile(archivename):  # regular files only
         return ''
@@ -604,13 +617,7 @@ def unpack_archive(archivename, download_dir, title):
         if not mymakedirs(targetdir):
             logger.error("Failed to create target dir %s" % targetdir)
             return ''
-        namelist = z.namelist()
-        for item in namelist:
-            # Look for any wanted files (inc jpg for cbr/cbz) and directories (name endswith / )
-            if item.endswith('/') or is_valid_type(item):
-                with open(os.path.join(targetdir, item), "wb") as f:
-                    logger.debug('Extracting %s to %s' % (item, targetdir))
-                    f.write(z.read(item))
+        extract_wanted(z.namelist(), z.read, targetdir)
 
     elif tarfile.is_tarfile(archivename):
         if bookbagofholding.LOGLEVEL & bookbagofholding.log_postprocess:
@@ -625,14 +632,10 @@ def unpack_archive(archivename, download_dir, title):
         if not mymakedirs(targetdir):
             logger.error("Failed to create target dir %s" % targetdir)
             return ''
-        namelist = z.getnames()
-        for item in namelist:
-            if item.endswith('/') or is_valid_type(item):
-                with open(os.path.join(targetdir, item), "wb") as f:
-                    logger.debug('Extracting %s to %s' % (item, targetdir))
-                    f.write(z.extractfile(item).read())
+        extract_wanted([item.name for item in z.getmembers() if item.isfile()],
+                       lambda item: z.extractfile(item).read(), targetdir)
 
-    elif rarfile and rarfile.is_rarfile(archivename):
+    elif rarfile.is_rarfile(archivename):
         if bookbagofholding.LOGLEVEL & bookbagofholding.log_postprocess:
             logger.debug('%s is a rar file' % archivename)
         try:
@@ -645,12 +648,7 @@ def unpack_archive(archivename, download_dir, title):
         if not mymakedirs(targetdir):
             logger.error("Failed to create target dir %s" % targetdir)
             return ''
-        namelist = z.namelist()
-        for item in namelist:
-            if item.endswith('/') or is_valid_type(item):
-                with open(os.path.join(targetdir, item), "wb") as f:
-                    logger.debug('Extracting %s to %s' % (item, targetdir))
-                    f.write(z.read(item))
+        extract_wanted(z.namelist(), z.read, targetdir)
     else:
         logger.debug("[%s] doesn't look like an archive" % archivename)
         return ''

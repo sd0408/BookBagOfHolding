@@ -25,7 +25,7 @@ from bookbagofholding.formatter import safe_unicode, plural, cleanName, unaccent
     check_int, replace_all, check_year, getList
 
 import requests
-from fuzzywuzzy import fuzz
+from bookbagofholding import fuzz
 
 
 def setAllBookAuthors():

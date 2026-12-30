@@ -27,11 +27,14 @@ These tests focus on the testable utility functions. Integration tests for
 the full processing pipeline would require extensive mocking.
 """
 
+import io
 import os
+import struct
 import tempfile
 import shutil
 import zipfile
 import tarfile
+import zlib
 
 import pytest
 from unittest.mock import patch, Mock, MagicMock
@@ -1294,7 +1297,7 @@ class TestHtmlEntityHandling:
         - Folder name is 'Dan Simmons Hyperion &amp; Endymion Band'
         """
         import html
-        from fuzzywuzzy import fuzz
+        from bookbagofholding import fuzz
         from bookbagofholding.formatter import unaccented_str, replace_all
 
         # Simulate the NZBtitle processing
@@ -1378,7 +1381,7 @@ class TestIsBestSnatchedOwner:
     def test_sibling_book_wins_ownership(self, postprocess_config):
         """Folder for book B should NOT be flagged as owned by book A,
         even when A's NZBtitle scores above DLOAD_RATIO against B's folder name."""
-        from fuzzywuzzy import fuzz
+        from bookbagofholding import fuzz
         book_a = {
             'NZBurl': 'http://example.com/from-dead-to-worse',
             'NZBtitle': 'NMR _ Charlaine Harris Sookie Stackhouse From Dead To Worse par yEnc',
@@ -1637,3 +1640,62 @@ class TestFailTitleMismatch:
                 shutil.rmtree(test_dir)
             if os.path.exists(fail_path):
                 shutil.rmtree(fail_path)
+
+
+def make_rar(path, files):
+    """ A .rar file without compression, so reading it doesn't need the unrar program """
+    def block(head_type, flags, fields, data=b''):
+        body = struct.pack('<BHH', head_type, flags, 7 + len(fields)) + fields
+        return struct.pack('<H', zlib.crc32(body) & 0xffff) + body + data
+
+    with open(path, 'wb') as f:
+        f.write(b'Rar!\x1a\x07\x00' + block(0x73, 0, bytes(6)))
+        for name, data in files.items():
+            name = name.encode()
+            f.write(block(0x74, 0x8000, struct.pack('<IIBIIBBHI', len(data), len(data), 3, zlib.crc32(data),
+                                                    0x21, 20, 0x30, len(name), 0o644) + name, data))
+
+
+def make_zip(path, files):
+    with zipfile.ZipFile(path, 'w') as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+
+
+def make_tar(path, files):
+    with tarfile.open(path, 'w') as t:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+
+
+@pytest.mark.parametrize('make', [make_rar, make_zip, make_tar])
+class TestUnpackArchive:
+    """Tests for unpack_archive with each kind of archive."""
+
+    @staticmethod
+    def unpack(tmp_path, make, files):
+        archive = tmp_path / 'download'
+        make(str(archive), files)
+        target = postprocess.unpack_archive(str(archive), str(tmp_path), 'Dune')
+        assert target == str(tmp_path / 'Dune.unpack')
+        return {str(p.relative_to(target)): p.read_bytes() for p in (tmp_path / 'Dune.unpack').rglob('*')
+                if p.is_file()}
+
+    def test_only_wanted_files(self, postprocess_config, tmp_path, make):
+        files = {'Dune.epub': b'a book', 'readme.exe': b'something else'}
+        assert self.unpack(tmp_path, make, files) == {'Dune.epub': b'a book'}
+
+    def test_book_in_a_folder(self, postprocess_config, tmp_path, make):
+        """The book ends up at the top level, where we look for it."""
+        assert self.unpack(tmp_path, make, {'Dune (1965)/Dune.epub': b'a book'}) == {'Dune.epub': b'a book'}
+
+    def test_same_name_in_two_folders(self, postprocess_config, tmp_path, make):
+        files = {'CD1/01.mp3': b'one', 'CD2/01.mp3': b'two'}
+        assert self.unpack(tmp_path, make, files) == files
+
+    def test_never_writes_outside_the_folder(self, postprocess_config, tmp_path, make):
+        files = {'../01.mp3': b'bad', 'CD1/01.mp3': b'good'}
+        assert self.unpack(tmp_path, make, files) == {'CD1/01.mp3': b'good'}
+        assert not (tmp_path / '01.mp3').exists()

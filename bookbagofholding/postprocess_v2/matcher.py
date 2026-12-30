@@ -20,7 +20,7 @@ in the database using fuzzy string matching.
 from typing import Any, Dict, List, Optional, Tuple
 
 import bookbagofholding
-from bookbagofholding import database, logger
+from bookbagofholding import fuzz, database, logger
 from bookbagofholding.formatter import check_int, unaccented_str
 
 
@@ -79,16 +79,7 @@ class BookMatcher:
         Returns:
             Match ratio (0-100)
         """
-        try:
-            from fuzzywuzzy import fuzz
-            return fuzz.ratio(str1, str2)
-        except ImportError:
-            # Simple fallback if fuzzywuzzy not available
-            if str1 == str2:
-                return 100
-            if str1 in str2 or str2 in str1:
-                return 80
-            return 0
+        return fuzz.ratio(str1, str2)
 
     @staticmethod
     def partial_ratio(str1: str, str2: str) -> int:
@@ -101,16 +92,7 @@ class BookMatcher:
         Returns:
             Partial match ratio (0-100)
         """
-        try:
-            from fuzzywuzzy import fuzz
-            return fuzz.partial_ratio(str1, str2)
-        except ImportError:
-            # Simple fallback
-            if str1 == str2:
-                return 100
-            if str1 in str2 or str2 in str1:
-                return 90
-            return 0
+        return fuzz.partial_ratio(str1, str2)
 
     def match_author(self, author_name: str) -> Optional[Dict[str, Any]]:
         """Find a matching author in the database.
