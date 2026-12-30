@@ -216,9 +216,9 @@ def update_author_image(authorid, refresh=False):
 def load_author(authorid, refresh=False, bookstatus=None, audiostatus=None):
     """ Fetch the books of an author in our database. Only call this from a metadata job,
         or the database upgrade. Raises NotFound or SourceError if there aren't any """
-    threadname = threading.currentThread().name
+    threadname = threading.current_thread().name
     if "Thread-" in threadname:
-        threading.currentThread().name = "AddAuthorToDB"
+        threading.current_thread().name = "AddAuthorToDB"
     myDB = database.DBConnection()
     dbauthor = myDB.match("SELECT * from authors WHERE AuthorID=?", (authorid,))
     if not dbauthor:

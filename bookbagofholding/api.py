@@ -247,7 +247,7 @@ class Api(object):
     @property
     def fetchData(self):
 
-        threading.currentThread().name = "API"
+        threading.current_thread().name = "API"
 
         if self.data == 'OK':
             remote_ip = cherrypy.request.headers.get('X-Forwarded-For')  # apache2

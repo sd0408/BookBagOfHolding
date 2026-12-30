@@ -19,7 +19,7 @@ Bookbag of Holding is an open-source book/magazine metadata aggregation and down
 | **Database** | SQLite 3 with WAL mode (schema version 56) |
 | **Web Framework** | CherryPy + Mako templates |
 | **Scheduler** | APScheduler |
-| **Python Version** | Python 3.10+ |
+| **Python Version** | Python 3.12+ |
 | **Default Port** | 5299 |
 
 ---
@@ -196,7 +196,7 @@ BookBagOfHolding/
 | HTTP Client | Requests | Bundled in lib/ |
 
 ### Python Compatibility
-- Python 3.10+ required
+- Python 3.12+ required
 - Dependencies managed via `pyproject.toml`
 
 ### Key Libraries
@@ -815,6 +815,8 @@ myDB.action('UPDATE books SET Status=? WHERE BookID=?', ['Open', book_id])
 # Upsert (INSERT OR REPLACE)
 myDB.upsert('authors', {'AuthorName': name}, {'AuthorID': id})
 ```
+
+A `DBConnection` closes itself when nothing refers to it any more, so fetch the rows from `action()` before then.
 
 ### Adding a Metadata Source
 1. Create a module in `bookbagofholding/metadata/` with a class that has the same methods as `GoogleBooks`

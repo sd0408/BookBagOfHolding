@@ -36,6 +36,18 @@ class DBConnection:
         self.connection.execute("PRAGMA foreign_keys = ON")
         self.connection.row_factory = sqlite3.Row
 
+    def close(self):
+        try:
+            self.connection.close()
+        except (AttributeError, sqlite3.Error):
+            # it never opened, or it belongs to another thread and closes when python cleans up
+            pass
+
+    # Python only closes a connection when its garbage collector runs, so without this
+    # we can have hundreds of them open. Fetch the results before the DBConnection goes away.
+    def __del__(self):
+        self.close()
+
     # wrapper function with lock
     def action(self, query, args=None, suppress=None):
         if not query:

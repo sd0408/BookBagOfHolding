@@ -55,7 +55,7 @@ def addTorrent(link, data=None):
                       'url': link}
             retid = _add_torrent_url(result)
 
-            """
+            r"""
             user_agent = 'Mozilla/5.0 (Windows NT 6.3; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)
                           Chrome/41.0.2243.2 Safari/537.36'
             headers = {'User-Agent': user_agent}

@@ -218,7 +218,8 @@ def get_cached_request(url, useCache=True, cache="XML"):
                     logger.error("%s decoding json from %s" % (type(e).__name__, url))
                     logger.debug("%s : %s" % (e, result))
                     return None, False
-                json.dump(source, open(hashfilename, "w"))
+                with open(hashfilename, "w") as f:
+                    json.dump(source, f)
             elif cache == "XML":
                 result = makeBytestr(result)
                 if result and result.startswith(b'<?xml'):

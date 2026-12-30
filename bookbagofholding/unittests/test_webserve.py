@@ -948,7 +948,7 @@ class TestWebInterfaceLabelThread:
         wi = WebInterface()
         wi.label_thread("TEST-THREAD")
 
-        assert threading.currentThread().name == "TEST-THREAD"
+        assert threading.current_thread().name == "TEST-THREAD"
 
     def test_label_thread_sets_webserver_for_generic_threads(self, api_config):
         """label_thread() without name should set WEBSERVER for Thread-* names."""
@@ -956,18 +956,18 @@ class TestWebInterfaceLabelThread:
         from bookbagofholding.webServe import WebInterface
 
         # Save original name
-        original_name = threading.currentThread().name
+        original_name = threading.current_thread().name
 
         # Set a Thread- style name
-        threading.currentThread().name = "Thread-123"
+        threading.current_thread().name = "Thread-123"
 
         wi = WebInterface()
         wi.label_thread()
 
-        assert threading.currentThread().name == "WEBSERVER"
+        assert threading.current_thread().name == "WEBSERVER"
 
         # Restore original name
-        threading.currentThread().name = original_name
+        threading.current_thread().name = original_name
 
 
 # ============================================================================

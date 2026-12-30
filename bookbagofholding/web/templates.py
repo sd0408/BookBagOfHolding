@@ -55,7 +55,7 @@ def serve_template(templatename: str, **kwargs: Any) -> str:
     Returns:
         The rendered HTML string
     """
-    threading.currentThread().name = "WEBSERVER"
+    threading.current_thread().name = "WEBSERVER"
 
     _hplookup = get_template_lookup()
 

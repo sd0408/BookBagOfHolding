@@ -41,9 +41,9 @@ def cron_search_wishlist():
 # noinspection PyBroadException
 def search_wishlist():
     try:
-        threadname = threading.currentThread().name
+        threadname = threading.current_thread().name
         if "Thread-" in threadname:
-            threading.currentThread().name = "SEARCHWISHLIST"
+            threading.current_thread().name = "SEARCHWISHLIST"
 
         myDB = database.DBConnection()
 
@@ -284,7 +284,7 @@ def search_wishlist():
     except Exception:
         logger.error('Unhandled exception in search_wishlist: %s' % traceback.format_exc())
     finally:
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
 
 
 # noinspection PyBroadException
@@ -298,12 +298,12 @@ def search_rss_book(books=None, library=None):
         scheduleJob(action='Stop', target='search_rss_book')
         return
     try:
-        threadname = threading.currentThread().name
+        threadname = threading.current_thread().name
         if "Thread-" in threadname:
             if not books:
-                threading.currentThread().name = "SEARCHALLRSS"
+                threading.current_thread().name = "SEARCHALLRSS"
             else:
-                threading.currentThread().name = "SEARCHRSS"
+                threading.current_thread().name = "SEARCHRSS"
 
         myDB = database.DBConnection()
 
@@ -399,4 +399,4 @@ def search_rss_book(books=None, library=None):
     except Exception:
         logger.error('Unhandled exception in search_rss_book: %s' % traceback.format_exc())
     finally:
-        threading.currentThread().name = "WEBSERVER"
+        threading.current_thread().name = "WEBSERVER"
