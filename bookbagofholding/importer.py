@@ -327,17 +327,7 @@ def update_totals(AuthorID):
     }
     myDB.upsert("authors", newValueDict, controlValueDict)
 
-    cmd = "select series.seriesid as Series,sum(case books.status when 'Ignored' then 0 else 1 end) as Total,"
-    cmd += "sum(case when books.status == 'Have' then 1 when books.status == 'Open' then 1"
-    cmd += " when books.audiostatus == 'Have' then 1 when books.audiostatus == 'Open' then 1"
-    cmd += " else 0 end) as Have from books,member,series,seriesauthors where member.bookid=books.bookid"
-    cmd += " and member.seriesid = series.seriesid and seriesauthors.seriesid = series.seriesid"
-    cmd += " and seriesauthors.authorid=? group by series.seriesid"
-    res = myDB.select(cmd, (AuthorID,))
-    if len(res):
-        for series in res:
-            myDB.action('UPDATE series SET Have=?, Total=? WHERE SeriesID=?',
-                        (series['Have'], series['Total'], series['Series']))
+    library.update_series_totals(myDB, AuthorID)
 
     res = myDB.match('SELECT AuthorName from authors WHERE AuthorID=?', (AuthorID,))
     logger.debug('Updated totals for [%s]' % res['AuthorName'])

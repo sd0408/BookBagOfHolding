@@ -240,6 +240,20 @@ Importing**. Books are then matched by ISBN and title, so they aren't added twic
 files, language, ISBN and any changes that you made by hand, and gets a better description, rating, cover and
 series. Older books that only the new source knows are added as **Skipped**, so they are never downloaded by surprise.
 
+##### Moving an existing library to Hardcover
+**Activity → Library Update** does this for the whole library, and turns on that setting when it is finished:
+
+1. **Check my library** looks up all your authors, and shows which books it matched, which ones need your answer and
+   which ones it didn't find. It changes nothing in your library.
+2. **Update matched books** saves a backup of the database next to it, and then saves the new details of the matched
+   books. It adds and removes no books.
+3. **Undo** puts the old details back, and keeps whatever else has changed since.
+
+You can pause and resume at any time, and the work goes on after a restart. It takes up to three requests for each
+author in total, so with the 5,000 requests a day that Hardcover allows, a library with more than 2,500 authors needs
+more than a day for the check. The backup contains your user accounts, so keep it private. You can delete it when
+you no longer need to undo.
+
 If BookBagOfHolding isn't sure that a book is one you have, it doesn't add it. Admins can answer under
 **Activity → Book Matches**.
 

@@ -83,7 +83,7 @@
         'Running': 'active', 'Waiting': 'warning', 'Retrying': 'warning', 'Needs attention': 'error',
         'Done': 'success', 'Not found': 'skipped', 'Failed': 'error', 'Cancelled': 'skipped', 'Pending': 'searching'
     };
-    var types = { 'author': 'Author', 'book': 'Book', 'csv': 'Book from a CSV file' };
+    var types = { 'author': 'Author', 'book': 'Book', 'csv': 'Book from a CSV file', 'library': 'Admin task' };
     var canRetry = ['Retrying', 'Needs attention', 'Not found', 'Failed', 'Cancelled'];
     var canMove = ['Pending', 'Waiting', 'Retrying', 'Needs attention'];
     var canCancel = canMove.concat(['Running']);

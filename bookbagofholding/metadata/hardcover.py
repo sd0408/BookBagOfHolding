@@ -226,6 +226,7 @@ class Hardcover:
     label = 'Hardcover'
     prefix = 'hc:'
     author_requests = (2, 2)
+    daily_limit = DAILY_LIMIT
 
     def state(self):
         problem = token_problem()

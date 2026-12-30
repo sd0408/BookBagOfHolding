@@ -43,6 +43,10 @@ def source_of(bookid):
     return next(source for source in SOURCES if not source.prefix)
 
 
+def source_named(name):
+    return next((source for source in SOURCES if source.name == name), None)
+
+
 def identifier(bookid):
     """ (name, ID) as other programs, such as Calibre, expect them """
     if bookid.isdigit():

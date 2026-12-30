@@ -44,7 +44,7 @@ from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_t
     search_with_error, import_book, job_message, author_notice
 from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, UNFINISHED, held, list_jobs, release
 from bookbagofholding.librarysync import LibraryScan
-from bookbagofholding.metadata import google, hardcover, identity, openlibrary, sources
+from bookbagofholding.metadata import google, hardcover, identity, migrate, openlibrary, sources
 from bookbagofholding.manualbook import searchItem
 from bookbagofholding.postprocess import processAlternate, processDir, delete_task, getDownloadProgress
 from bookbagofholding.providers import test_provider
@@ -1837,6 +1837,40 @@ If you did not request this reset, you can ignore this email.
             return {'success': True, 'message': 'Saved. The details are updated when the author is next refreshed.'}
         import_book(sourceid, 'Skipped', 'Skipped', title=title, requester=self.requester())
         return {'success': True, 'message': 'Saved. The book will be added as Skipped.'}
+
+    @cherrypy.expose
+    def libraryUpdate(self):
+        """Serve the page to move the library to the first metadata source. Only for admins."""
+        if not self.is_admin():
+            raise cherrypy.HTTPRedirect("home")
+        return serve_template(templatename="libraryupdate.html", title="Library Update", current_page='libraryupdate')
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def getLibraryUpdate(self, show='unmatched', search='', start='0', **kwargs):
+        """Return the progress, and a page of the report. Only for admins."""
+        if not self.is_admin():
+            cherrypy.response.status = 403
+            return {}
+        rows, total = migrate.report(show, search, max(0, check_int(start, 0)), self.QUEUE_PAGE)
+        return dict(migrate.status(), rows=rows, total=total, page=self.QUEUE_PAGE)
+
+    LIBRARY_ACTIONS = {'check': migrate.start_check, 'update': migrate.start_update, 'pause': migrate.pause,
+                       'resume': migrate.resume, 'undo': migrate.undo}
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def libraryUpdateAction(self, action='', **kwargs):
+        """Start, pause, resume or undo. Only for admins."""
+        if cherrypy.request.method != 'POST':
+            return {'success': False, 'message': 'POST required'}
+        if not self.is_admin():
+            cherrypy.response.status = 403
+            return {'success': False, 'message': 'Only admins can update the library.'}
+        if action not in self.LIBRARY_ACTIONS:
+            return {'success': False, 'message': 'Unknown action'}
+        error = self.LIBRARY_ACTIONS[action]()
+        return {'success': not error, 'message': error}
 
     @cherrypy.expose
     def toggleAuth(self):

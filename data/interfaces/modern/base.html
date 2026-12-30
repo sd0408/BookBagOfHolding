@@ -150,6 +150,14 @@
                     </svg>
                     Book Matches
                 </a>
+                <a href="libraryUpdate" class="ll-nav-item ${' active' if current_page == 'libraryupdate' else ''}" data-page="libraryupdate">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="23 4 23 10 17 10"></polyline>
+                        <polyline points="1 20 1 14 7 14"></polyline>
+                        <path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"></path>
+                    </svg>
+                    Library Update
+                </a>
                 %endif
                 %if perm&bookbagofholding.perm_managebooks:
                 <a href="manage" class="ll-nav-item ${' active' if current_page == 'wanted' else ''}" data-page="wanted">
