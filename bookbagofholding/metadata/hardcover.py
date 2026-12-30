@@ -56,6 +56,7 @@ BOOK_FIELDS = '''
     editions(limit: 1, order_by: {users_count: desc}%s) {
       isbn_13 isbn_10 pages language { code2 } publisher { name }
     }
+    all_isbns: editions(limit: 50, order_by: {users_count: desc}, where: {isbn_13: {_is_null: false}}) { isbn_13 }
 '''
 EDITION_LANGUAGE = ''', where: {language: {code2: {_in: $languages}}}'''
 AUTHOR_BOOKS = '''query AuthorBooks($id: Int!, $limit: Int!, $languages: [String!]) {
@@ -252,7 +253,11 @@ class Hardcover:
             book.isbns.append(isbn)
         return result
 
-    def author_books(self, authorname, refresh=False):
+    def author_books(self, authorname, refresh=False, authorid=''):
+        if str(authorid).isdigit():
+            result = self._books_by(int(authorid), authorname, 1)
+            if result.books or result.error:
+                return result
         authors = _search(authorname, 'Author', AUTHOR_RESULTS)
         if authors is None:
             return self._result(None, 1)
@@ -262,10 +267,12 @@ class Hardcover:
         names = [name for name in names if name[0] >= SAME_AUTHOR]
         if not names:
             return self._result([], 1)
-        authorid = int(max(names, key=lambda name: name[:2])[2]['id'])
+        return self._books_by(int(max(names, key=lambda name: name[:2])[2]['id']), authorname, 2)
+
+    def _books_by(self, authorid, authorname, requests):
         data = _ask(_with_fields(AUTHOR_BOOKS), id=authorid, limit=MAX_BOOKS, languages=_languages())
         if data is None:
-            return self._result(None, 2)
+            return self._result(None, requests)
         books = []
         for item in data.get('books') or []:
             roles = [person.get('contribution') for person in item.get('contributions') or []
@@ -276,7 +283,9 @@ class Hardcover:
                 book.author = authorname
                 if not is_collection(book):
                     books.append(book)
-        return self._result(merge(books), 2)
+        result = self._result(merge(books), requests)
+        result.authorid = str(authorid)
+        return result
 
     def book(self, bookid):
         number = bookid[len(self.prefix):]
@@ -341,6 +350,8 @@ def _from_books(item):
         book.language = languages.choose([code]) if code else ''
         book.publisher = (edition.get('publisher') or {}).get('name') or ''
         book.pages = book.pages or check_int(edition.get('pages'), 0)
+    book.isbns += [edition['isbn_13'] for edition in item.get('all_isbns') or []
+                   if edition.get('isbn_13') and edition['isbn_13'] not in book.isbns]
     tags = item.get('cached_tags')
     genres = tags.get('Genre') if isinstance(tags, dict) else None
     if genres and isinstance(genres[0], dict):

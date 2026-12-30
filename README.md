@@ -51,7 +51,7 @@ BookBagOfHolding is an open-source metadata aggregation and download automation 
 - **Multi-Source Metadata** - Looks up books on Hardcover, Open Library and Google Books
 - **Automated Downloads** - Searches and downloads based on your preferences
 - **Library Management** - Organize, rename, and manage your digital collection
-- **Series Tracking** - Track book series and reading order
+- **Series Information** - Shows the series of each book and its number, from Hardcover or Open Library
 
 ### Supported Media Types
 - **Ebooks** - epub, mobi, pdf, azw3, cbr, cbz, and more
@@ -233,8 +233,15 @@ without one, your library keeps working and lookups use the other sources until 
 No key is needed. If you enter an email or web address under **Open Library Contact**, it is sent to Open Library
 with each request, and it allows BookBagOfHolding to send three requests a second in place of one.
 
-Authors who are already in your library keep getting their books from the source they were added from, so
-that no book is added twice.
+#### Books that you already have
+Authors who are already in your library keep getting their books from the source they were added from. To update
+them from the first source in your list, turn on **Update all authors from the first source** in **Settings →
+Importing**. Books are then matched by ISBN and title, so they aren't added twice. A book that you have keeps its title, status,
+files, language, ISBN and any changes that you made by hand, and gets a better description, rating, cover and
+series. Older books that only the new source knows are added as **Skipped**, so they are never downloaded by surprise.
+
+If BookBagOfHolding isn't sure that a book is one you have, it doesn't add it. Admins can answer under
+**Activity → Book Matches**.
 
 #### Google Books API (Optional)
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)

@@ -404,6 +404,7 @@ CONFIG_DEFINITIONS = {
     'GB_API': ('str', 'API', ''),  # API key has daily limits, each user needs their own
     'GB_LIMIT': ('int', 'API', 0),  # requests a day for this key, 0 if we don't know
     'SOURCE_ORDER': ('str', 'API', 'hardcover, openlibrary, google'),  # one that's left out isn't used
+    'SWITCH_SOURCE': ('bool', 'API', 0),  # update authors who came from another source from the first one
     'HC_TOKEN': ('str', 'API', ''),  # Hardcover token, never show or log this
     'HC_EXPIRES': ('str', 'API', ''),  # yyyy-mm-dd
     'OL_CONTACT': ('str', 'API', ''),  # email or web address to send to Open Library

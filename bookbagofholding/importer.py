@@ -18,7 +18,7 @@ from bookbagofholding import logger, database, metadata_jobs
 from bookbagofholding.images import getAuthorImage
 from bookbagofholding.cache import cache_img
 from bookbagofholding.formatter import today, formatAuthorName, makeUnicode
-from bookbagofholding.metadata import NEVER_LOADED, library, search, sources
+from bookbagofholding.metadata import NEVER_LOADED, library, search
 from fuzzywuzzy import fuzz
 
 AUTHOR_STATUSES = ('Active', 'Wanted', 'Ignored', 'Paused')
@@ -242,11 +242,8 @@ def load_author(authorid, refresh=False, bookstatus=None, audiostatus=None):
     try:
         if first_load or refresh:
             update_author_image(authorid, refresh)
-        # until we can match them, books keep the ID from the source they came from
-        books = [] if first_load else myDB.select('SELECT BookID FROM books WHERE AuthorID=?', (authorid,))
         answer = library.load_author_books(authorid, authorname, bookstatus=bookstatus, audiostatus=audiostatus,
-                                           entrystatus=entry_status, refresh=refresh,
-                                           only=sources.main_source([book['BookID'] for book in books]))
+                                           entrystatus=entry_status, refresh=refresh, first_load=first_load)
         update_totals(authorid)
         if not answer.error:
             # leave the date alone if the books didn't load, so the author is still due an update

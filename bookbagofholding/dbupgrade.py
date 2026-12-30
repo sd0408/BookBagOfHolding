@@ -98,8 +98,9 @@ def upgrade_needed():
     # 52 collapse duplicate blacklist rows that accumulated when Prowlarr-style ephemeral
     #    NZBurls bypassed the URL-only dedupe in add_to_blacklist
     # 53 add metadata_jobs table for metadata lookups waiting to be done
+    # 54 add book_ids, author_ids and book_reviews tables, for the IDs that books and authors have at the sources
 
-    db_current_version = 53
+    db_current_version = 54
 
     if db_version < db_current_version:
         return db_current_version
@@ -213,6 +214,7 @@ def dbupgrade(db_current_version):
                                 'Status TEXT DEFAULT "Unmatched", DateAdded TEXT, DateScanned TEXT, ' +
                                 'ScanCount INTEGER DEFAULT 1, MatchedBookID TEXT, Notes TEXT)')
                     create_metadata_jobs(myDB)
+                    create_source_ids(myDB)
 
                     # pastissues table has same layout as wanted table, code below is to save typos if columns change
                     res = myDB.match("SELECT sql FROM sqlite_master WHERE type='table' AND name='wanted'")
@@ -1447,3 +1449,49 @@ def db_v53(myDB, upgradelog):
     upgradelog.write("%s v53: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
     create_metadata_jobs(myDB)
     upgradelog.write("%s v53: complete\n" % time.ctime())
+
+
+def create_source_ids(myDB):
+    """ See metadata/identity.py """
+    myDB.action('CREATE TABLE IF NOT EXISTS book_ids ('
+                'BookID TEXT NOT NULL REFERENCES books (BookID) ON DELETE CASCADE, '
+                'Source TEXT NOT NULL, '
+                'SourceID TEXT NOT NULL, '
+                'How TEXT, '
+                'Fingerprint TEXT, '
+                'PRIMARY KEY (BookID, SourceID))')
+    myDB.action('CREATE INDEX IF NOT EXISTS book_ids_source_index ON book_ids (SourceID)')
+    myDB.action('CREATE TABLE IF NOT EXISTS author_ids ('
+                'AuthorID TEXT NOT NULL REFERENCES authors (AuthorID) ON DELETE CASCADE, '
+                'Source TEXT NOT NULL, '
+                'SourceID TEXT, '
+                'Checked INTEGER DEFAULT 0, '
+                'PRIMARY KEY (AuthorID, Source))')
+    myDB.action('CREATE TABLE IF NOT EXISTS book_reviews ('
+                'ReviewID INTEGER PRIMARY KEY, '
+                'SourceID TEXT NOT NULL, '
+                'BookID TEXT NOT NULL REFERENCES books (BookID) ON DELETE CASCADE, '
+                'AuthorID TEXT REFERENCES authors (AuthorID) ON DELETE CASCADE, '
+                'Title TEXT, Subtitle TEXT, BookDate TEXT, Isbn TEXT, Link TEXT, '
+                'Reason TEXT, '
+                'Created INTEGER, '
+                'Decision TEXT, '
+                'UNIQUE (SourceID, BookID))')
+    # we look these up for every book of an author
+    myDB.action('CREATE INDEX IF NOT EXISTS member_book_index ON member (BookID)')
+    myDB.action('CREATE INDEX IF NOT EXISTS member_series_index ON member (SeriesID)')
+    myDB.action('CREATE INDEX IF NOT EXISTS series_name_index ON series (SeriesName COLLATE NOCASE)')
+
+
+def db_v54(myDB, upgradelog):
+    # Remember which IDs books and authors have at the metadata sources
+    bookbagofholding.UPDATE_MSG = 'Creating tables for the IDs of books and authors at the metadata sources'
+    upgradelog.write("%s v54: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
+    create_source_ids(myDB)
+    myDB.action("INSERT OR IGNORE INTO book_ids (BookID, Source, SourceID, How) SELECT BookID, CASE "
+                "WHEN BookID LIKE 'hc:%' THEN 'hardcover' WHEN BookID LIKE 'ol:%' THEN 'openlibrary' "
+                "WHEN BookID NOT GLOB '*[^0-9]*' THEN 'goodreads' ELSE 'google' END, BookID, 'upgrade' "
+                "FROM books WHERE BookID != ''")
+    myDB.action("INSERT OR IGNORE INTO author_ids (AuthorID, Source, SourceID) SELECT AuthorID, 'goodreads', AuthorID "
+                "FROM authors WHERE AuthorID != '' AND AuthorID NOT GLOB '*[^0-9]*'")
+    upgradelog.write("%s v54: complete\n" % time.ctime())

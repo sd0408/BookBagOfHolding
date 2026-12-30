@@ -97,7 +97,11 @@ class OpenLibrary:
                 book.isbn = query.isbn
         return self._result(answer, books)
 
-    def author_books(self, authorname, refresh=False):
+    def author_books(self, authorname, refresh=False, authorid=''):
+        if authorid:
+            result = self._books_by(authorid, authorname, 1)
+            if result.books or result.error:
+                return result
         answer = _get('/search/authors.json', q=authorname, limit=10)
         if answer is None:
             return self._result(None)
@@ -108,14 +112,19 @@ class OpenLibrary:
             return self._result(answer)
         # there are often a few records for the same person
         best = max(authors, key=lambda author: check_int(author.get('work_count'), 0))
-        answer = _get('/search.json', author_key=best['key'], limit=MAX_BOOKS, fields=FIELDS, sort='editions')
+        return self._books_by(best['key'], authorname, 2)
+
+    def _books_by(self, authorid, authorname, requests):
+        answer = _get('/search.json', author_key=authorid, limit=MAX_BOOKS, fields=FIELDS, sort='editions')
         books = []
         for doc in (answer or {}).get('docs', []):
             book = to_book(doc)
             if book.language and not is_collection(book):
                 book.author = authorname
                 books.append(book)
-        return self._result(answer, merge(books), 2)
+        result = self._result(answer, merge(books), requests)
+        result.authorid = authorid
+        return result
 
     def book(self, bookid):
         key = bookid[len(self.prefix):]

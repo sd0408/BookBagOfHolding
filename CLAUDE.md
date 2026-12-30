@@ -16,7 +16,7 @@ Bookbag of Holding is an open-source book/magazine metadata aggregation and down
 |------|---------|
 | **Entry Point** | `BookBagOfHolding.py` |
 | **Config File** | `config.ini` (INI format) |
-| **Database** | SQLite 3 with WAL mode (schema version 53) |
+| **Database** | SQLite 3 with WAL mode (schema version 54) |
 | **Web Framework** | CherryPy + Mako templates |
 | **Scheduler** | APScheduler |
 | **Python Version** | Python 3.10+ |
@@ -84,7 +84,7 @@ BookBagOfHolding/
 │   ├── webServe.py               # Web interface routes (226KB, 154+ handlers)
 │   ├── api.py                    # REST API endpoints (100+ commands)
 │   ├── database.py               # SQLite abstraction layer
-│   ├── dbupgrade.py              # Schema versioning (v1-v53)
+│   ├── dbupgrade.py              # Schema versioning (v1-v54)
 │   ├── common.py                 # Utilities & scheduler management
 │   ├── logger.py                 # Rotating log system
 │   ├── cache.py                  # HTTP caching & requests
@@ -99,6 +99,7 @@ BookBagOfHolding/
 │   │   ├── openlibrary.py        # Open Library source
 │   │   ├── google.py             # Google Books source
 │   │   ├── gate.py               # Paces requests, pauses after limits and outages
+│   │   ├── identity.py           # Which book in the library is which at a source, and questions for admins
 │   │   ├── matching.py           # Compares titles and authors, merges duplicates
 │   │   ├── languages.py          # Languages and isbns, chooses an edition
 │   │   ├── sources.py            # The list of sources, asked in order
@@ -267,7 +268,7 @@ BookBagOfHolding.py
 
 ## Database Schema
 
-**Database Version:** 53 (stored as `PRAGMA user_version`)
+**Database Version:** 54 (stored as `PRAGMA user_version`)
 
 ### Core Tables
 
@@ -383,6 +384,9 @@ SendTo          TEXT          -- Email destination
 - **downloads** - Provider download counts
 - **pastissues** - Historical magazine issues
 - **metadata_jobs** - Metadata lookups waiting to be done (see metadata_jobs.py)
+- **book_ids** - IDs of our books at the sources (FK → books). One book can have several, and several can share one
+- **author_ids** - IDs of our authors at the sources, and when we last loaded their books from each (FK → authors)
+- **book_reviews** - Books that may be the same as one we have, until an admin decides
 
 ---
 
@@ -816,6 +820,9 @@ myDB.upsert('authors', {'AuthorName': name}, {'AuthorID': id})
 
 `HC_TOKEN` gives access to someone's Hardcover account. Never log it, and only show `hardcover.masked_token()`.
 
+BookIDs never change, because files, downloads and Calibre refer to them. Never assume that a BookID is the ID at
+the source we use now: use `identity.known()` or `identity.find()`.
+
 The rest of the application must not call a source directly. Use `importer.search_with_error()` to search,
 and `importer.addAuthorToDB()` or `importer.import_book()` to add something through the queue.
 
@@ -848,7 +855,7 @@ See [UNITTESTING.md](UNITTESTING.md) for details.
 
 ## Version History
 
-- **Database Schema:** v53 (current)
+- **Database Schema:** v54 (current)
 - **Branch:** master
 - Auto-updates from GitLab repository
 

@@ -142,6 +142,15 @@
                     </svg>
                     Metadata Queue
                 </a>
+                %if perm == bookbagofholding.perm_admin:
+                <a href="bookMatches" class="ll-nav-item ${' active' if current_page == 'bookmatches' else ''}" data-page="bookmatches">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="4" width="8" height="16" rx="1"></rect>
+                        <rect x="13" y="4" width="8" height="16" rx="1"></rect>
+                    </svg>
+                    Book Matches
+                </a>
+                %endif
                 %if perm&bookbagofholding.perm_managebooks:
                 <a href="manage" class="ll-nav-item ${' active' if current_page == 'wanted' else ''}" data-page="wanted">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

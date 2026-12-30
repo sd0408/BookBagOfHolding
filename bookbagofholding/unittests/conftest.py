@@ -295,6 +295,7 @@ def temp_db():
     from bookbagofholding import dbupgrade
     from bookbagofholding.database import DBConnection
     dbupgrade.create_metadata_jobs(DBConnection())
+    dbupgrade.create_source_ids(DBConnection())
 
     yield db_path, conn
 

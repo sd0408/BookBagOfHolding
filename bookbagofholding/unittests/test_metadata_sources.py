@@ -29,7 +29,7 @@ import pytest
 
 import bookbagofholding
 from bookbagofholding.database import DBConnection
-from bookbagofholding.metadata import sources
+from bookbagofholding.metadata import identity, sources
 from bookbagofholding.metadata.record import FAILED, FOUND, LIMITED, NOT_FOUND, Book, Query, Result, State
 
 HIT = Result([Book('test', '1', description='Good')])
@@ -116,11 +116,18 @@ class TestAuthorBooks:
         assert second.asked == asked
         assert bool(result.books) == bool(asked) and bool(result.error) != bool(asked)
 
-    def test_only_one_source(self, use):
-        first, second = Fake('a', HIT), Fake('b', MISS)
-        use(first, second)
-        assert sources.author_books('x', only='b').status == NOT_FOUND
-        assert (first.asked, second.asked) == (0, 1)
+    @pytest.mark.parametrize('switch, own, state, asked, source', [
+        (0, 'b', READY, [0, 1, 0], 'b'), (0, 'a', READY, [1, 0, 0], 'a'), (0, 'removed', READY, [1, 0, 0], 'a'),
+        (1, 'b', READY, [1, 0, 0], 'a'), (1, 'b', UNSET, [0, 1, 0], 'b'), (1, 'c', REJECTED, [0, 0, 1], 'c'),
+        (1, 'a', READY, [1, 0, 0], 'a'), (1, 'removed', UNSET, [0, 1, 0], 'b')])
+    def test_author_we_have(self, use, monkeypatch, switch, own, state, asked, source):
+        """ We only change to the first choice, and only if that's turned on """
+        monkeypatch.setitem(bookbagofholding.CONFIG, 'SWITCH_SOURCE', switch)
+        fakes = [Fake('a', HIT, state), Fake('b', HIT), Fake('c', HIT)]
+        use(*fakes)
+        assert sources.author_books('x', own=own).source == source
+        assert [fake.asked for fake in fakes if not fake._state.problem] == \
+            [n for n, fake in zip(asked, fakes) if not fake._state.problem]
 
 
 def test_description(use):
@@ -150,14 +157,17 @@ def test_source_of_a_book():
     assert sources.main_source([]) == ''
 
 
-def test_blocked_authors(use, temp_db):
+@pytest.mark.parametrize('switch, state, blocked', [
+    (1, READY, set()), (1, PAUSED, {'google', 'hardcover', 'moved', 'new'}), (1, REJECTED, {'hardcover', 'moved'}),
+    (0, PAUSED, {'hardcover', 'moved', 'new'}), (0, REJECTED, {'hardcover', 'moved'})])
+def test_blocked_authors(use, temp_db, monkeypatch, switch, state, blocked):
+    monkeypatch.setitem(bookbagofholding.CONFIG, 'SWITCH_SOURCE', switch)
     db = DBConnection()
-    for author, books in [('google', ['x', 'y', 'hc:1']), ('hardcover', ['hc:2', 'hc:3', 'z'])]:
+    for author, books in [('google', ['x', 'y', 'hc:1']), ('hardcover', ['hc:2', 'hc:3', 'z']), ('moved', ['w']),
+                          ('new', [])]:
         db.action('INSERT INTO authors (AuthorID, AuthorName) VALUES (?, ?)', (author, author))
         for book in books:
             db.action('INSERT INTO books (BookID, AuthorID) VALUES (?, ?)', (book, author))
-    google = Fake('google')
-    use(Fake('hardcover', prefix='hc:'), google)
-    assert sources.blocked_authors() == set()
-    google._state = REJECTED
-    assert sources.blocked_authors() == {'google'}
+    use(Fake('hardcover', state=state, prefix='hc:'), Fake('google'))
+    identity.remember_author(db, 'moved', 'hardcover', '7')
+    assert identity.blocked_authors() == blocked

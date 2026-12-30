@@ -670,7 +670,7 @@ AUTHOR_RETRY_DELAY = 7 * 24 * 60 * 60
 def next_author_update():
     """ Return the author most in need of an update who isn't in the queue already """
     from bookbagofholding import metadata_jobs  # which imports us
-    from bookbagofholding.metadata.sources import blocked_authors
+    from bookbagofholding.metadata.identity import blocked_authors
     myDB = database.DBConnection()
     cmd = 'SELECT AuthorID, AuthorName, DateAdded from authors WHERE (Status="Active" or Status="Loading"'
     cmd += ' or Status="Wanted") and DateAdded is not null and AuthorID not in'
