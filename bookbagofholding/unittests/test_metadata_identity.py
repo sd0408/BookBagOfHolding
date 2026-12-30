@@ -72,6 +72,7 @@ def test_edition_key_leaves_out_the_series():
     ('Sabriel', '', book('hc:1', 'Sabriel!'), ['b1'], ''),
     ('Sabriel (Old Kingdom 1)', '', book('hc:1', 'Sabriel'), ['b1'], ''),
     ('Sabriel. A Novel', '', book('hc:1', 'Sabriel'), ['b1'], ''),
+    ('Old Kingdom. Sabriel', '', book('hc:1', 'Sabriel', series='The Old Kingdom'), ['b1'], ''),
     ('Sabriel. The Beginning', '0064471837', book('hc:1', 'Sabriel', isbns=['9780064471831']), ['b1'], ''),
     ('Sabriel. The Graphic Novel', '0064471837', book('hc:1', 'Sabriel', isbns=['9780064471831']), [], 'b1'),
     ('Unrelated', '0064471837', book('hc:1', 'Sabriel', isbns=['9780064471831']), [], 'b1'),
@@ -182,6 +183,18 @@ def test_book_of_a_coauthor_is_left_alone(old_library):
     row = old_library.match('SELECT * FROM books WHERE BookID="b1"')
     assert (row['AuthorID'], row['BookDesc']) == ('a2', None)
     assert len(old_library.select('SELECT * FROM books')) == 4
+
+
+def test_book_that_two_authors_have(db):
+    db.action('INSERT INTO authors (AuthorID, AuthorName) VALUES ("a2", "Sean Williams")')
+    have(db, 'b1', 'Troubletwisters')
+    have(db, 'b2', 'Troubletwisters', AuthorID='a2')
+    new = book('hc:1', 'Troubletwisters')
+    for authorid, bookids in (('a1', ['b1']), ('a2', ['b1', 'b2'])):
+        assert identity.match(db, authorid, [new])['hc:1'].bookids == bookids
+        identity.remember(db, bookids[-1], 'hc:1')
+    assert identity.known(db, 'hc:1') == ['b1', 'b2']
+    assert identity.match(db, 'a2', [new])['hc:1'].how == 'known'
 
 
 def test_find(old_library):

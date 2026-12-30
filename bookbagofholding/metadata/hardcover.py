@@ -36,6 +36,7 @@ INTERVAL = 1  # seconds between requests, the limit is 60 a minute
 SEARCH_RESULTS = 25  # the book people want is often not in the first 10
 AUTHOR_RESULTS = 5
 MAX_BOOKS = 1000
+SOME_READERS = 5  # if a book has these it's probably real, even if we know little about it
 DAILY_LIMIT = 5000  # requests on the free plan, until Hardcover tells us how many are left
 TOKEN_RECHECK = 6 * 3600  # seconds before trying a rejected token again, in case they had a problem
 REMINDERS = (30, 7)  # days before the token expires
@@ -56,10 +57,16 @@ BOOK_FIELDS = '''
     editions(limit: 1, order_by: {users_count: desc}%s) {
       isbn_13 isbn_10 pages language { code2 } publisher { name }
     }
-    all_isbns: editions(limit: 50, order_by: {users_count: desc}, where: {isbn_13: {_is_null: false}}) { isbn_13 }
+    all_isbns: editions(limit: 50, order_by: {users_count: desc},
+                        where: {_or: [{isbn_13: {_is_null: false}}, {isbn_10: {_is_null: false}}]}) { isbn_13 isbn_10 }
+    %s
 '''
 LANGUAGES = ', $languages: [String!]'  # it's an error to send this if the query doesn't use it
 EDITION_LANGUAGE = ''', where: {language: {code2: {_in: $languages}}}'''
+# many editions don't have a language
+UNKNOWN_LANGUAGE = '''unknown: editions(limit: 1, order_by: {users_count: desc}, where: {language_id: {_is_null: true}}) {
+      isbn_13 isbn_10 pages publisher { name }
+    }'''
 AUTHOR_BOOKS = '''query AuthorBooks($id: Int!, $limit: Int!%s) {
   books(where: {contributions: {author_id: {_eq: $id}}, canonical_id: {_is_null: true}},
         limit: $limit, order_by: {users_count: desc}) {%s}
@@ -206,9 +213,9 @@ def _search(text, kind, limit):
 def _ask_books(query, **variables):
     """ Returns the books with the edition to use, or None if there's no answer """
     if languages.any_language():
-        query %= '', BOOK_FIELDS % ''
+        query %= '', BOOK_FIELDS % ('', '')
     else:
-        query %= LANGUAGES, BOOK_FIELDS % EDITION_LANGUAGE
+        query %= LANGUAGES, BOOK_FIELDS % (EDITION_LANGUAGE, UNKNOWN_LANGUAGE)
         variables['languages'] = [code for code in languages.wanted_codes() if len(code) == 2]  # they have no others
     data = _ask(query, **variables)
     return None if data is None else data.get('books') or []
@@ -283,7 +290,7 @@ class Hardcover:
             roles = [person.get('contribution') for person in item.get('contributions') or []
                      if person.get('author_id') == authorid]
             # leave out what they only translated or narrated, and what hasn't been published in our language
-            if any(not role or role == 'Author' for role in roles) and item.get('editions'):
+            if any(not role or role == 'Author' for role in roles) and _published(item):
                 book = _from_books(item)
                 book.author = authorname
                 books.append(book)
@@ -310,7 +317,7 @@ def _to_book(item):
     """ What search results and the books table have in common """
     book = Book(source=Hardcover.name, id=Hardcover.prefix + str(item['id']))
     book.title = item.get('title') or ''
-    book.subtitle = item.get('subtitle') or ''
+    book.subtitle = (item.get('subtitle') or '').strip(' :')
     book.description = item.get('description') or book.description
     book.date = item.get('release_date') or str(item.get('release_year') or book.date)
     book.pages = check_int(item.get('pages'), 0)
@@ -345,6 +352,18 @@ def _from_search(document):
     return book
 
 
+def _published(item):
+    """ True if there's an edition in our language, as far as we can tell """
+    if item.get('editions'):
+        return True
+    for edition in item.get('unknown') or []:
+        isbn = edition.get('isbn_13') or edition.get('isbn_10')
+        if languages.isbn13(isbn):
+            return bool(languages.choose([languages.isbn_language(isbn)]))
+        return check_int(item.get('users_count'), 0) >= SOME_READERS
+    return False
+
+
 def _from_books(item):
     book = _to_book(item)
     people = item.get('contributions') or []
@@ -352,16 +371,18 @@ def _from_books(item):
     book.authors = max(1, len(authors))
     for person in (authors or people)[:1]:
         book.author = (person.get('author') or {}).get('name') or ''
-    for edition in (item.get('editions') or [])[:1]:
+    for edition in (item.get('editions') or item.get('unknown') or [])[:1]:
         book.isbns = [isbn for isbn in (edition.get('isbn_13'), edition.get('isbn_10'))
                       if languages.isbn13(isbn)]
         book.isbn = (book.isbns or [''])[0]
-        code = (edition.get('language') or {}).get('code2') or ''
+        code = (edition.get('language') or {}).get('code2') or languages.isbn_language(book.isbn)
         book.language = languages.choose([code]) if code else ''
         book.publisher = (edition.get('publisher') or {}).get('name') or ''
         book.pages = book.pages or check_int(edition.get('pages'), 0)
-    book.isbns += [edition['isbn_13'] for edition in item.get('all_isbns') or []
-                   if edition.get('isbn_13') and edition['isbn_13'] not in book.isbns]
+    for edition in item.get('all_isbns') or []:
+        isbn = edition.get('isbn_13') or edition.get('isbn_10')
+        if isbn and isbn not in book.isbns:
+            book.isbns.append(isbn)
     tags = item.get('cached_tags')
     genres = tags.get('Genre') if isinstance(tags, dict) else None
     if genres and isinstance(genres[0], dict):

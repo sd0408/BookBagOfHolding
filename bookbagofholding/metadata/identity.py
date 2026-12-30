@@ -139,7 +139,9 @@ def match(myDB, authorid, books):
     def free(book, row):
         return row['BookID'] not in taken and (book.id, row['BookID']) not in different
 
-    unmatched = [book for book in books if not matches[book.id].bookids]
+    # we can have a book twice, with a co-author or with two spellings of an author's name
+    ours = {row['BookID'] for row in rows}
+    unmatched = [book for book in books if not ours.intersection(matches[book.id].bookids)]
     for how in ('isbn', 'title', 'edition'):  # first what we are most sure of, for all the books
         for book in unmatched:
             if how == 'isbn':
@@ -148,6 +150,8 @@ def match(myDB, authorid, books):
                 found = by_title.get(title_key(_stored(book.title)), [])
             else:
                 found = by_title.get(edition_key(_stored(book.title), book.subtitle, book.series), [])
+                if book.series:  # Five Kingdoms. Sky Raiders
+                    found = found + by_title.get(title_key('%s %s' % (book.series, _stored(book.title))), [])
             found = list(dict.fromkeys(row['BookID'] for row in found
                                        if free(book, row) and _is_collection(row) == is_collection(book)))
             if found:

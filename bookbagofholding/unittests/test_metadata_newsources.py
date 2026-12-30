@@ -189,6 +189,22 @@ class TestHardcover:
         assert not hardcover.Hardcover().book('hc:55176').books[0].collection
         assert hardcover.Hardcover().author_books('Terry Pratchett', authorid='1').status == FOUND
 
+    @pytest.mark.parametrize('isbn, readers, language', [
+        ('9780552131063', 0, 'en'), ('9798859997916', 0, 'en'), ('9783785712221', 99, None), (None, 5, ''),
+        (None, 4, None)])
+    def test_edition_without_language(self, web, isbn, readers, language):
+        edition = {'isbn_13': isbn, 'isbn_10': None, 'pages': 9, 'publisher': {'name': 'Corgi'}}
+        web.return_value = reply({'data': {'books': [dict(BOOK, editions=[], unknown=[edition],
+                                                          users_count=readers)]}})
+        books = hardcover.Hardcover().author_books('Terry Pratchett', authorid='1').books
+        assert [(book.language, book.publisher, book.pages) for book in books] == \
+            ([] if language is None else [(language, 'Corgi', 9)])
+
+    def test_all_isbns(self, web):
+        others = [{'isbn_13': '9780552131063', 'isbn_10': None}, {'isbn_13': None, 'isbn_10': '0441015913'}]
+        web.return_value = reply({'data': {'books': [dict(BOOK, all_isbns=others)]}})
+        assert hardcover.Hardcover().book('hc:55176').books[0].isbns == ['9780552131063', '0441015913']
+
     def test_mistakes_in_their_data(self, web):
         edition = dict(BOOK['editions'][0], isbn_13='0345253434195', isbn_10='0552131067')
         web.return_value = reply({'data': {'books': [dict(BOOK, editions=[edition],

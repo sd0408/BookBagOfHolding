@@ -125,7 +125,8 @@ perm_admin = 65535
 isbn_979_dict = {
     "10": "fre",
     "11": "kor",
-    "12": "ita"
+    "12": "ita",
+    "8": "eng"  # the United States, with most self-published books
 }
 isbn_978_dict = {
     "0": "eng",
