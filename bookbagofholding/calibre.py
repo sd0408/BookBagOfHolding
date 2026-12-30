@@ -49,7 +49,8 @@ def calibreList(col_read, col_toread):
             return res
         return err
     else:
-        return json.loads(res)
+        # calibredb may print something before or after the list, like "Upgrading database to version 27..."
+        return json.JSONDecoder().raw_decode(res[max(res.find('['), 0):])[0]
 
 
 def syncCalibreList(col_read=None, col_toread=None, userid=None):
