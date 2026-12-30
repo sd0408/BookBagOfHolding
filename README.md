@@ -291,8 +291,10 @@ when it will be tried next. Everyone who is signed in can see it, and admins can
 lookups to the front. The add-author, bulk-add and search pages say so when Google Books is paused, the
 bulk-add page estimates how long a list will take, and author pages say if their books haven't loaded.
 
-The **Blocked Providers** button in Settings shows the pause and can clear it, for example after your quota
-has been raised.
+Admins can end a hold early with **Try again now**, on the Metadata Queue and Library Update pages. Use it after you
+change to a plan with a higher limit, for example. If the source still refuses, the hold comes back. The
+**Blocked Providers** button at the bottom of the Providers tab in Settings does the same, and also covers the
+download providers.
 
 If you enter the daily limit of your key in Settings, scheduled and bulk lookups stop at 70% of it, so that the
 rest is left for people who are searching.

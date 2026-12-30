@@ -23,14 +23,17 @@ Tests cover:
 """
 
 import datetime
+import os
+import re
 from unittest.mock import patch
 
 import pytest
 
 import bookbagofholding
-from bookbagofholding import metadata_jobs
-from bookbagofholding.metadata import google as google_books, hardcover, openlibrary
-from bookbagofholding.web.auth import get_user_count
+from bookbagofholding import gbquota, metadata_jobs
+from bookbagofholding.database import DBConnection
+from bookbagofholding.metadata import google as google_books, hardcover, openlibrary, sources
+from bookbagofholding.web.auth import create_user, get_user_count
 from bookbagofholding.webServe import WebInterface
 
 TOKEN = 'abcdefghij.secret-secret_secret.wxyz'
@@ -90,7 +93,6 @@ class TestSettings:
         assert bookbagofholding.CONFIG['SOURCE_ORDER'] == 'google, hardcover'
 
     def test_page_does_not_have_the_token(self, web):
-        from bookbagofholding.web.auth import create_user
         create_user('u1', 'password1', role='admin')
         hardcover.set_token(TOKEN)
         page = web.config()
@@ -131,7 +133,6 @@ def test_google_key(google):
 class TestReminders:
     @pytest.fixture(autouse=True)
     def user(self, web):
-        from bookbagofholding.web.auth import create_user
         create_user('u1', 'password1', role='admin')
 
     @pytest.mark.parametrize('token, days, key', [
@@ -167,3 +168,62 @@ def test_clearing_a_pause_releases_the_queue(web):
         assert web.clearblocked() == 'Cleared 1 blocked provider'
     release.assert_called_once()
     assert not hardcover.gate.paused_until() and metadata_jobs.held() == ''
+
+
+@pytest.mark.parametrize('call', ['clearblocked', 'endHold'])
+def test_only_admins_end_a_hold(web, call):
+    hardcover.gate.pause(1000, 'x')
+    web.user.update({'Perms': 4320, 'Role': 'guest'})
+    getattr(web, call)()
+    assert web.response.status == 403
+    web.user.update({'Perms': 65535, 'Role': 'admin'})
+    web.request.method = 'GET'
+    getattr(web, call)()
+    assert hardcover.gate.paused_until()
+
+
+def test_end_hold(web):
+    """ Every source is tried again, and so are the jobs that were waiting for one """
+    bookbagofholding.CONFIG['HC_TOKEN'] = TOKEN
+    hardcover._rejected.update({'token': TOKEN, 'until': 2 ** 40})
+    hardcover.gate.pause(1000, 'x')
+    openlibrary.gate.pause(1000, 'x')
+    gbquota.pause(1000, 'x')
+    gbquota.reject_key()
+    bookbagofholding.PROVIDER_BLOCKLIST.append({'name': 'some indexer', 'resume': 2 ** 40, 'reason': 'x'})
+    jobs = [metadata_jobs.enqueue('unknown', str(n), 'Job') for n in range(3)]
+    for jobid, status in zip(jobs, ('Waiting', 'Needs attention', 'Retrying')):
+        DBConnection().action('UPDATE metadata_jobs SET Status=?, NextTry=? WHERE JobID=?', (status, 2 ** 40, jobid))
+    assert web.getMetadataQueue()['can_retry']
+    with patch.object(metadata_jobs, '_wake'):  # so the worker doesn't take them
+        assert web.endHold()['success']
+        assert sources.notices() == []
+        assert not DBConnection().match('SELECT count(*) AS n FROM metadata_jobs WHERE NextTry>0')['n']
+    assert [entry['name'] for entry in bookbagofholding.PROVIDER_BLOCKLIST] == ['some indexer']
+
+
+def test_queue_says_when_lookups_wait_longer_than_the_source(web):
+    """ A restart forgets the pause of a source, but not when the jobs will be tried """
+    bookbagofholding.CONFIG['HC_TOKEN'] = TOKEN
+    assert (web.getMetadataQueue()['held'], web.getMetadataQueue()['can_retry']) == ('', False)
+    jobid = metadata_jobs.enqueue('author', 'a1', 'Alma Quill')
+    DBConnection().action('UPDATE metadata_jobs SET Status="Waiting", NextTry=? WHERE JobID=?', (2 ** 40, jobid))
+    data = web.getMetadataQueue()
+    assert (data['held'], data['can_retry']) == ('1 lookup is waiting until later.', True)
+
+
+def test_queue_page_has_the_button_for_admins(web):
+    create_user('u1', 'password1', role='admin')
+    assert 'id="queueRetryAll"' in web.metadataQueue()
+    web.user.update({'Perms': 4320, 'Role': 'guest'})
+    assert 'id="queueRetryAll"' not in web.metadataQueue()
+
+
+def test_settings_page_can_show_its_buttons_and_dialogs(web):
+    """ The colors were never defined, so the buttons were white on white, and the dialogs had no script """
+    create_user('u1', 'password1', role='admin')
+    page = web.config()
+    used = set(re.findall(r'var\((--[a-z-]+)', page))
+    theme = open(os.path.join(bookbagofholding.PROG_DIR, 'data', 'css', 'modern.css')).read()
+    assert not [name for name in used if name + ':' not in page and name + ':' not in theme]
+    assert 'js/bootbox.min.js' in page

@@ -75,6 +75,9 @@ class OpenLibrary:
     def state(self):
         return State(paused_until=gate.paused_until(), outage=gate.outage, message=gate.message())
 
+    def end_hold(self):
+        gate.clear()
+
     def _result(self, answer, books=(), requests=1):
         """ answer is None if there was none """
         if answer is not None:

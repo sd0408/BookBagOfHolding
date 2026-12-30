@@ -142,10 +142,12 @@ def _next_job(myDB):
                       ' AND NextTry<=?) ORDER BY Priority, JobID LIMIT 1', (PENDING, int(time.time())))
 
 
-def release():
+def release(everything=False):
     """ Try the jobs that were held up by a source again now, because its settings changed or its
-        pause was cleared. Those that still can't run will wait again """
-    database.DBConnection().action('UPDATE metadata_jobs SET NextTry=0 WHERE ' + _in((WAITING, ATTENTION)))
+        pause was cleared. Those that still can't run will wait again.
+        everything also includes the jobs that failed and would be retried later """
+    held_up = (WAITING, ATTENTION, RETRYING) if everything else (WAITING, ATTENTION)
+    database.DBConnection().action('UPDATE metadata_jobs SET NextTry=0 WHERE ' + _in(held_up))
     _wake.set()
 
 
@@ -295,6 +297,13 @@ ACTIONS = {'retry': retry, 'cancel': cancel, 'front': move_to_front}
 def held():
     """ Why no jobs are running, to show to the user. Empty string if they are """
     return sources.state().message
+
+
+def count_held():
+    """ How many jobs won't be tried until later, because of a source. This can outlast the
+        source's own pause, which is forgotten in a restart """
+    return database.DBConnection().match('SELECT count(*) AS n FROM metadata_jobs WHERE NextTry>? AND ' +
+                                         _in((WAITING, ATTENTION)), (int(time.time()),))['n']
 
 
 def _worker_thread():

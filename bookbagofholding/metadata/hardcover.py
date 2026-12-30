@@ -233,6 +233,10 @@ class Hardcover:
         return State(problem=problem, paused_until=gate.paused_until(), outage=gate.outage,
                      message=problem or gate.message(), unset=problem == UNSET)
 
+    def end_hold(self):
+        gate.clear()
+        _rejected['token'] = None
+
     def _result(self, books, requests):
         """ books is None if there was no answer """
         if books is not None:

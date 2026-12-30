@@ -244,6 +244,12 @@ def reject_key():
     logger.warn('Google Books rejected the API key, check it in Settings')
 
 
+def end_hold():
+    """ Forget any pause, and that the key was rejected """
+    _rejected['key'] = None
+    clear()
+
+
 def key_problem():
     """ Something we can show to the user if the API key needs attention, or empty string.
         Changing the key clears a rejection """

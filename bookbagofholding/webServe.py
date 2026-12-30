@@ -42,7 +42,8 @@ from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, 
 from bookbagofholding.images import getBookCover, createMagCover
 from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, search_for, \
     search_with_error, import_book, job_message, author_notice
-from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, UNFINISHED, held, list_jobs, release
+from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, UNFINISHED, held, list_jobs, release, \
+    count_held
 from bookbagofholding.librarysync import LibraryScan
 from bookbagofholding.metadata import google, hardcover, identity, migrate, openlibrary, sources
 from bookbagofholding.manualbook import searchItem
@@ -1781,7 +1782,13 @@ If you did not request this reset, you can ignore this email.
             return {'jobs': [], 'total': 0, 'held': ''}
         jobs, total = list_jobs(show if show in FILTERS else 'unfinished', search, max(0, check_int(start, 0)),
                                 self.QUEUE_PAGE)
-        return {'jobs': jobs, 'total': total, 'held': ' '.join(sources.notices()) or held(), 'page': self.QUEUE_PAGE}
+        notices = ' '.join(sources.notices())
+        later = count_held()
+        message = notices or held()
+        if later and not message:  # the source is available again, but these don't know that
+            message = '%s lookup%s waiting until later.' % (later, ' is' if later == 1 else 's are')
+        return {'jobs': jobs, 'total': total, 'held': message, 'can_retry': bool(notices or later),
+                'page': self.QUEUE_PAGE}
 
     QUEUE_PAGE = 50
 
@@ -1802,6 +1809,20 @@ If you did not request this reset, you can ignore this email.
         if action != 'cancel':
             message = ('%s %s' % (message, held())).strip()
         return {'success': True, 'message': message}
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def endHold(self, **kwargs):
+        """Try the metadata sources again now, instead of when their pause ends. Only for admins."""
+        if cherrypy.request.method != 'POST':
+            return {'success': False, 'message': 'POST required'}
+        if not self.is_admin():
+            cherrypy.response.status = 403
+            return {'success': False, 'message': 'Only admins can end a hold.'}
+        sources.end_holds()
+        release(everything=True)
+        logger.info('An admin ended the hold on metadata lookups')
+        return {'success': True, 'message': 'Trying again now. If a source still refuses, the hold comes back.'}
 
     @cherrypy.expose
     def bookMatches(self):
@@ -4060,9 +4081,14 @@ If you did not request this reset, you can ignore this email.
     @cherrypy.expose
     def clearblocked(self):
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
-        # clear any currently blocked providers
+        # clear any currently blocked providers. Only for admins
+        if cherrypy.request.method != 'POST':
+            return 'POST required'
+        if not self.is_admin():
+            cherrypy.response.status = 403
+            return 'Only admins can clear blocked providers.'
         num = len(bookbagofholding.PROVIDER_BLOCKLIST)
-        gbquota.clear()  # this one is saved to disk too
+        sources.end_holds()  # Google's is saved to disk too
         bookbagofholding.PROVIDER_BLOCKLIST = []
         release()
         result = 'Cleared %s blocked provider%s' % (num, plural(num))

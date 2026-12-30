@@ -25,7 +25,12 @@
     </div>
 
     <div class="ll-card ll-hidden" id="queueHeld" style="margin-bottom: 1.5rem;" role="status">
-        <div class="ll-card-body" id="queueHeldText"></div>
+        <div class="ll-card-body">
+            <div id="queueHeldText"></div>
+            %if manage:
+            <button type="button" class="ll-btn ll-btn-primary ll-hidden" id="queueRetryAll" style="margin-top: 1rem;">Try again now</button>
+            %endif
+        </div>
     </div>
 
     <div class="ll-toolbar">
@@ -46,7 +51,7 @@
     <div class="ll-card">
         <div class="ll-card-body ll-card-body-flush">
             <div class="table-responsive">
-                <table class="ll-table">
+                <table class="ll-table ll-table-stack">
                     <thead>
                         <tr>
                             <th>Author or book</th>
@@ -112,11 +117,11 @@
         if (job.JobType === 'author') {
             title = '<a href="authorPage?AuthorID=' + encodeURIComponent(job.JobKey) + '">' + title + '</a>';
         }
-        return '<tr><td>' + title + '<div class="ll-queue-reason">' + escapeHtml(types[job.JobType] || job.JobType) +
-            '</div></td><td>' + escapeHtml(job.Requester || 'Automatic') +
-            '</td><td><span class="ll-badge ll-badge-' + (badges[job.Status] || 'skipped') + '">' +
+        return '<tr><td data-label="Author or book">' + title + '<div class="ll-queue-reason">' + escapeHtml(types[job.JobType] || job.JobType) +
+            '</div></td><td data-label="Asked for by">' + escapeHtml(job.Requester || 'Automatic') +
+            '</td><td data-label="Status"><span class="ll-badge ll-badge-' + (badges[job.Status] || 'skipped') + '">' +
             escapeHtml(job.Status) + '</span><div class="ll-queue-reason">' + escapeHtml(job.Reason) +
-            '</div></td><td>' + job.Attempts + '</td><td>' + nextTry(job) + '</td>' +
+            '</div></td><td data-label="Failed tries">' + job.Attempts + '</td><td data-label="Next try">' + nextTry(job) + '</td>' +
             (manage ? '<td class="ll-queue-actions">' + button(job, 'front', 'Move to front', canMove) +
                 button(job, 'retry', 'Retry', canRetry) + button(job, 'cancel', 'Cancel', canCancel) + '</td>' : '') +
             '</tr>';
@@ -138,6 +143,7 @@
                 }
                 el('queueHeld').classList.toggle('ll-hidden', !data.held);
                 el('queueHeldText').textContent = data.held;
+                if (manage) el('queueRetryAll').classList.toggle('ll-hidden', !data.can_retry);
                 el('queueRows').innerHTML = data.jobs.map(row).join('') ||
                     '<tr><td colspan="6" class="text-center">Nothing to show.</td></tr>';
                 el('queueCount').textContent = data.total ?
@@ -176,6 +182,22 @@
                 if (window.llToast) window.llToast.show('The queue could not be changed.', 'error');
             })
             .always(load);
+    });
+
+    if (manage) el('queueRetryAll').addEventListener('click', function() {
+        var target = this;
+        target.disabled = true;
+        $.post('endHold')
+            .done(function(response) {
+                if (window.llToast) window.llToast.show(response.message, response.success ? 'success' : 'error');
+            })
+            .fail(function() {
+                if (window.llToast) window.llToast.show('The hold could not be ended.', 'error');
+            })
+            .always(function() {
+                target.disabled = false;
+                load();
+            });
     });
 
     document.addEventListener('DOMContentLoaded', load);

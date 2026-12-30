@@ -1204,6 +1204,7 @@ class TestGoogleBooksPausePages:
         api_config.update({'AUTH_METHOD': 'None', 'GB_API': 'test-key'})
         with patch('cherrypy.request') as request, patch('cherrypy.response'):
             request.cookie = {}
+            request.method = 'POST'
             yield WebInterface()
 
     def search(self, web, results, error):
