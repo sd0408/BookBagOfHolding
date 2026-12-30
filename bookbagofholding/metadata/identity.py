@@ -91,10 +91,12 @@ def author_ids(myDB, authorid):
             myDB.select('SELECT Source, SourceID FROM author_ids WHERE AuthorID=?', (authorid,)) if row['SourceID']}
 
 
-def remember_author(myDB, authorid, source, sourceid):
-    """ Save where we got an author's books """
-    myDB.upsert('author_ids', {'SourceID': sourceid, 'Checked': int(time.time())},
-                {'AuthorID': authorid, 'Source': source})
+def remember_author(myDB, authorid, source, sourceid, checked=True):
+    """ Save an author's ID at a source, and that we got their books there if checked """
+    columns = {'SourceID': sourceid}
+    if checked:
+        columns['Checked'] = int(time.time())
+    myDB.upsert('author_ids', columns, {'AuthorID': authorid, 'Source': source})
 
 
 def blocked_authors():

@@ -254,11 +254,12 @@ class TestDbV54SourceIDs:
         def tables():
             return {row['name']: row['sql'] for row in
                     db.select("SELECT name, sql FROM sqlite_master WHERE tbl_name IN ('book_ids', 'author_ids', "
-                              "'book_reviews')")}
+                              "'book_reviews') OR tbl_name LIKE 'library_%'")}
 
         new = tables()
-        assert len([sql for sql in new.values() if sql]) == 4
-        for table in ('book_ids', 'author_ids', 'book_reviews'):
+        assert len([sql for sql in new.values() if sql]) == 9
+        for table in ('book_ids', 'author_ids', 'book_reviews', 'library_update', 'library_checks',
+                      'library_check_books'):
             db.action('DROP TABLE %s' % table)
         for authorid in ('123', 'GB:abc'):
             db.action('INSERT INTO authors (AuthorID, AuthorName) VALUES (?, ?)', (authorid, authorid))
@@ -267,6 +268,8 @@ class TestDbV54SourceIDs:
         with open(str(tmp_path / 'log.txt'), 'w') as log:
             dbupgrade.db_v54(db, log)
             dbupgrade.db_v54(db, log)  # running it twice does no harm
+            dbupgrade.db_v55(db, log)
+            dbupgrade.db_v55(db, log)
         bookbagofholding.UPDATE_MSG = ''
         assert tables() == new
         assert {(row['BookID'], row['SourceID'], row['Source']) for row in db.select('SELECT * FROM book_ids')} == {

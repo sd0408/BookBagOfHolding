@@ -99,8 +99,9 @@ def upgrade_needed():
     #    NZBurls bypassed the URL-only dedupe in add_to_blacklist
     # 53 add metadata_jobs table for metadata lookups waiting to be done
     # 54 add book_ids, author_ids and book_reviews tables, for the IDs that books and authors have at the sources
+    # 55 add library_update, library_checks and library_check_books tables, for moving to another source
 
-    db_current_version = 54
+    db_current_version = 55
 
     if db_version < db_current_version:
         return db_current_version
@@ -215,6 +216,7 @@ def dbupgrade(db_current_version):
                                 'ScanCount INTEGER DEFAULT 1, MatchedBookID TEXT, Notes TEXT)')
                     create_metadata_jobs(myDB)
                     create_source_ids(myDB)
+                    create_library_update(myDB)
 
                     # pastissues table has same layout as wanted table, code below is to save typos if columns change
                     res = myDB.match("SELECT sql FROM sqlite_master WHERE type='table' AND name='wanted'")
@@ -1495,3 +1497,36 @@ def db_v54(myDB, upgradelog):
     myDB.action("INSERT OR IGNORE INTO author_ids (AuthorID, Source, SourceID) SELECT AuthorID, 'goodreads', AuthorID "
                 "FROM authors WHERE AuthorID != '' AND AuthorID NOT GLOB '*[^0-9]*'")
     upgradelog.write("%s v54: complete\n" % time.ctime())
+
+
+def create_library_update(myDB):
+    """ See metadata/migrate.py """
+    myDB.action('CREATE TABLE IF NOT EXISTS library_update ('
+                'ID INTEGER PRIMARY KEY, '
+                'Step TEXT, '
+                'Paused INTEGER DEFAULT 0, '
+                'Source TEXT, '
+                'Backup TEXT, '
+                'Started INTEGER, '
+                'Finished INTEGER)')
+    myDB.action('CREATE TABLE IF NOT EXISTS library_checks ('
+                'AuthorID TEXT NOT NULL PRIMARY KEY REFERENCES authors (AuthorID) ON DELETE CASCADE, '
+                'Status TEXT, '
+                'Tries INTEGER DEFAULT 0, '
+                'Reason TEXT)')
+    myDB.action('CREATE TABLE IF NOT EXISTS library_check_books ('
+                'BookID TEXT NOT NULL PRIMARY KEY REFERENCES books (BookID) ON DELETE CASCADE, '
+                'AuthorID TEXT, '
+                'Outcome TEXT, '
+                'SourceID TEXT, '
+                'SourceTitle TEXT)')
+    myDB.action('CREATE INDEX IF NOT EXISTS library_check_books_author_index ON library_check_books (AuthorID)')
+    myDB.action('CREATE INDEX IF NOT EXISTS book_reviews_book_index ON book_reviews (BookID)')
+
+
+def db_v55(myDB, upgradelog):
+    # Keep track of moving an existing library to another metadata source
+    bookbagofholding.UPDATE_MSG = 'Creating tables for updating the library from another source'
+    upgradelog.write("%s v55: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
+    create_library_update(myDB)
+    upgradelog.write("%s v55: complete\n" % time.ctime())

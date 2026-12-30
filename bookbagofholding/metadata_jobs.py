@@ -157,7 +157,7 @@ def _finish(myDB, job, status, reason='', attempts=0, next_try=0):
                     (status, reason, attempts, next_try, int(time.time()), job['JobID'], RUNNING))
         if status in (DONE, NOT_FOUND):
             # someone may have joined with different params after we started, so run it again with those
-            myDB.action('UPDATE metadata_jobs SET Status=? WHERE JobID=? AND Status=? AND Params!=?',
+            myDB.action('UPDATE metadata_jobs SET Status=?, Attempts=0 WHERE JobID=? AND Status=? AND Params!=?',
                         (PENDING, job['JobID'], status, job['Params']))
     with _finished:
         _finished.notify_all()
@@ -331,6 +331,7 @@ def _worker():
     # these import modules that use the queue
     from bookbagofholding.dbupgrade import upgrade_needed
     from bookbagofholding.importer import queue_unloaded_authors
+    import bookbagofholding.metadata.migrate  # noqa: F401, as it adds a handler
     ready = False
     while not _stop.is_set():
         _wake.clear()  # before looking for jobs, so we can't miss one that's added while we look

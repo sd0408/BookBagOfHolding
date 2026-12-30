@@ -19,6 +19,7 @@ Saves books from the metadata sources in the database.
 
 import re
 import traceback
+from collections import Counter
 
 import bookbagofholding
 from bookbagofholding import database, logger, metadata_jobs
@@ -47,8 +48,7 @@ def load_author_books(authorid, authorname, bookstatus='Skipped', audiostatus='S
         answer = sources.author_books(authorname, refresh, own, identity.author_ids(myDB, authorid))
         if not answer.books and not answer.error:
             logger.warn('Found no results for %s' % authorname)
-        counts = dict.fromkeys(('added', 'updated', 'locked', 'ignored', 'language', 'duplicates', 'removed',
-                                'thinglang', 'langchange', 'langcached', 'review', 'unchanged'), 0)
+        counts = Counter()
         since = ''
         if own and answer.source and answer.source != own:
             # it's not news that another source knows more old books, so don't download them all
@@ -59,10 +59,7 @@ def load_author_books(authorid, authorname, bookstatus='Skipped', audiostatus='S
         for book in answer.books:
             old = since and book.date[:10] < since[:len(book.date)]
             if matches[book.id].bookids:
-                for bookid in matches[book.id].bookids:
-                    updated = _update_book(myDB, book, bookid, authorid, refresh, counts)
-                    identity.remember(myDB, bookid, book.id, matches[book.id].how,
-                                      _fingerprint(book) if updated else None)
+                _update_books(myDB, book, matches[book.id], authorid, refresh, counts)
             elif book.author:  # no author is no book
                 _import_book(myDB, book, authorid, authorname, _unwanted(bookstatus) if old else bookstatus,
                              _unwanted(audiostatus) if old else audiostatus, refresh, counts, matches[book.id])
@@ -84,7 +81,7 @@ def load_author_books(authorid, authorname, bookstatus='Skipped', audiostatus='S
 
         logger.debug('[%s] Found %s book%s with %s request%s: %s' %
                      (authorname, len(answer.books), plural(len(answer.books)), answer.requests,
-                      plural(answer.requests), ', '.join('%s %s' % item for item in counts.items())))
+                      plural(answer.requests), ', '.join('%s %s' % (counts[name], name) for name in sorted(counts))))
         myDB.action('insert into stats values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     (authorname, answer.requests, 0, counts['thinglang'], counts['langchange'],
                      counts['langcached'], counts['language'], counts['removed'], 0, counts['duplicates']))
@@ -95,6 +92,20 @@ def load_author_books(authorid, authorname, bookstatus='Skipped', audiostatus='S
     except Exception:
         logger.error('Unhandled exception in load_author_books: %s' % traceback.format_exc())
         return Result(error='Loading the books failed, check the log for details.')
+
+
+def update_matched(myDB, authorid, books, matches):
+    """ Update the books we have, without adding any or replacing their covers. See migrate.py """
+    for book in books:
+        _update_books(myDB, book, matches[book.id], authorid, False, Counter())
+    update_series_totals(myDB, authorid)
+
+
+def _update_books(myDB, book, match, authorid, refresh, counts):
+    """ Update a book we have, or all of them if we have several editions """
+    for bookid in match.bookids:
+        updated = _update_book(myDB, book, bookid, authorid, refresh, counts)
+        identity.remember(myDB, bookid, book.id, match.how, _fingerprint(book) if updated else None)
 
 
 def _unwanted(status):
@@ -141,7 +152,7 @@ def _update_book(myDB, book, bookid, authorid, refresh, counts):
         columns.pop('BookIsbn', None)
     if book.language and row['BookLang'] in (None, '', 'Unknown'):
         columns['BookLang'] = book.language
-    if bookbagofholding.CONFIG['FOUND_STATUS'] == 'Open':
+    if refresh and bookbagofholding.CONFIG['FOUND_STATUS'] == 'Open':
         if row['Status'] == 'Have' and row['BookFile']:
             columns['Status'] = 'Open'
         if row['AudioStatus'] == 'Have' and row['AudioFile']:
@@ -377,6 +388,21 @@ def _save_series(myDB, book, bookid, authorid):
     myDB.action('INSERT OR IGNORE INTO seriesauthors (SeriesID, AuthorID) VALUES (?, ?)', (seriesid, authorid))
     display = '%s #%s' % (book.series, book.series_num) if book.series_num else book.series
     myDB.action('UPDATE books SET SeriesDisplay=? WHERE BookID=?', (display, bookid))
+
+
+def update_series_totals(myDB, authorid):
+    """ Count the books in the series of an author """
+    cmd = "select series.seriesid as Series,sum(case books.status when 'Ignored' then 0 else 1 end) as Total,"
+    cmd += "sum(case when books.status == 'Have' then 1 when books.status == 'Open' then 1"
+    cmd += " when books.audiostatus == 'Have' then 1 when books.audiostatus == 'Open' then 1"
+    cmd += " else 0 end) as Have from books,member,series,seriesauthors where member.bookid=books.bookid"
+    cmd += " and member.seriesid = series.seriesid and seriesauthors.seriesid = series.seriesid"
+    cmd += " and seriesauthors.authorid=? group by series.seriesid"
+    res = myDB.select(cmd, (authorid,))
+    if len(res):
+        for series in res:
+            myDB.action('UPDATE series SET Have=?, Total=? WHERE SeriesID=?',
+                        (series['Have'], series['Total'], series['Series']))
 
 
 def _cache_cover(myDB, bookid, cover, refresh=False):
