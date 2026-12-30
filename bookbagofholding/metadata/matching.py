@@ -29,6 +29,9 @@ COLLECTION = re.compile(r'\b(box(ed)? ?set|omnibus|sampler|bundle|complete (seri
                         r'(books?|volumes?|vols?) \d+ ?(-|\u2013|to|through) ?\d+|'
                         r'(\d+|two|three|four|five|six|seven) ?-?books? (box(ed)? |collection|set|series))\b', re.I)
 
+WHOLE_SERIES = re.compile(r'\b(complete|trilogy|tetralogy|quartet)\b', re.I)  # only if it's marked as a collection
+MANY_AUTHORS = 3  # with more it's an anthology
+
 
 def normalise(name):
     """ Lowercase unaccented name with punctuation as spaces, so "J.K. Rowling" matches "J. K. Rowling" """
@@ -80,6 +83,22 @@ def variant(title):
 def is_collection(book):
     """ True if it's several books in one """
     return book.collection or bool(COLLECTION.search('%s %s' % (book.title, book.subtitle)))
+
+
+def check_collections(books):
+    """ Hardcover marks many ordinary books as a collection, such as The Two Towers. Only believe it
+        if something else says so too, which is easier to see among other books by the same author """
+    marked = [book for book in books if book.collection]
+    single = [book for book in books if not is_collection(book)]
+    for book in marked:
+        text = ' %s ' % normalise('%s %s' % (book.title, book.subtitle))
+        others = [other for other in single if other.author == book.author]
+        includes = {title_key(other.title) for other in others if ' %s ' % title_key(other.title) in text}
+        first_in_series = book.series_num == '1' and any(  # they have the number of the first book inside
+            (other.series, other.series_num) == (book.series, '1') and other.readers > book.readers
+            for other in others)
+        book.collection = bool(book.authors > MANY_AUTHORS or WHOLE_SERIES.search(book.title) or
+                               len(includes) > 1 or first_in_series)
 
 
 def merge(books):

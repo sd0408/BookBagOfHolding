@@ -27,7 +27,7 @@ from bookbagofholding import logger, version
 from bookbagofholding.formatter import check_int, today
 from bookbagofholding.metadata import languages
 from bookbagofholding.metadata.gate import Gate
-from bookbagofholding.metadata.matching import SAME_AUTHOR, author_score, is_collection, merge
+from bookbagofholding.metadata.matching import SAME_AUTHOR, author_score, check_collections, is_collection, merge
 from bookbagofholding.metadata.record import Book, Result, State
 
 URL = 'https://api.hardcover.app/v1/graphql'
@@ -58,12 +58,13 @@ BOOK_FIELDS = '''
     }
     all_isbns: editions(limit: 50, order_by: {users_count: desc}, where: {isbn_13: {_is_null: false}}) { isbn_13 }
 '''
+LANGUAGES = ', $languages: [String!]'  # it's an error to send this if the query doesn't use it
 EDITION_LANGUAGE = ''', where: {language: {code2: {_in: $languages}}}'''
-AUTHOR_BOOKS = '''query AuthorBooks($id: Int!, $limit: Int!, $languages: [String!]) {
+AUTHOR_BOOKS = '''query AuthorBooks($id: Int!, $limit: Int!%s) {
   books(where: {contributions: {author_id: {_eq: $id}}, canonical_id: {_is_null: true}},
         limit: $limit, order_by: {users_count: desc}) {%s}
 }'''
-BOOK = '''query Book($id: Int!, $languages: [String!]) {
+BOOK = '''query Book($id: Int!%s) {
   books(where: {id: {_eq: $id}}, limit: 1) {%s}
 }'''
 ISBN = '''query Isbn($isbns: [String!]) {
@@ -202,13 +203,15 @@ def _search(text, kind, limit):
     return [hit['document'] for hit in results.get('hits') or [] if hit.get('document')]
 
 
-def _languages():
-    """ Which editions to look at. Hardcover has two letter codes """
-    return None if languages.any_language() else [code for code in languages.wanted_codes() if len(code) == 2]
-
-
-def _with_fields(query):
-    return query % (BOOK_FIELDS % ('' if languages.any_language() else EDITION_LANGUAGE))
+def _ask_books(query, **variables):
+    """ Returns the books with the edition to use, or None if there's no answer """
+    if languages.any_language():
+        query %= '', BOOK_FIELDS % ''
+    else:
+        query %= LANGUAGES, BOOK_FIELDS % EDITION_LANGUAGE
+        variables['languages'] = [code for code in languages.wanted_codes() if len(code) == 2]  # they have no others
+    data = _ask(query, **variables)
+    return None if data is None else data.get('books') or []
 
 
 class Hardcover:
@@ -237,7 +240,9 @@ class Hardcover:
         if query.title:
             text = '%s %s' % (query.title.split(' (')[0], query.author)  # without any series info
         found = _search(text, 'Book', SEARCH_RESULTS)
-        return self._result(None if found is None else [_from_search(document) for document in found], 1)
+        books = None if found is None else [_from_search(document) for document in found]
+        check_collections(books or [])
+        return self._result(books, 1)
 
     def _by_isbn(self, isbn):
         isbn = isbn.replace('-', '').replace(' ', '')
@@ -270,20 +275,20 @@ class Hardcover:
         return self._books_by(int(max(names, key=lambda name: name[:2])[2]['id']), authorname, 2)
 
     def _books_by(self, authorid, authorname, requests):
-        data = _ask(_with_fields(AUTHOR_BOOKS), id=authorid, limit=MAX_BOOKS, languages=_languages())
-        if data is None:
+        items = _ask_books(AUTHOR_BOOKS, id=authorid, limit=MAX_BOOKS)
+        if items is None:
             return self._result(None, requests)
         books = []
-        for item in data.get('books') or []:
+        for item in items:
             roles = [person.get('contribution') for person in item.get('contributions') or []
                      if person.get('author_id') == authorid]
             # leave out what they only translated or narrated, and what hasn't been published in our language
             if any(not role or role == 'Author' for role in roles) and item.get('editions'):
                 book = _from_books(item)
                 book.author = authorname
-                if not is_collection(book):
-                    books.append(book)
-        result = self._result(merge(books), requests)
+                books.append(book)
+        check_collections(books)
+        result = self._result(merge([book for book in books if not is_collection(book)]), requests)
         result.authorid = str(authorid)
         return result
 
@@ -291,8 +296,10 @@ class Hardcover:
         number = bookid[len(self.prefix):]
         if not number.isdigit():
             return self._result([], 0)
-        data = _ask(_with_fields(BOOK), id=int(number), languages=_languages())
-        return self._result(None if data is None else [_from_books(item) for item in data.get('books') or []], 1)
+        items = _ask_books(BOOK, id=int(number))
+        books = None if items is None else [_from_books(item) for item in items]
+        check_collections(books or [])
+        return self._result(books, 1)
 
     def description(self, author, title):
         found = _search('%s %s' % (title, author), 'Book', SEARCH_RESULTS)
@@ -325,12 +332,13 @@ def _position(value):
 def _from_search(document):
     book = _to_book(document)
     book.author = (document.get('author_names') or [''])[0]
+    book.authors = len(document.get('author_names') or [''])
     book.isbns = document.get('isbns') or []
     book.isbn, book.language = languages.choose_isbn(book.isbns)
     if book.isbns and not book.isbn:  # it's only published in other languages
         book.isbn = book.isbns[0]
         book.language = languages.isbn_language(book.isbn)
-    book.genre = (document.get('genres') or [''])[0]
+    book.genre = (document.get('genres') or [''])[0].strip()
     series = document.get('featured_series') or {}
     book.series = (series.get('series') or {}).get('name') or ''
     book.series_num = _position(series.get('position'))
@@ -341,10 +349,12 @@ def _from_books(item):
     book = _to_book(item)
     people = item.get('contributions') or []
     authors = [person for person in people if person.get('contribution') in (None, '', 'Author')]
+    book.authors = max(1, len(authors))
     for person in (authors or people)[:1]:
         book.author = (person.get('author') or {}).get('name') or ''
     for edition in (item.get('editions') or [])[:1]:
-        book.isbns = [isbn for isbn in (edition.get('isbn_13'), edition.get('isbn_10')) if isbn]
+        book.isbns = [isbn for isbn in (edition.get('isbn_13'), edition.get('isbn_10'))
+                      if languages.isbn13(isbn)]
         book.isbn = (book.isbns or [''])[0]
         code = (edition.get('language') or {}).get('code2') or ''
         book.language = languages.choose([code]) if code else ''
@@ -355,7 +365,7 @@ def _from_books(item):
     tags = item.get('cached_tags')
     genres = tags.get('Genre') if isinstance(tags, dict) else None
     if genres and isinstance(genres[0], dict):
-        book.genre = genres[0].get('tag') or ''
+        book.genre = (genres[0].get('tag') or '').strip()
     for series in (item.get('book_series') or [])[:1]:
         book.series = (series.get('series') or {}).get('name') or ''
         book.series_num = _position(series.get('position'))

@@ -84,6 +84,12 @@ class TestGate:
         web.side_effect = [gate.requests.exceptions.ConnectionError(), reply({'docs': []})]
         assert openlibrary.OpenLibrary().search(Query('dune')).status == NOT_FOUND
 
+    def test_timeout_at_the_source_is_tried_twice(self, web):
+        web.side_effect = [reply({}, 408), reply({'docs': []}), reply({}, 408), reply({}, 408)]
+        assert openlibrary.OpenLibrary().search(Query('dune')).status == NOT_FOUND
+        assert openlibrary.OpenLibrary().search(Query('dune')).status == FAILED
+        assert web.call_count == 4 and openlibrary.gate._failures == 1
+
 
 DOCUMENT = {
     'id': '55176', 'title': 'Mort', 'subtitle': 'A Novel', 'author_names': ['Terry Pratchett', 'Other'],
@@ -153,7 +159,7 @@ class TestHardcover:
             found({'id': '7', 'name': 'Terry Pratchet', 'books_count': 1},
                   {'id': '1', 'name': 'Terry Pratchett', 'books_count': 249}, {'id': '3', 'name': 'Terry Brooks'}),
             reply({'data': {'books': [
-                book(1), book(2, editions=[]), book(3, compilation=True), book(4, title='title 1'),
+                book(1), book(2, editions=[]), book(3, title='The Mort Trilogy', compilation=True), book(4, title='title 1'),
                 book(5, contributions=[{'contribution': 'Narrator', 'author_id': 1, 'author': {'name': 'x'}}]),
                 book(6, title='Discworld Boxed Set')]}})]
         result = hardcover.Hardcover().author_books('Terry Pratchett')
@@ -167,7 +173,28 @@ class TestHardcover:
         web.return_value = reply({'data': {'books': [BOOK]}})
         hardcover.Hardcover().book('hc:55176')
         sent = web.call_args.kwargs['json']
-        assert sent['variables']['languages'] is None and '_in: $languages' not in sent['query']
+        # they refuse a query with a variable that it doesn't use
+        assert sent['variables'] == {'id': 55176} and 'languages' not in sent['query']
+        hardcover.Hardcover().author_books('Terry Pratchett', authorid='1')
+        sent = web.call_args.kwargs['json']
+        assert sent['variables'] == {'id': 1, 'limit': 1000} and 'languages' not in sent['query']
+
+    def test_marked_as_collection(self, web):
+        marked = dict(DOCUMENT, compilation=True)
+        web.return_value = found(marked, dict(marked, id='2', title='Mort Trilogy'),
+                                 dict(marked, id='3', author_names=['Terry Pratchett', 'B', 'C', 'D']))
+        books = hardcover.Hardcover().search(Query('mort')).books
+        assert [book.collection for book in books] == [False, True, True]
+        web.return_value = reply({'data': {'books': [dict(BOOK, compilation=True)]}})
+        assert not hardcover.Hardcover().book('hc:55176').books[0].collection
+        assert hardcover.Hardcover().author_books('Terry Pratchett', authorid='1').status == FOUND
+
+    def test_mistakes_in_their_data(self, web):
+        edition = dict(BOOK['editions'][0], isbn_13='0345253434195', isbn_10='0552131067')
+        web.return_value = reply({'data': {'books': [dict(BOOK, editions=[edition],
+                                                          cached_tags={'Genre': [{'tag': ' English'}]})]}})
+        book = hardcover.Hardcover().book('hc:55176').books[0]
+        assert (book.isbn, book.isbns, book.genre) == ('0552131067', ['0552131067'], 'English')
 
     @pytest.mark.parametrize('answer', [
         reply({'errors': [{'message': 'bad query'}]}), reply({'error': 'x'}, 403), reply([]), reply({'data': None})])

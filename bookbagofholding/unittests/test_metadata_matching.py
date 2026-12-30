@@ -37,7 +37,7 @@ def test_isbn13():
     assert languages.isbn13('0-441-17271-7') == '9780441172719'
     assert languages.isbn13('080442957X') == '9780804429573'
     assert languages.isbn13('9780441172719') == '9780441172719'
-    assert [languages.isbn13(bad) for bad in ('', None, '123', 'X' * 13)] == [''] * 4
+    assert [languages.isbn13(bad) for bad in ('', None, '123', 'X' * 13, '0345253434195')] == [''] * 5
 
 
 @pytest.mark.parametrize('isbn, language', [
@@ -80,6 +80,26 @@ def test_different_titles():
 def test_collections(title, expected):
     assert matching.is_collection(Book('x', '1', title=title)) is expected
     assert matching.is_collection(Book('x', '1', title=title, collection=True))
+
+
+@pytest.mark.parametrize('title, subtitle, number, authors, expected', [
+    ('The Two Towers', 'Being the Second Part of The Lord of the Rings', '2', 1, False),
+    ('Four Past Midnight', '', '', 1, False),
+    ('The Green Mile', 'The Complete Serial Novel', '', 1, False),
+    ('The Lord of the Rings', '', '1', 1, True),  # has the number of its first book
+    ('Tolkien', 'The Hobbit, The Fellowship of the Ring', '', 1, True),
+    ('The Complete Tolkien', '', '', 1, True),
+    ('The Lord of the Rings Trilogy', '', '', 1, True),
+    ('Tales', '', '', 4, True),
+])
+def test_marked_as_collection(title, subtitle, number, authors, expected):
+    books = [Book('x', '1', title=title, subtitle=subtitle, author='A', authors=authors, series='Rings',
+                  series_num=number, readers=5, collection=True),
+             Book('x', '2', title='The Fellowship of the Ring', author='A', series='Rings', series_num='1', readers=9),
+             Book('x', '3', title='The Hobbit', author='A', readers=9),
+             Book('x', '4', title='The Two Towers', author='B', series='Rings', series_num='2', readers=9)]
+    matching.check_collections(books)
+    assert [book.collection for book in books] == [expected, False, False, False]
 
 
 def test_merge():
