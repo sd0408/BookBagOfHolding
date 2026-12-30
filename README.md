@@ -664,6 +664,11 @@ python BookBagOfHolding.py --port 5300
 chown -R $USER:$USER /path/to/books
 ```
 
+**Docker: "Cannot write to the data directory: /config"**
+- Set `PUID` and `PGID` to the user and group that own your config folder. Run `id` on the host to find them
+- Older images could give `/config` to user 911 when a container was first created. Update to the latest image, or
+  stop and start the same container once
+
 **Database locked errors**
 - Ensure only one instance is running
 - Check for zombie processes: `ps aux | grep BookBagOfHolding`
