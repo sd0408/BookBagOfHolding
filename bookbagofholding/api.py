@@ -18,7 +18,6 @@ import sys
 import threading
 
 import configparser
-import queue
 from urllib.parse import urlsplit, urlunsplit
 
 import cherrypy
@@ -33,9 +32,8 @@ from bookbagofholding.common import clearLog, cleanCache, restartJobs, showJobs,
     logHeader, authorUpdate, showStats
 from bookbagofholding.csvfile import import_CSV, export_CSV, dump_table
 from bookbagofholding.formatter import formatAuthorName, check_int, plural, makeUnicode, makeBytestr
-from bookbagofholding.gb import GoogleBooks
 from bookbagofholding.images import getAuthorImage, getAuthorImages, getBookCover, getBookCovers
-from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, import_book, update_totals
+from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, import_book, search_for, update_totals
 from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, held, list_jobs
 from bookbagofholding.librarysync import LibraryScan
 from bookbagofholding.manualbook import searchItem
@@ -1220,25 +1218,14 @@ class Api(object):
             self.data = 'Missing parameter: name'
             return
 
-        authorname = formatAuthorName(kwargs['name'])
-        GB = GoogleBooks(authorname)
-        myqueue = queue.Queue()
-        search_api = threading.Thread(target=GB.find_results, name='API-GBRESULTS', args=[authorname, myqueue])
-        search_api.start()
-        search_api.join()
-        self.data = myqueue.get()
+        self.data = search_for(formatAuthorName(kwargs['name']))
 
     def _findBook(self, **kwargs):
         if 'name' not in kwargs:
             self.data = 'Missing parameter: name'
             return
 
-        GB = GoogleBooks(kwargs['name'])
-        myqueue = queue.Queue()
-        search_api = threading.Thread(target=GB.find_results, name='API-GBRESULTS', args=[kwargs['name'], myqueue])
-        search_api.start()
-        search_api.join()
-        self.data = myqueue.get()
+        self.data = search_for(kwargs['name'])
 
     def _addBook(self, **kwargs):
         if 'id' not in kwargs:

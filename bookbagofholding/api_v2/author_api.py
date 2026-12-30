@@ -27,8 +27,7 @@ from typing import Any, Dict, List, Optional
 from bookbagofholding import logger
 from bookbagofholding.api_v2.base import ApiBase, api_endpoint, require_param
 from bookbagofholding.cache import cache_img
-from bookbagofholding.gb import GoogleBooks
-from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB
+from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, search_for
 
 
 class AuthorApi(ApiBase):
@@ -319,7 +318,7 @@ class AuthorApi(ApiBase):
     @api_endpoint("Search for author by name", ["&name= author name"])
     @require_param('name')
     def find_author(self, **kwargs) -> Dict[str, Any]:
-        """Search for authors by name using Google Books.
+        """Search for authors by name.
 
         Args:
             name: Author name to search
@@ -329,8 +328,7 @@ class AuthorApi(ApiBase):
         """
         author_name = kwargs['name']
 
-        GB = GoogleBooks(author_name)
-        results = GB.find_results(author_name)
+        results = search_for(author_name)
 
         if results:
             return self.success(data=results)

@@ -26,9 +26,8 @@ from typing import Any, Dict, List
 from bookbagofholding import logger
 from bookbagofholding.api_v2.base import ApiBase, api_endpoint, require_param
 from bookbagofholding.cache import cache_img
-from bookbagofholding.gb import GoogleBooks
 from bookbagofholding.images import getBookCover
-from bookbagofholding.importer import import_book, update_totals
+from bookbagofholding.importer import import_book, search_for, update_totals
 from bookbagofholding.metadata_jobs import FAILED, NOT_FOUND, PRIORITY_USER
 from bookbagofholding.searchbook import search_book
 
@@ -268,7 +267,7 @@ class BookApi(ApiBase):
         else:
             return self.success(message="Book search started")
 
-    @api_endpoint("Search GoogleBooks for book", ["&name= book title"])
+    @api_endpoint("Search for book", ["&name= book title"])
     @require_param('name')
     def find_book(self, **kwargs) -> Dict[str, Any]:
         """Search for books by title.
@@ -281,8 +280,7 @@ class BookApi(ApiBase):
         """
         book_name = kwargs['name']
 
-        GB = GoogleBooks(book_name)
-        results = GB.find_results(book_name)
+        results = search_for(book_name)
 
         if results:
             return self.success(data=results)

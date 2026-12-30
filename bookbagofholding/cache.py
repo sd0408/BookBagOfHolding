@@ -53,6 +53,12 @@ def fetchURL(URL, headers=None, retry=True, raw=None):
 
         r = requests.get(URL, headers=headers, timeout=timeout, proxies=proxies)
 
+        if 'googleapis' in URL:
+            if r.status_code >= 500:
+                gbquota.request_failed()
+            else:
+                gbquota.request_worked()
+
         if str(r.status_code).startswith('2'):  # (200 OK etc)
             if raw:
                 return r.content, True
@@ -80,11 +86,15 @@ def fetchURL(URL, headers=None, retry=True, raw=None):
     except requests.exceptions.Timeout as e:
         if not retry:
             logger.error("fetchURL: Timeout getting response from %s" % URL)
+            if 'googleapis' in URL:
+                gbquota.request_failed()
             return "Timeout %s" % str(e), False
         logger.debug("fetchURL: retrying - got timeout on %s" % URL)
         result, success = fetchURL(URL, headers=headers, retry=False, raw=False)
         return result, success
     except Exception as e:
+        if 'googleapis' in URL:
+            gbquota.request_failed()
         if hasattr(e, 'reason'):
             return "Exception %s: Reason: %s" % (type(e).__name__, str(e.reason)), False
         return "Exception %s: %s" % (type(e).__name__, str(e)), False
@@ -238,5 +248,7 @@ def get_cached_request(url, useCache=True, cache="XML"):
                     return None, False
         else:
             logger.debug("Got error response for %s: %s" % (url, result.split('<')[0]))
+            if cache == "JSON" and result.startswith('Response status 404'):
+                return {}, False  # that's an answer, it doesn't exist
             return None, False
     return source, valid_cache

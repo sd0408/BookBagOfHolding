@@ -228,7 +228,8 @@ show when that will be. The pause and the number of calls made today are kept ac
 Adding authors and books, bulk adds, CSV imports, library scans and author refreshes all go through a
 saved queue, so running out of quota or restarting delays them and never loses them. Things people ask
 for run before scheduled refreshes. If Google doesn't answer, a lookup is tried again after 1, 5, 15 and
-60 minutes and then every 6 hours, up to 8 times. Files that a library scan couldn't match because
+60 minutes and then every 6 hours, up to 8 times. After three failed requests in a row the whole queue
+takes a break of 1 to 15 minutes, so a long outage doesn't use up the tries of every lookup. Files that a library scan couldn't match because
 Google was unavailable are scanned again when the lookup is done.
 
 **Activity → Metadata Queue** shows every lookup that is waiting, who asked for it, why it is waiting and
@@ -558,7 +559,7 @@ BookBagOfHolding/
 │   ├── common.py                # Utilities and scheduler
 │   │
 │   ├── # Metadata Sources
-│   ├── gb.py                    # Google Books integration
+│   ├── metadata/                # Book data sources (Google Books)
 │   ├── grsync.py                # Goodreads sync
 │   │
 │   ├── # Search & Providers

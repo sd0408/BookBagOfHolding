@@ -200,7 +200,7 @@ class TestCheckDb:
     def test_author_waiting_for_books_is_kept(self, temp_db):
         from bookbagofholding import dbupgrade
         from bookbagofholding.database import DBConnection
-        from bookbagofholding.gb import NEVER_LOADED
+        from bookbagofholding.metadata import NEVER_LOADED
         db = DBConnection()
         db.action('CREATE TABLE languages (isbn TEXT, lang TEXT)')
         for name, added, total in [('Waiting', NEVER_LOADED, 0), ('Empty', '2026-01-01', 0),

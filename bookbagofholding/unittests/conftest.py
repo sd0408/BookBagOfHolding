@@ -121,7 +121,7 @@ def fresh_gbquota():
 
     def forget():
         bookbagofholding.PROVIDER_BLOCKLIST = []
-        gbquota._state.update({'loaded_from': None, 'day': '', 'calls': 0})
+        gbquota._state.update({'loaded_from': None, 'day': '', 'calls': 0, 'failures': 0})
         gbquota._rejected.update({'key': None, 'until': 0})
         path = gbquota._state_path()
         if path and os.path.exists(path):
@@ -369,8 +369,8 @@ def google(tmp_path, monkeypatch):
         dbupgrade.dbupgrade(dbupgrade.upgrade_needed())
     with patch('bookbagofholding.cache.requests.get', side_effect=fake.get), \
             patch('bookbagofholding.importer.getAuthorImage', return_value=''), \
-            patch('bookbagofholding.gb.getBookCover', return_value=('', '')), \
-            patch('bookbagofholding.gb.getWorkPage', return_value=''):
+            patch('bookbagofholding.metadata.library.getBookCover', return_value=('', '')), \
+            patch('bookbagofholding.metadata.library.getWorkPage', return_value=''):
         metadata_jobs.start()
         yield fake
         metadata_jobs.stop()

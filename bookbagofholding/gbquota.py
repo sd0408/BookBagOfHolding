@@ -36,10 +36,13 @@ SHORT_PAUSE = 60  # seconds, for a per-minute limit when google doesn't say how 
 FORBIDDEN_PAUSE = 3600  # seconds, when refused for a reason that isn't a limit
 RESET_MARGIN = 60  # seconds to wait after midnight, in case the clocks differ
 DAILY_LIMIT = 1000  # requests, what google gives a new key. We can't ask it what this key's limit is
+OUTAGE_FAILURES = 3  # failed requests in a row before we give google a rest
+OUTAGE_PAUSES = (60, 120, 240, 480, 900)  # seconds, one request in between checks if it's back
+OUTAGE = 'Google Books is not answering'
 KEY_RECHECK = 6 * 3600  # seconds before trying a rejected key again, in case it was fixed at google's end
 
 _lock = threading.RLock()
-_state = {'loaded_from': None, 'day': '', 'calls': 0}
+_state = {'loaded_from': None, 'day': '', 'calls': 0, 'failures': 0}
 _rejected = {'key': None, 'until': 0}  # not saved, a restart costs one request to find out again
 
 
@@ -164,8 +167,30 @@ def clear():
     """ Forget any pause """
     with _lock:
         _load()
+        _state['failures'] = 0
         _set_blocklist_entry(0, '')
         _save()
+
+
+def request_failed():
+    """ Google didn't answer, or not with anything useful """
+    with _lock:
+        _state['failures'] += 1
+        extra = _state['failures'] - OUTAGE_FAILURES
+    if extra >= 0:
+        pause(OUTAGE_PAUSES[min(extra, len(OUTAGE_PAUSES) - 1)], OUTAGE)
+
+
+def request_worked():
+    with _lock:
+        _state['failures'] = 0
+
+
+def is_outage():
+    """ True if the pause is because google isn't answering, and not for a limit """
+    with _lock:
+        entry = _blocklist_entry()
+        return bool(entry) and entry['reason'] == OUTAGE
 
 
 def pause_message():
@@ -176,6 +201,8 @@ def pause_message():
     entry = _blocklist_entry()
     if entry and is_daily_limit(entry['reason']):
         msg = 'Google Books has reached its daily limit.'
+    elif entry and entry['reason'] == OUTAGE:
+        msg = OUTAGE + '.'
     else:
         msg = 'Google Books is not accepting requests at the moment.'
     when = time.localtime(resume)

@@ -20,7 +20,7 @@ import bookbagofholding
 from bookbagofholding import logger, database, metadata_jobs
 from bookbagofholding.common import restartJobs, pwd_generator
 from bookbagofholding.formatter import plural, makeUnicode, makeBytestr, md5_utf8
-from bookbagofholding.gb import NEVER_LOADED
+from bookbagofholding.metadata import NEVER_LOADED
 from bookbagofholding.importer import load_author, update_totals
 
 

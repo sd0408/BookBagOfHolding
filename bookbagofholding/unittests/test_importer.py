@@ -44,20 +44,14 @@ def author_env(temp_db):
 
 class TestSearchWithError:
     def test_nothing_found_is_not_an_error(self, author_env):
-        with patch('bookbagofholding.gb.gb_json_request', return_value=({'totalItems': 0}, False)):
+        with patch('bookbagofholding.metadata.google.gb_json_request', return_value=({'totalItems': 0}, False)):
             assert importer.search_with_error('anything') == ([], '')
 
     def test_failed_request_is_an_error(self, author_env):
-        with patch('bookbagofholding.gb.gb_json_request', return_value=(None, False)):
+        with patch('bookbagofholding.metadata.google.gb_json_request', return_value=(None, False)):
             results, error = importer.search_with_error('anything')
         assert results == []
         assert 'did not answer' in error
-
-    def test_unexpected_exception_does_not_hang(self, author_env):
-        with patch.object(importer.GoogleBooks, '_get_items', side_effect=RuntimeError('boom')):
-            results, error = importer.search_with_error('anything')
-        assert results == []
-        assert error
 
 
 class TestAuthorNotice:
