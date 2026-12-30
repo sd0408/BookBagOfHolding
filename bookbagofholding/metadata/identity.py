@@ -29,7 +29,7 @@ from bookbagofholding.metadata import sources
 from bookbagofholding.metadata.languages import isbn13
 from bookbagofholding.metadata.matching import edition_key, is_collection, title_key, variant
 from bookbagofholding.metadata.record import Book
-from fuzzywuzzy import fuzz
+from bookbagofholding import fuzz
 
 SIMILAR = 85  # titles that are at least this alike could be the same book
 SAME, DIFFERENT = 'same', 'different'  # what an admin decided

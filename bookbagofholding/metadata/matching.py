@@ -21,7 +21,7 @@ import re
 from bookbagofholding.formatter import unaccented_str
 from bookbagofholding.metadata.languages import isbn13
 from bookbagofholding.metadata.record import Book
-from fuzzywuzzy import fuzz
+from bookbagofholding import fuzz
 
 SAME_AUTHOR = 90  # author_score of two spellings of one name
 

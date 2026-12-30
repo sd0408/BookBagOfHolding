@@ -23,7 +23,7 @@ from bookbagofholding.database import add_to_blacklist
 from bookbagofholding.downloadmethods import NZBDownloadMethod, TORDownloadMethod, DirectDownloadMethod
 from bookbagofholding.formatter import unaccented_str, replace_all, getList, now, check_int
 from bookbagofholding.providers import get_searchterm
-from fuzzywuzzy import fuzz
+from bookbagofholding import fuzz
 
 
 def processResultList(resultlist, book, searchtype, source):

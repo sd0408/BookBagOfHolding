@@ -147,6 +147,12 @@ class TestAuthors:
         settle()
         assert value('SELECT count(*) FROM books') == 1
 
+    def test_author_without_books_is_not_queued_when_the_worker_starts_meanwhile(self, google):
+        with patch.object(importer, 'update_author_image', side_effect=lambda *_: importer.queue_unloaded_authors()):
+            importer.addAuthorToDB('Alma Quill', addbooks=False)
+        assert value('SELECT Status FROM authors') == 'Ignored'
+        assert not rows('SELECT * FROM metadata_jobs')
+
     def test_deleted_author_does_not_come_back(self, google):
         google.library = {'Alma Quill': ['Ink']}
         google.limit = 0

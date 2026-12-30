@@ -29,7 +29,7 @@ from bookbagofholding.formatter import plural, is_valid_isbn, is_valid_booktype,
     cleanName, replace_all, split_title, now, makeUnicode, makeBytestr
 from bookbagofholding.importer import update_totals, addAuthorNameToDB, addAuthorToDB, import_book, \
     never_loaded, scan_param
-from fuzzywuzzy import fuzz
+from bookbagofholding import fuzz
 from bookbagofholding.mobi import Mobi
 
 try:

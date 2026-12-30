@@ -19,7 +19,7 @@ from bookbagofholding.images import getAuthorImage
 from bookbagofholding.cache import cache_img
 from bookbagofholding.formatter import today, formatAuthorName, makeUnicode
 from bookbagofholding.metadata import NEVER_LOADED, library, search, sources
-from fuzzywuzzy import fuzz
+from bookbagofholding import fuzz
 
 AUTHOR_STATUSES = ('Active', 'Wanted', 'Ignored', 'Paused')
 SCAN_PARAM = 'scan '
@@ -126,8 +126,10 @@ def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True, 
             entry_status = bookbagofholding.CONFIG['NEWAUTHOR_STATUS']
             if entry_status not in AUTHOR_STATUSES:
                 entry_status = 'Active'
+            # without books the author is complete already, so queue_unloaded_authors must never see them as unloaded
             myDB.upsert("authors", {"AuthorName": authorname, "AuthorImg": 'images/nophoto.png',
-                                    "DateAdded": NEVER_LOADED, "Status": entry_status}, {"AuthorID": authorid})
+                                    "DateAdded": NEVER_LOADED if addbooks else today(),
+                                    "Status": entry_status if addbooks else 'Ignored'}, {"AuthorID": authorid})
 
         if not addbooks:
             # if we're not loading any books, mark author as ignored

@@ -21,7 +21,7 @@ from bookbagofholding.formatter import unaccented, getList
 from bookbagofholding.importer import addAuthorNameToDB, search_for, import_book
 from bookbagofholding.metadata import sources
 from bookbagofholding.librarysync import find_book_in_db
-from fuzzywuzzy import fuzz
+from bookbagofholding import fuzz
 from bookbagofholding.common import runScript
 
 # calibredb custom_columns

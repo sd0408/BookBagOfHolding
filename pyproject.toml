@@ -16,12 +16,11 @@ dependencies = [
     "beautifulsoup4>=4.11.0",
     "feedparser>=6.0.0",
     # Fuzzy matching
-    "fuzzywuzzy>=0.18.0",
-    "python-Levenshtein>=0.20.0",
+    "rapidfuzz>=3.0.0",
     # Encoding/file handling
     "bencode.py>=4.0.0",
     "python-magic>=0.4.27",
-    "unrar>=0.4",
+    "rarfile>=4.2",
     # Media metadata
     "tinytag>=2.0.0",
     # RSS generation

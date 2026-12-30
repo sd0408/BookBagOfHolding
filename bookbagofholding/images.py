@@ -27,6 +27,8 @@ from shutil import copyfile
 from urllib.parse import quote_plus
 import zipfile
 
+import rarfile
+
 
 def getAuthorImages():
     """ Try to get an author image for all authors without one"""
@@ -536,13 +538,7 @@ def createMagCover(issuefile=None, refresh=False, pagenum=1):
             data = ''
     elif extn in ['.cbr']:
         try:
-            # unrar will complain if the library isn't installed, needs to be compiled separately
-            # see https://pypi.python.org/pypi/unrar/ for instructions
-            # Download source from http://www.rarlab.com/rar_add.htm
-            # note we need LIBRARY SOURCE not a binary package
-            # make lib; sudo make install-lib; sudo ldconfig
-            # lib.unrar should then be able to find libunrar.so
-            from unrar import rarfile
+            # needs the unrar program, unless the images are stored without compression
             data = rarfile.RarFile(issuefile)
         except Exception as why:
             logger.error("Failed to read rar file %s, %s %s" % (issuefile, type(why).__name__, str(why)))

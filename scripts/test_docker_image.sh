@@ -35,11 +35,21 @@ wrong=$(docker exec "$name" find /config ! -user $id)
 
 echo "Checking the Python libraries"
 docker exec "$name" /lsiopy/bin/python3 -c "
-import sys, apscheduler, bcrypt, bencode, bs4, cherrypy, cherrypy_cors, cryptography, feedparser, fuzzywuzzy
-import Levenshtein, magic, mako, OpenSSL, requests, rfeed, tinytag, urllib3
-from unrar import rarfile
+import sys, apscheduler, bcrypt, bencode, bs4, cherrypy, cherrypy_cors, cryptography, feedparser
+import magic, mako, OpenSSL, rapidfuzz, rarfile, requests, rfeed, tinytag, urllib3
 print('Python', sys.version.split()[0])
 " || fail "a Python library is missing"
+
+echo "Checking that it can open a compressed .rar file"
+# This file is from the tests of the rarfile library
+docker exec "$name" /lsiopy/bin/python3 -c "
+import base64, io, rarfile
+data = base64.b64decode('UmFyIRoHAQAJ78hvCwEFBwQGAQGAgIAA3vVwchwCAroABIAQtoMCoua3xYAbAQpzdGVzdDEudHh0waw3REQj+iP2l/1iU1G+TJGBQQKMwQN5'
+                        'XL9Ho6otoDaT3aBYAEACANRQBHb2xH8y6p8ypcTM14PfABDoLYkcAgKNAASAELaDAqLmt8XAGwEKc3Rlc3QyLnR4dEUVCmABAAgD37f7'
+                        '9vwdd1ZRAwUEAA==')
+rar = rarfile.RarFile(io.BytesIO(data))
+assert all(len(rar.read(f)) == f.file_size > 0 for f in rar.infolist())
+" || fail "a .rar file could not be opened"
 
 echo "Checking the programs"
 docker exec "$name" sh -c 'command -v unrar && command -v gs' || fail "a program is missing"

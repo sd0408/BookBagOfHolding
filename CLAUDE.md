@@ -90,6 +90,7 @@ BookBagOfHolding/
 │   ├── cache.py                  # HTTP caching & requests
 │   ├── gbquota.py                # Google Books daily quota tracking and pause
 │   ├── metadata_jobs.py          # Saved queue of metadata lookups, with retries
+│   ├── fuzz.py                   # Scores how alike two titles are. Use this, not rapidfuzz itself
 │   ├── formatter.py              # Text/data formatting utilities
 │   ├── classes.py                # Data model classes (NZB, torrent results)
 │   │
@@ -155,7 +156,6 @@ BookBagOfHolding/
 ├── lib/                          # Bundled Python 2 libraries
 │   ├── apscheduler/              # Job scheduler
 │   ├── requests/                 # HTTP library
-│   ├── fuzzywuzzy/               # Fuzzy string matching
 │   ├── bencode/                  # Torrent encoding
 │   ├── deluge_client/            # Deluge RPC
 │   ├── cherrypy_cors.py          # CORS support
@@ -200,7 +200,7 @@ BookBagOfHolding/
 - Dependencies managed via `pyproject.toml`
 
 ### Key Libraries
-- **FuzzyWuzzy** - Fuzzy string matching for book/author verification
+- **RapidFuzz** - Fuzzy string matching for book/author verification
 - **BeautifulSoup4** - HTML parsing for web scraping
 - **FeedParser** - RSS/Atom feed parsing
 - **Bencode** - Torrent file encoding/decoding
@@ -683,7 +683,7 @@ Download Complete
     ├── Book identification
     │   ├── ISBN lookup
     │   ├── Title/author matching
-    │   └── Fuzzy matching (FuzzyWuzzy)
+    │   └── Fuzzy matching (fuzz.py)
     │
     ├── File organization
     │   ├── Apply EBOOK_DEST_FOLDER template

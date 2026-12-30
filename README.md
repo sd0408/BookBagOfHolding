@@ -154,7 +154,7 @@ sudo dnf install file-libs unrar
 | Library | Purpose | Required For |
 |---------|---------|--------------|
 | libmagic | File type detection | Accurate file identification |
-| unrar/libunrar | RAR archive extraction | Processing RAR downloads |
+| unrar | RAR archive extraction | Processing RAR downloads |
 
 > **Note:** The Docker image includes all system libraries pre-installed.
 
@@ -775,7 +775,7 @@ BookBagOfHolding also builds on the work of many other open-source projects:
 - [CherryPy](https://cherrypy.dev/) - Web framework
 - [Mako](https://www.makotemplates.org/) - Template engine
 - [Bootstrap](https://getbootstrap.com/) - UI framework
-- [FuzzyWuzzy](https://github.com/seatgeek/fuzzywuzzy) - Fuzzy string matching
+- [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) - Fuzzy string matching
 - [APScheduler](https://apscheduler.readthedocs.io/) - Job scheduling
 
 ---

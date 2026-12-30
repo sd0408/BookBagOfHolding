@@ -90,7 +90,6 @@ RUN \
     ghostscript \
     libjpeg-turbo8 \
     libmagic1 \
-    libunrar5 \
     python3-venv \
     zlib1g \
     # Calibre runtime dependencies
