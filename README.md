@@ -383,7 +383,7 @@ The web interface provides full control over BookBagOfHolding:
 | **Authors** | Browse and manage followed authors |
 | **Books** | All eBooks and audiobooks, with filters, your own views, and a button to get any single book |
 | **Magazines** | Manage magazine subscriptions |
-| **Series** | Track book series |
+| **Series** | The books of a series in their order. The page of an author and of a book link to it |
 | **Wanted** | Books that Bookbag searches for, with the result of the last search |
 | **History** | Download history |
 | **Config** | All settings |
@@ -391,7 +391,8 @@ The web interface provides full control over BookBagOfHolding:
 #### New and Old Pages
 
 The web interface is being rebuilt, a few pages at a time. A page changes to its new version for everyone when you
-install the release that has it. So far those are **Home**, **Books** and **Wanted**, with the pages of a single book.
+install the release that has it. So far those are **Home**, **Books**, **Authors**
+and **Wanted**, with the pages of a single book, author and series.
 The menu leads to the old pages for everything else.
 
 - To see the old version of a page, use the link at the bottom of it. This only changes that page, in that browser.
@@ -401,11 +402,16 @@ The menu leads to the old pages for everything else.
 - The new pages have a light and a dark look. By default they do the same as your device, and you can choose one in the
   menu under the first letter of your name.
 
-#### Adding Authors
-1. Navigate to **Authors** → **Add Author**
-2. Search by author name, and choose a source
-3. Select the correct author from results
-4. BookBagOfHolding will import all their books
+#### Adding an Author
+1. Navigate to **Authors** → **Add an author**
+2. Search by name. If the author isn't there, choose another source
+3. Click **Add**, and choose what to download:
+   - **Follow, and get every book** puts all of their books on the Wanted list
+   - **Follow, and get new books only** shows the older books as skipped, and gets each book that appears later
+   - **Only add the author** downloads nothing until you ask for a book
+4. Choose audiobooks, eBooks or both. This goes before the settings for new authors and new books
+
+The page of the author opens at once, and says how many lookups go first while the books wait to load.
 
 #### Adding a Book
 1. Navigate to **Books** → **Add Book**
@@ -413,21 +419,41 @@ The menu leads to the old pages for everything else.
 3. If the book isn't there, choose another source on the results page and search again
 4. Click **Add Book**. The book is marked as **Wanted**, and its author is added too if needed
 
-**Add Book** on an author's page has the same choice of sources.
-
-#### Bulk Adding Authors
-1. Navigate to **Authors** → **Bulk Add**
-2. Paste author names, one per line (or **Load from file** with a `.txt` or `.csv`; only the first CSV column is used)
-3. Click **Add Authors**. Each author is looked up and their books are loaded one at a time
-4. Once an author's books have loaded, all of their audiobooks are set to **Wanted**. Audiobooks you already have, have snatched or have ignored are left alone, as are books whose eBook is Ignored
-5. When the batch finishes you get the number of authors and books added, the number of audiobooks marked Wanted, and a list of authors that couldn't be found (with a copy button)
+#### Adding a List of Authors
+1. Navigate to **Authors** → **Paste a list**
+2. Paste author names, one per line, or use **Load from a file** with a `.txt` or `.csv` (only the first CSV column is used)
+3. Choose what to get: every audiobook, every eBook, both, or nothing. The page estimates how long the list takes
+4. Click **Add authors**. **Stop** leaves out the authors that haven't loaded yet
+5. The page shows what came of every name, with a button to copy the names that were not added
 
 Notes:
-- Authors already in your library aren't reloaded, but their audiobooks are still marked Wanted
+- Books that you have, that are downloading or that you ignored are left alone, as are audiobooks whose eBook is ignored
+- Authors already in your library aren't reloaded, but their books are still marked Wanted
 - Authors with no books found are skipped and not left in your library
-- If a source can't be reached, or its daily limit runs out, the remaining authors are saved and listed as **Waiting to load**. Their books load automatically later, and their audiobooks are marked Wanted then
-- If **Search when added** (`IMP_AUTOSEARCH`) is on in Settings, an audiobook search starts when the batch finishes; otherwise the scheduled search picks them up
-- Up to 500 authors per batch, one batch at a time. You can leave the page and come back; progress is kept until the next batch starts
+- If a source can't be reached, or its daily limit runs out, the remaining authors are saved and listed as **Waiting**. Their books load automatically later, and are marked Wanted then
+- If **Search when added** (`IMP_AUTOSEARCH`) is on in Settings, a search starts when the list finishes; otherwise the scheduled search picks them up
+- Up to 500 authors per list, one list at a time. You can leave the page and come back; the result is kept until the next list starts
+
+#### Importing Books from a CSV File
+Navigate to **Authors** → **Add an author** → **CSV file**. The first line of the file needs the columns **Title** and
+**Author**, and it can have an **ISBN** column. An export from Goodreads works too. Bookbag shows which books it knows
+before it imports anything. Books that it doesn't know are looked up in the background. A file can have 2,000 books.
+
+#### Managing Authors
+
+**Authors** has the tabs **Following**, **Paused**, **Nothing in library yet** and **Everyone**, with the number of books that
+you have and want of each author.
+
+- **Get books** gets every missing book of an author, only the ones released from now on, or the ones that you tick. For
+  someone without the permission to manage books the button is called **Request books**.
+- **A book is missing** on an author's page finds a book at the sources that is not in the list yet.
+- The **Series** tab shows the books of each series in their order, and **Get the missing books** gets the rest of one.
+- **Check for new books** looks for new books now, instead of at the next scheduled update.
+- **Pause** stops the updates of an author, and **Ignore** also hides them. **Follow** starts them again.
+- **Edit details** changes the name, the dates, the portrait, and what happens with new books by this author.
+- **Remove** forgets an author and their books. It keeps the files, unless you choose to delete them and type the name.
+  Pausing, ignoring and removing need the role **Manager** or **Admin**.
+- Select several authors to do any of this for all of them.
 
 #### Finding and Getting Books
 

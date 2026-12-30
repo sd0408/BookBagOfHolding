@@ -22,6 +22,8 @@ export const STATES: Record<State, string> = {
 
 export const bookLink = (id: string) => `book?BookID=${encodeURIComponent(id)}`;
 export const authorLink = (id: string) => `authorPage?AuthorID=${encodeURIComponent(id)}`;
+export const editAuthorLink = (id: string) => `editAuthor?authorid=${encodeURIComponent(id)}`;
+export const seriesLink = (id: number) => `seriesMembers?seriesid=${id}`;
 export const releasesLink = (id: string, kind: KindName) =>
   `interactiveSearch?bookid=${encodeURIComponent(id)}&library=${KINDS[kind].library}`;
 export const fileLink = (id: string, kind: KindName, file: string) =>
@@ -35,6 +37,9 @@ export function rights(session?: Session) {
     keep: may("manage_books") && may("status"),
     edit: may("edit"),
     download: may("download"),
+    search: may("search"),
+    /** Start work in the background, and decide which authors we follow */
+    run: may("force"),
     /** Friends ask for a book, and the people who look after the library get one */
     verb: may("manage_books") ? "Get" : "Request",
   };

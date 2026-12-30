@@ -27,6 +27,10 @@ from bookbagofholding.web.auth import PERM_ADMIN, get_current_user, get_user_cou
 PAGES = {
     'home': 'Home',
     'books': 'Books',
+    'authors': 'Authors',
+    'authorPage': 'Author',
+    'editAuthor': 'Edit an author',
+    'bulkAddAuthors': 'Add authors',
     'manage': 'Wanted books',
     'interactiveSearch': 'Choose a release',
 }

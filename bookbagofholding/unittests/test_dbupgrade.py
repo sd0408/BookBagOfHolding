@@ -313,3 +313,17 @@ class TestDbV54SourceIDs:
             dbupgrade.db_v57(db, log)
         bookbagofholding.UPDATE_MSG = ''
         assert [tuple(row) for row in db.select(query)] == new
+
+    def test_v58(self, google, tmp_path):
+        import bookbagofholding
+        from bookbagofholding import dbupgrade
+        from bookbagofholding.database import DBConnection
+        db = DBConnection()
+        for column in ('NewBooks', 'NewAudio'):
+            assert dbupgrade.has_column(db, 'authors', column)
+            db.action('ALTER TABLE authors DROP COLUMN ' + column)
+        with open(str(tmp_path / 'log.txt'), 'w') as log:
+            dbupgrade.db_v58(db, log)
+            dbupgrade.db_v58(db, log)
+        bookbagofholding.UPDATE_MSG = ''
+        assert dbupgrade.has_column(db, 'authors', 'NewBooks') and dbupgrade.has_column(db, 'authors', 'NewAudio')

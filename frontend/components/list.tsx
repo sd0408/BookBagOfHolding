@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Icon } from "@/components/icon";
+import { Icon, type IconName } from "@/components/icon";
 import { Button, Loading } from "@/components/ui";
 import { number } from "@/lib/books";
 import { useNear, useSlowly } from "@/lib/hooks";
@@ -75,16 +75,17 @@ export type Sorting = { sort: string; direction: string; onSort: (sort: string, 
 export function Head({ children, name, sorting, className = "" }: {
   children: ReactNode;
   name?: string;
-  sorting: Sorting;
+  /** Without it, nobody can sort this list */
+  sorting?: Sorting;
   className?: string;
 }) {
-  const on = !!name && sorting.sort === name;
-  const up = sorting.direction === "asc";
+  const on = !!name && sorting?.sort === name;
+  const up = sorting?.direction === "asc";
   // names start at A, and dates and ratings with the newest and the best
-  const first = name === "title" || name === "author" || name === "series" || name === "genre" ? "asc" : "desc";
+  const first = name === "name" || name === "title" || name === "author" || name === "series" || name === "genre" ? "asc" : "desc";
   return (
-    <th scope="col" aria-sort={on ? (up ? "ascending" : "descending") : undefined} className={`px-3 text-left text-[13px] font-semibold text-muted ${className}`}>
-      {name ? (
+    <th scope="col" aria-sort={on ? (up ? "ascending" : "descending") : undefined} className={`h-11 px-3 text-left text-[13px] font-semibold text-muted ${className}`}>
+      {name && sorting ? (
         <button type="button" onClick={() => sorting.onSort(name, on ? (up ? "desc" : "asc") : first)} className={`flex min-h-11 items-center gap-1 whitespace-nowrap hover:text-ink ${on ? "text-ink" : ""}`}>
           {children}
           <span aria-hidden="true" className={on ? "" : "invisible"}>
@@ -128,10 +129,37 @@ export function LoadingRows() {
   );
 }
 
-/** What to do with the rows that someone selected */
-export function SelectionBar({ count, onClear, children }: { count: number; onClear: () => void; children: ReactNode }) {
+export function Empty({ text, children }: { text: string; children?: ReactNode }) {
   return (
-    <div role="toolbar" aria-label="Selected books" className="sticky top-3 z-10 flex flex-wrap items-center gap-2 rounded-xl bg-rail px-4 py-2 text-white shadow-lg">
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-line bg-surface px-4 py-12 text-center">
+      <p className="text-muted">{text}</p>
+      {children}
+    </div>
+  );
+}
+
+/** Two ways to show the same list */
+export function LookSwitch<T extends string>({ looks, now, choose }: {
+  looks: { name: T; label: string; icon: IconName }[];
+  now: T;
+  choose: (name: T) => void;
+}) {
+  return (
+    <div role="group" aria-label="Show as" className="flex rounded-lg border border-line bg-surface p-0.5">
+      {looks.map(({ name, label, icon }) => (
+        <button key={name} type="button" aria-label={label} aria-pressed={now === name} onClick={() => choose(name)}
+          className={`flex size-10 items-center justify-center rounded-md sm:size-9 ${now === name ? "bg-soft text-soft-ink" : "text-muted"}`}>
+          <Icon name={icon} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** What to do with the rows that someone selected */
+export function SelectionBar({ what = "books", count, onClear, children }: { what?: string; count: number; onClear: () => void; children: ReactNode }) {
+  return (
+    <div role="toolbar" aria-label={`Selected ${what}`} className="sticky top-3 z-10 flex flex-wrap items-center gap-2 rounded-xl bg-rail px-4 py-2 text-white shadow-lg">
       <span role="status" className="mr-2 font-semibold">
         {number(count)} selected
       </span>
