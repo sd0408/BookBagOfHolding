@@ -247,11 +247,14 @@ def test_limits_and_failures(source):
     run()
     status = migrate.status()
     assert (status['step'], status['done'], status['reason'], status['paused']) == ('check', 1, 'Later', False)
+    assert status['held']
     source.now = State()
+    assert migrate.status()['held']  # the job still waits for the time it was told
     metadata_jobs.release()
     run()
     status = migrate.status()
     assert (status['step'], status['done'], status['failed']) == ('checked', 10, 1)
+    assert not status['held']
     rows, total = migrate.report('failed')
     assert (total, rows[0]['AuthorName'], rows[0]['Reason']) == (1, 'Author 2', 'No answer')
     assert source.asked.count(('Author 2', '')) == migrate.MAX_TRIES
@@ -270,6 +273,9 @@ def test_job_that_gave_up_can_be_resumed(source):
 def test_cannot_start(source):
     source.now = State(problem='No token', message='No token')
     assert migrate.start_check() == migrate.status()['problem'] == 'No token'
+    assert migrate.status()['held'] and not migrate.status()['reason']
+    source.now = State(problem='No token', message='No token', unset=True)
+    assert not migrate.status()['held']  # trying again won't help
     source.now = State()
     bookbagofholding.CONFIG['SOURCE_ORDER'] = 'google, hardcover'
     assert 'Google Books is the first' in migrate.start_check()

@@ -112,7 +112,6 @@
                 text.push('You can leave this page. Lookups that people ask for go first.');
                 actions.push(['pause', 'Pause', 'secondary']);
             }
-            if (data.reason) text.push(escapeHtml(data.reason));
         } else if (data.step === 'checked') {
             text.push('The check is finished. Your library has not been changed.');
             text.push('The update makes a backup of the database, and then saves descriptions, ratings, series and other details for the matched books. ' + kept +
@@ -142,6 +141,8 @@
             text.push('<strong>' + number(data.books.uncertain) + ' books need your answer</strong>, because they may be the same as one at ' + source +
                 '. Choose <a href="#" id="showUncertain">Books to review</a> below, or use the <a href="bookMatches">Book Matches</a> page. You can do this before or after the update.');
         }
+        if (data.reason && data.reason !== data.problem) text.push('<strong>' + escapeHtml(data.reason) + '</strong>');
+        if (data.held) actions.unshift(['retry', 'Try again now', 'primary']);
         el('updateText').innerHTML = text.map(function(line) { return '<p>' + line + '</p>'; }).join('');
         var html = actions.map(function(action) {
             return '<button type="button" class="ll-btn ll-btn-' + action[2] + '" data-action="' + action[0] + '">' + action[1] + '</button>';
@@ -258,9 +259,10 @@
         var target = e.target.closest('button[data-action]');
         if (!target) return;
         target.disabled = true;
-        $.post('libraryUpdateAction', { action: target.dataset.action })
+        var retry = target.dataset.action === 'retry';
+        $.post(retry ? 'endHold' : 'libraryUpdateAction', { action: target.dataset.action })
             .done(function(response) {
-                if (response.message && window.llToast) window.llToast.show(response.message, 'error');
+                if (response.message && window.llToast) window.llToast.show(response.message, response.success ? 'success' : 'error');
             })
             .fail(function() {
                 if (window.llToast) window.llToast.show('That did not work.', 'error');

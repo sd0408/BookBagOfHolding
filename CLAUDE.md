@@ -818,7 +818,7 @@ myDB.upsert('authors', {'AuthorName': name}, {'AuthorID': id})
 
 ### Adding a Metadata Source
 1. Create a module in `bookbagofholding/metadata/` with a class that has the same methods as `GoogleBooks`
-   (`state`, `search`, `author_books`, `book` and `description`) and returns `Result` objects
+   (`state`, `search`, `author_books`, `book`, `description` and `end_hold`) and returns `Result` objects
 2. Give it a unique `name`, `label` and BookID `prefix`, and `author_requests`
 3. Add it to `SOURCES` in `metadata/sources.py`, and its name to `SOURCE_ORDER` in `__init__.py`
 

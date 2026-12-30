@@ -72,6 +72,9 @@ class GoogleBooks:
                      message=problem or gbquota.pause_message(),
                      unset=not bookbagofholding.CONFIG['GB_API'])
 
+    def end_hold(self):
+        gbquota.end_hold()
+
     def search(self, query):
         """ Search for an isbn, or as plain text for anything else """
         # Google Books stopped answering inauthor: and intitle: queries in late September 2026

@@ -314,9 +314,13 @@ def status():
     stopped = running and (not job or job['Status'] not in metadata_jobs.UNFINISHED)
     label = (sources.source_named(state['Source']) or _source()).label
     left = authors.get(QUEUED, 0)
+    hold = _source().state()
+    waiting = running and bool(job) and job['Status'] in (metadata_jobs.WAITING, metadata_jobs.ATTENTION)
+    reason = job['Reason'] if job and state['Step'] in ACTIVE else ''
     return {
         'step': state['Step'], 'paused': bool(state['Paused']) or stopped, 'source': label,
-        'problem': problem(), 'reason': job['Reason'] if job and state['Step'] in ACTIVE else '',
+        'problem': problem(), 'reason': reason or ('' if hold.problem else hold.message),
+        'held': waiting or bool(hold.message and not hold.unset),
         'backup': os.path.basename(state['Backup'] or ''),
         'authors': sum(authors.values()), 'done': sum(authors.values()) - left, 'failed': authors.get(FAILED, 0),
         'books': {name: books.get(name, 0) for name in (MATCHED, UNCERTAIN, UNMATCHED)},

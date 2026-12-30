@@ -91,6 +91,12 @@ def notices():
     return [one.message for one in states if one.message and not one.unset]
 
 
+def end_holds():
+    """ Forget every pause and rejected key, because an admin says it's worth trying again """
+    for source in SOURCES:
+        source.end_hold()
+
+
 def for_authors():
     """ The source that will be asked for the books of a new author """
     for source in in_order():

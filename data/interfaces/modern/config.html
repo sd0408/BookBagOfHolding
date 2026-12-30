@@ -14,25 +14,25 @@
 <%def name="styleIncludes()">
 /* Comprehensive Bootstrap overrides for modern theme */
 
-/* Define fallback colors in case CSS vars aren't available */
+/* The colors that this page uses, from the modern theme */
 :root {
-    --cfg-bg: #f8fafc;
-    --cfg-card: #ffffff;
-    --cfg-text: #1e293b;
-    --cfg-text-light: #64748b;
-    --cfg-border: #e2e8f0;
-    --cfg-input-bg: #ffffff;
-    --cfg-primary: #6366f1;
-    --cfg-primary-hover: #4f46e5;
-    --cfg-sidebar: #f1f5f9;
-    --cfg-error: #ef4444;
-    --cfg-warning: #f59e0b;
+    --bg: var(--ll-background);
+    --card: var(--ll-surface);
+    --text: var(--ll-text);
+    --text-light: var(--ll-text-light);
+    --border: var(--ll-border);
+    --primary: var(--ll-primary);
+    --primary-hover: var(--ll-primary-hover);
+    --primary-light: var(--ll-primary-light);
+    --sidebar: var(--ll-surface-hover);
+    --error: var(--ll-error);
+    --warning: var(--ll-warning-dark);  /* white text has to be readable on it */
 }
 
 /* Base elements */
 body {
-    background: var(--bg, var(--cfg-bg)) !important;
-    color: var(--text, var(--cfg-text)) !important;
+    background: var(--bg) !important;
+    color: var(--text) !important;
 }
 
 .ll-main-content {
@@ -346,7 +346,7 @@ input[type="checkbox"] {
 
 /* Make sure text is readable */
 p, span, div, a {
-    color: var(--text);
+    color: inherit;
 }
 
 a {
@@ -354,7 +354,7 @@ a {
 }
 
 a:hover {
-    color: var(--primary-hover);
+    color: inherit;
 }
 
 /* Mark element */
@@ -2443,6 +2443,7 @@ mark {
 </form>
 </%def>
 <%def name="javascriptIncludes()">
+  <script src="js/bootbox.min.js"></script>
   <script type="text/javascript">
     function initThisPage()
 
@@ -2761,7 +2762,7 @@ mark {
                         prompt: {
                             label: "Clear Blocklist",
                             className: 'btn-danger',
-                            callback: function(result){ $.get("clearblocked", function(e) {}); }
+                            callback: function(result){ $.post("clearblocked").done(function(text) { bootbox.alert(text); }).fail(function() { bootbox.alert('Only admins can clear blocked providers.'); }); }
                         },
                         primary: {
                             label: "Close",
