@@ -653,7 +653,7 @@ class Api(object):
         for item in sys.modules:
             data = str(sys.modules[item]).replace('<', '').replace('>', '')
             for libname in ['apscheduler', 'bs4', 'cherrypy_cors', 'feedparser', 'fuzzywuzzy', 'html5lib',
-                            'httplib2', 'magic', 'mobi', 'requests', 'rfeed', 'tinytag',
+                            'magic', 'mobi', 'requests', 'rfeed', 'tinytag',
                             'unrar', 'webencodings']:
                 if libname in data and 'dist-packages' in data:
                     lst.append("%s: %s" % (item, data))

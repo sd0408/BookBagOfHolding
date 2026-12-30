@@ -50,7 +50,7 @@ pytest.ini
 
 # Development files
 requirements-dev.txt
-pyproject.toml
+browser_tests/
 setup.py
 setup.cfg
 .flake8

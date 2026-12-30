@@ -570,6 +570,10 @@ We welcome contributions! Here's how to get started.
    pip install -e ".[dev]"
    ```
 
+   To get the same library versions as the Docker image, install [uv](https://docs.astral.sh/uv/) and run
+   `uv sync --extra dev` instead. The versions are in `uv.lock`. After you change the dependencies in
+   `pyproject.toml`, run `uv lock` and commit both files.
+
 4. **Run the test suite**
    ```bash
    python -m pytest bookbagofholding/unittests/
@@ -608,6 +612,18 @@ python -m pytest bookbagofholding/unittests/test_api.py
 
 # Run tests matching pattern
 python -m pytest -k "test_author"
+```
+
+Every pull request also runs two larger tests. The browser tests open every page and look for script errors, and the
+Docker test builds the image, starts it and converts a book:
+
+```bash
+# Browser tests
+pip install -e ".[browser]" && playwright install chromium-headless-shell
+python -m pytest browser_tests/
+
+# Docker test
+docker build -t bookbagofholding:test . && scripts/test_docker_image.sh bookbagofholding:test
 ```
 
 ### Pull Request Guidelines
