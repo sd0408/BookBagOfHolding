@@ -231,6 +231,20 @@ def test_find(old_library):
 
 # THE PAGE FOR ADMINS ##############################################
 
+def test_questions(db):
+    for bookid, status in (('b1', 'Skipped'), ('b2', 'Open')):
+        have(db, bookid, bookid, AudioStatus=status)
+        for sourceid in (bookid + '1', bookid + '2'):
+            identity.ask(db, book('hc:' + sourceid, sourceid), 'a1', bookid, 'Similar')
+    questions, total = identity.reviews()
+    assert total == 4 and [row['BookID'] for row in questions] == ['b2', 'b2', 'b1', 'b1']  # what we own is first
+    assert [row['Owned'] for row in questions] == [1, 1, 0, 0]
+    assert identity.question(db, 'b1', 'hc:b12')['SourceTitle'] == 'b12'
+    identity.decide(identity.question(db, 'b1', 'hc:b12')['ReviewID'], identity.DIFFERENT)
+    assert identity.question(db, 'b1', 'hc:b12')['SourceTitle'] == 'b11'
+    assert identity.question(db, 'b3', '') == {}
+
+
 @pytest.fixture
 def web(old_library):
     refresh(*NEW)

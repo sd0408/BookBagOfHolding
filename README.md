@@ -254,8 +254,10 @@ author in total, so with the 5,000 requests a day that Hardcover allows, a libra
 more than a day for the check. The backup contains your user accounts, so keep it private. You can delete it when
 you no longer need to undo.
 
-If BookBagOfHolding isn't sure that a book is one you have, it doesn't add it. Admins can answer under
-**Activity → Book Matches**.
+If BookBagOfHolding isn't sure that a book is one you have, it doesn't add it. Admins can answer
+**Same book** or **Different book** under **Activity → Book Matches**, or in the report of the Library Update page under
+**Books to review**. The books that you have are first. **Same book** links the two, and the details are updated with the next
+update of the author. **Different book** keeps your book as it is, and adds the other one as Skipped.
 
 #### Google Books API (Optional)
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
