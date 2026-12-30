@@ -179,6 +179,10 @@ sudo dnf install file-libs unrar
    pip install -e .
    ```
 
+   The new pages are optional here. Without them Bookbag shows the old version of every page. To build them, install
+   [Node.js](https://nodejs.org/) 22 or newer and run `npm ci && npm run build` in the `frontend` folder. The Docker
+   image already has them.
+
 4. **Run the application**
    ```bash
    python BookBagOfHolding.py
@@ -375,7 +379,7 @@ The web interface provides full control over BookBagOfHolding:
 
 | Page | Description |
 |------|-------------|
-| **Dashboard** | Overview of library stats and recent activity |
+| **Home** | What needs you, running downloads, the newest books and library stats |
 | **Authors** | Browse and manage followed authors |
 | **Books** | View all books, filter by status |
 | **Magazines** | Manage magazine subscriptions |
@@ -383,6 +387,18 @@ The web interface provides full control over BookBagOfHolding:
 | **Wanted** | Queue of books to download |
 | **History** | Download history |
 | **Config** | All settings |
+
+#### New and Old Pages
+
+The web interface is being rebuilt, a few pages at a time. A page changes to its new version for everyone when you
+install the release that has it. So far that is **Home**, and the menu leads to the old pages for everything else.
+
+- To see the old version of a page, use the link at the bottom of it. This only changes that page, in that browser.
+  The old page has a link back to the new one.
+- To set a page back to the old version for everyone, sign in as an admin and open **New pages**, in the menu under
+  **More pages**. The same page switches it on again.
+- The new pages have a light and a dark look. By default they do the same as your device, and you can choose one in the
+  menu under the first letter of your name.
 
 #### Adding Authors
 1. Navigate to **Authors** → **Add Author**
@@ -601,6 +617,18 @@ We welcome contributions! Here's how to get started.
    python -m pytest bookbagofholding/unittests/
    ```
 
+5. **Work on the new pages (optional)**
+
+   They are in `frontend/`, and use Next.js, React and Tailwind CSS. Start Bookbag, and then:
+   ```bash
+   cd frontend
+   npm ci
+   npm run dev      # shows your changes at http://localhost:3000/home, with the data of Bookbag at port 5299
+   npm test
+   npm run build    # makes the files that Bookbag itself sends, in data/frontend
+   ```
+   Set `BOOKBAG_URL` if Bookbag has another address.
+
 ### Code Style
 
 - Follow PEP 8 guidelines
@@ -640,7 +668,8 @@ Every pull request also runs two larger tests. The browser tests open every page
 Docker test builds the image, starts it and converts a book:
 
 ```bash
-# Browser tests
+# Browser tests. Build the new pages first, or the tests for them are skipped
+(cd frontend && npm ci && npm run build)
 pip install -e ".[browser]" && playwright install chromium-headless-shell
 python -m pytest browser_tests/
 
@@ -718,6 +747,7 @@ BookBagOfHolding/
 │   ├── js/                      # JavaScript
 │   └── images/                  # UI assets
 │
+├── frontend/                    # The new pages (Next.js, React, Tailwind CSS)
 ├── docker/                      # Docker configuration
 ├── init/                        # Service init scripts
 └── examples/                    # Example scripts
@@ -811,6 +841,7 @@ BookBagOfHolding also builds on the work of many other open-source projects:
 
 - [CherryPy](https://cherrypy.dev/) - Web framework
 - [Mako](https://www.makotemplates.org/) - Template engine
+- [Next.js](https://nextjs.org/), [React](https://react.dev/), [Tailwind CSS](https://tailwindcss.com/) and [TanStack Query](https://tanstack.com/query) - The new pages
 - [Bootstrap](https://getbootstrap.com/) - UI framework
 - [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) - Fuzzy string matching
 - [APScheduler](https://apscheduler.readthedocs.io/) - Job scheduling

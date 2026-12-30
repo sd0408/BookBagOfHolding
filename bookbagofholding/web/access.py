@@ -26,6 +26,7 @@ BROWSE = Permission.EBOOK | Permission.AUDIO
 PUBLIC = {
     'index', 'home', 'setup', 'setupComplete', 'user_login', 'logout', 'forgotPassword', 'resetPassword',
     'doResetPassword',
+    'frontend',  # scripts and styles, which are the same for everyone
     'api',  # needs a key, see check_api
     'rssFeed', 'serveBook', 'serveAudio', 'serveIssue', 'serveItem',  # have the ID of a user in the address
 }
@@ -34,6 +35,7 @@ PUBLIC = {
 SIGNED_IN = {
     'profile', 'user_update', 'generateUserApiKey', 'revokeUserApiKey', 'revokeSession', 'revokeAllSessions',
     'metadataQueue', 'getMetadataQueue', 'user_contact',
+    'dataSession', 'dataHome', 'switchPage',
 }
 
 # Users who have at least one of these permissions
@@ -56,7 +58,7 @@ PERMISSIONS = {
     Permission.EDIT: {'editAuthor', 'authorUpdate', 'editBook', 'bookUpdate'},
     Permission.HISTORY: {
         'history', 'getHistory', 'dlinfo', 'showdownloads', 'activeDownloads', 'getActiveDownloads', 'blocklist',
-        'getBlocklist'},
+        'getBlocklist', 'dataDownloads'},
     Permission.MANAGE_BOOKS: {'manage', 'unmatchedFiles', 'getUnmatchedFiles', 'searchBooksForMatch'},
     Permission.LOGS: {'logs', 'getLog', 'clearLog', 'saveLog', 'toggleLog'},
     Permission.CONFIG: {

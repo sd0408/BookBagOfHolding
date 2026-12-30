@@ -58,6 +58,8 @@ from bookbagofholding.opds import OPDS
 from bookbagofholding.bookrename import nameVars
 from bookbagofholding.deluge_client import DelugeRPCClient
 from bookbagofholding.web.access import failed_logins
+from bookbagofholding.web.data import DataHandlers
+from bookbagofholding.web.pages import built, switchable
 from mako import exceptions
 from mako.lookup import TemplateLookup
 
@@ -212,7 +214,7 @@ def admin_only(handler):
 
 
 # noinspection PyProtectedMember
-class WebInterface(object):
+class WebInterface(DataHandlers):
     # Checks who is calling before any handler runs. See web/access.py for who may use what
     _cp_config = {'tools.access.on': True}
 
@@ -221,6 +223,7 @@ class WebInterface(object):
         raise cherrypy.HTTPRedirect("home")
 
     @cherrypy.expose
+    @switchable
     def home(self):
         # Show dashboard with statistics
         return self._serve_dashboard()
@@ -1159,7 +1162,8 @@ class WebInterface(object):
             "status_list": status_list,
             "namevars": nameVars('test'),
         }
-        return serve_template(templatename="config.html", title="Settings", config=config)
+        return serve_template(templatename="config.html", title="Settings", config=config,
+                              new_pages=built('pageVersions') and self.is_admin())
 
     @cherrypy.expose
     def configUpdate(self, **kwargs):

@@ -15,7 +15,8 @@
 
 
 """
-Opens every page in a browser, and fails if a script on it fails or a table doesn't load.
+Opens every old page in a browser, and fails if a script on it fails or a table doesn't load.
+The new pages are in test_new_pages.py.
 """
 
 import re
@@ -23,7 +24,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import AUTHORS, BOOKS_PER_AUTHOR
+from conftest import AUTHORS, BOOKS_PER_AUTHOR, MENU
 
 BOOKS = AUTHORS * BOOKS_PER_AUTHOR
 WANTED = AUTHORS * 3
@@ -33,6 +34,7 @@ KNOWN_PROBLEMS = {'authors': ['jQuery is not defined']}
 
 PAGES = ['home', 'authors', 'activeDownloads', 'config', 'metadataQueue', 'bookMatches', 'libraryUpdate',
          'libraryCleanup', 'bulkAddAuthors', 'profile', 'searchForAuthor', 'userAdmin']
+HAVE_NEW_VERSION = ['home']
 
 # How many rows each table has in total
 TABLES = {'books': BOOKS, 'audio': BOOKS, 'manage': WANTED, 'authorPage?AuthorID=author1': BOOKS_PER_AUTHOR,
@@ -46,11 +48,15 @@ def problems(page, name):
 
 @pytest.mark.parametrize('name', PAGES)
 def test_page(server, page, name):
+    if name in HAVE_NEW_VERSION:
+        page.goto(server + 'switchPage?version=old&page=' + name)
     response = page.goto(server + name)
     page.wait_for_timeout(500)  # for the scripts that run after the page has loaded
     assert response.status == 200
     assert page.locator('#sidebar').count() == 1, 'this is not a page of the application'
     assert problems(page, name) == []
+    if name in HAVE_NEW_VERSION:
+        page.goto(server + 'switchPage?version=new&page=' + name)
 
 
 @pytest.mark.parametrize('name', TABLES)
@@ -105,7 +111,7 @@ def test_password_reset_link(server, page, context):
         page.fill('#username', 'reader')
         page.fill('#password', 'new-password')
         page.click('button[type=submit]')
-        page.locator('#sidebar').wait_for()
+        page.locator(MENU).first.wait_for()
 
         # a guest can browse, but not open the settings
         page.on('pageerror', lambda e: page.problems.append(str(e)))

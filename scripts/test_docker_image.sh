@@ -27,6 +27,12 @@ for _ in $(seq 60); do
 done
 [ -n "$ready" ] || fail "the setup page did not appear"
 
+echo "Checking that the new pages are in the image"
+docker exec "$name" sh -c '
+  cd /app/bookbagofholding/data/frontend && test -f home.html &&
+  file=$(find _next/static -name "*.js" | head -1) &&
+  curl -sf "http://localhost:5299/frontend/$file" | grep -q .' || fail "the new pages are missing"
+
 starts=$(docker logs "$name" 2>&1 | grep -c "Starting BookBagOfHolding..." || true)
 [ "$starts" = 1 ] || fail "the application started $starts times"
 

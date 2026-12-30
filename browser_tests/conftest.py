@@ -33,6 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USERNAME, PASSWORD = 'tester', 'browser-tests'
 AUTHORS = 3
 BOOKS_PER_AUTHOR = 5
+MENU = '#sidebar, nav[aria-label=Main]'  # of the old and the new pages
 
 
 def free_port():
@@ -122,7 +123,7 @@ def context(server):
         page.fill('#username', USERNAME)
         page.fill('#password', PASSWORD)
         page.click('button[type=submit]')
-        page.locator('#sidebar').wait_for()
+        page.locator(MENU).first.wait_for()
         page.close()
         yield context
         browser.close()

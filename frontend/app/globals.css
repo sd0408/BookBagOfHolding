@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+/* The class is set by the script in layout.tsx, before anything is drawn */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f3f6f5;
+  --surface: #ffffff;
+  --sunk: #eaefed;
+  --ink: #14211f;
+  --muted: #53625e;
+  --line: #dae2df;
+  --rail: #10312d;
+  --rail-ink: #c9dcd7;
+  --rail-on: #1f4b45;
+  --primary: #0b6e65;
+  --on-primary: #ffffff;
+  --soft: #dcefeb;
+  --soft-ink: #0a5a53;
+  --warn: #fbe9c6;
+  --warn-ink: #7a4900;
+  --bad: #fae1de;
+  --bad-ink: #98251c;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0d1614;
+  --surface: #15211e;
+  --sunk: #1d2c28;
+  --ink: #e8f0ed;
+  --muted: #a0b3ad;
+  --line: #2a3b36;
+  --rail: #091110;
+  --rail-ink: #b3c7c1;
+  --rail-on: #1b3631;
+  --primary: #5cc9b8;
+  --on-primary: #06231f;
+  --soft: #17403a;
+  --soft-ink: #9be3d7;
+  --warn: #46340f;
+  --warn-ink: #f6cf85;
+  --bad: #4b1f1b;
+  --bad-ink: #f8b4ac;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunk: var(--sunk);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-rail: var(--rail);
+  --color-rail-ink: var(--rail-ink);
+  --color-rail-on: var(--rail-on);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-soft: var(--soft);
+  --color-soft-ink: var(--soft-ink);
+  --color-warn: var(--warn);
+  --color-warn-ink: var(--warn-ink);
+  --color-bad: var(--bad);
+  --color-bad-ink: var(--bad-ink);
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Inter Variable", sans-serif;
+}
+
+/* Every link loads a whole page, because the server decides which version to show. This keeps the change smooth */
+@view-transition {
+  navigation: auto;
+}
+
+@layer base {
+  body {
+    @apply bg-bg font-sans text-[15px] text-ink antialiased;
+  }
+  button,
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*) {
+      animation: none !important;
+    }
+  }
+}
