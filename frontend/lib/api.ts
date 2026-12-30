@@ -31,8 +31,8 @@ async function request<T>(name: string, init?: RequestInit): Promise<T> {
 
 export const read = <T>(name: string) => request<T>(name);
 
-export const change = <T>(name: string, values: Record<string, string>) =>
-  request<T>(name, { method: "POST", body: new URLSearchParams(values) });
+export const change = <T>(name: string, values: Record<string, string> | FormData) =>
+  request<T>(name, { method: "POST", body: values instanceof FormData ? values : new URLSearchParams(values) });
 
 export type Session = {
   name: string;
@@ -74,3 +74,102 @@ export type Downloads = { downloads: Download[]; total: number };
 
 export type PageSwitch = { name: string; title: string; new: boolean; ready: boolean };
 export type PageSwitches = { pages: PageSwitch[] };
+
+export type KindName = "ebook" | "audiobook";
+export type State = "have" | "wanted" | "downloading" | "skipped" | "ignored";
+export type LastSearch = { time: number; result: "downloaded" | "failed" | "rejected" | "nothing"; found: number };
+
+export type Book = {
+  id: string;
+  title: string;
+  subtitle: string;
+  author: string;
+  authorId: string;
+  cover: string;
+  released: string;
+  rating: number;
+  pages: number;
+  language: string;
+  genre: string;
+  series: string;
+  added: string;
+  /** Only the kinds that this person may see */
+  states: Partial<Record<KindName, State>>;
+};
+export type BookList = { total: number; books: Book[] };
+export type SavedView = { name: string; query: string };
+export type BookChoices = {
+  counts: { library: number; wanted: number; all: number };
+  languages: string[];
+  genres: string[];
+  views: SavedView[];
+};
+
+export type Format = {
+  kind: KindName;
+  state: State;
+  searching: boolean;
+  added: string;
+  /** The types of an eBook, or the names of the parts of an audiobook */
+  files: string[];
+  path: string;
+  lastSearch: LastSearch | null;
+};
+export type BookEvent = { date: string; kind: KindName; title: string; provider: string; status: string; reason: string };
+export type BookDetail = Omit<Book, "states" | "added" | "series"> & {
+  publisher: string;
+  isbn: string;
+  link: string;
+  description: string;
+  series: { name: string; number: string }[];
+  seriesDisplay: string;
+  reading: "" | "toread" | "read";
+  formats: Format[];
+  history: BookEvent[];
+};
+
+export type WantedBook = Pick<Book, "id" | "title" | "author" | "authorId" | "cover" | "released"> & {
+  kind: KindName;
+  state: State;
+  searching: boolean;
+  lastSearch: LastSearch | null;
+};
+export type WantedList = {
+  total: number;
+  counts: Partial<Record<KindName, number>>;
+  /** In how many seconds the next scheduled search starts */
+  nextSearch: number | null;
+  searchingAll: boolean;
+  providers: boolean;
+  books: WantedBook[];
+};
+
+export type Release = {
+  title: string;
+  provider: string;
+  mode: string;
+  url: string;
+  size: number;
+  date: string;
+  score: number;
+  /** Why Bookbag would not take it by itself, or empty */
+  problem: string;
+  blocked: boolean;
+};
+
+export type BookEdit = {
+  title: string;
+  subtitle: string;
+  author: string;
+  released: string;
+  series: string;
+  number: string;
+  genre: string;
+  language: string;
+  description: string;
+  keep: boolean;
+  cover: string;
+  authors: string[];
+  allSeries: string[];
+};
+export type OtherCover = { source: string; label: string; link: string };

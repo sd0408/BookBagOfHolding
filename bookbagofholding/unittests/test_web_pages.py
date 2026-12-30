@@ -78,7 +78,8 @@ def test_every_page_starts_with_the_new_version(site):
 
 def test_the_admin_sets_a_page_back_for_everyone(site):
     answer = ask(site, '/dataSetPage?name=home&version=old', **POST)
-    assert answer == {'pages': [{'name': 'home', 'title': 'Home', 'new': False, 'ready': True}]}
+    assert answer['pages'][0] == {'name': 'home', 'title': 'Home', 'new': False, 'ready': True}
+    assert all(page['new'] for page in answer['pages'][1:])
     assert bookbagofholding.CONFIG['OLD_PAGES'] == 'home'
     for role in site.users:
         assert not is_new(site.get('/home', role)), role

@@ -58,8 +58,9 @@ from bookbagofholding.opds import OPDS
 from bookbagofholding.bookrename import nameVars
 from bookbagofholding.deluge_client import DelugeRPCClient
 from bookbagofholding.web.access import failed_logins
+from bookbagofholding.web.book_data import BookHandlers
 from bookbagofholding.web.data import DataHandlers
-from bookbagofholding.web.pages import built, switchable
+from bookbagofholding.web.pages import built, page_file, switchable
 from mako import exceptions
 from mako.lookup import TemplateLookup
 
@@ -214,7 +215,7 @@ def admin_only(handler):
 
 
 # noinspection PyProtectedMember
-class WebInterface(DataHandlers):
+class WebInterface(DataHandlers, BookHandlers):
     # Checks who is calling before any handler runs. See web/access.py for who may use what
     _cp_config = {'tools.access.on': True}
 
@@ -1852,49 +1853,56 @@ class WebInterface(DataHandlers):
         count = bookbagofholding.USE_NZB() + bookbagofholding.USE_TOR() + bookbagofholding.USE_RSS() + bookbagofholding.USE_DIRECT()
         return "Searching %s providers, please wait..." % count
 
+    @staticmethod
+    def snatch(bookid, mode, provider, url, size, library):
+        """ Sends a release to a download app. Returns whether that worked, and what went wrong """
+        logger.debug("snatch bookid %s mode=%s from %s url=[%s]" % (bookid, mode, provider, url))
+        myDB = database.DBConnection()
+        bookdata = myDB.match('SELECT BookName from books WHERE BookID=?', (bookid,))
+        size_temp = check_int(size, 1000)  # Need to cater for when this is NONE (Issue 35)
+        size = round(float(size_temp) / 1048576, 2)
+        controlValueDict = {"NZBurl": url}
+        newValueDict = {
+            "NZBprov": provider,
+            "BookID": bookid,
+            "NZBdate": now(),  # when we asked for it
+            "NZBsize": size,
+            "NZBtitle": bookdata["BookName"],
+            "NZBmode": mode,
+            "AuxInfo": library,
+            "Status": "Snatched"
+        }
+        myDB.upsert("wanted", newValueDict, controlValueDict)
+        if mode == 'direct':
+            snatch, res = DirectDownloadMethod(bookid, bookdata["BookName"], url, library)
+        elif mode in ["torznab", "torrent", "magnet"]:
+            snatch, res = TORDownloadMethod(bookid, bookdata["BookName"], url, library)
+        elif mode == 'nzb':
+            snatch, res = NZBDownloadMethod(bookid, bookdata["BookName"], url, library)
+        else:
+            res = 'Unhandled NZBmode [%s] for %s' % (mode, url)
+            logger.error(res)
+            snatch = False
+        if snatch:
+            logger.info('Downloading %s %s from %s' % (library, bookdata["BookName"], provider))
+            scheduleJob(action='Start', target='PostProcessor')
+        else:
+            myDB.action('UPDATE wanted SET status="Failed",DLResult=? WHERE NZBurl=?', (res, url))
+            # Add to blacklist if BLACKLIST_FAILED is enabled
+            if bookbagofholding.CONFIG['BLACKLIST_FAILED']:
+                add_to_blacklist(url, bookdata["BookName"], provider, bookid, library, 'Failed')
+        return bool(snatch), res
+
     @cherrypy.expose
     def snatchBook(self, bookid=None, mode=None, provider=None, url=None, size=None, library=None, redirect=None, referrer=None):
         # Decode URL if it was URL-encoded by the browser
         if url:
             url = unquote_plus(url)
-        logger.debug("snatch bookid %s mode=%s from %s url=[%s]" % (bookid, mode, provider, url))
         myDB = database.DBConnection()
-        bookdata = myDB.match('SELECT AuthorID, BookName from books WHERE BookID=?', (bookid,))
+        bookdata = myDB.match('SELECT AuthorID from books WHERE BookID=?', (bookid,))
         if bookdata:
-            size_temp = check_int(size, 1000)  # Need to cater for when this is NONE (Issue 35)
-            size = round(float(size_temp) / 1048576, 2)
-            controlValueDict = {"NZBurl": url}
-            newValueDict = {
-                "NZBprov": provider,
-                "BookID": bookid,
-                "NZBdate": now(),  # when we asked for it
-                "NZBsize": size,
-                "NZBtitle": bookdata["BookName"],
-                "NZBmode": mode,
-                "AuxInfo": library,
-                "Status": "Snatched"
-            }
-            myDB.upsert("wanted", newValueDict, controlValueDict)
             AuthorID = bookdata["AuthorID"]
-            # bookname = '%s LL.(%s)' % (bookdata["BookName"], bookid)
-            if mode == 'direct':
-                snatch, res = DirectDownloadMethod(bookid, bookdata["BookName"], url, library)
-            elif mode in ["torznab", "torrent", "magnet"]:
-                snatch, res = TORDownloadMethod(bookid, bookdata["BookName"], url, library)
-            elif mode == 'nzb':
-                snatch, res = NZBDownloadMethod(bookid, bookdata["BookName"], url, library)
-            else:
-                res = 'Unhandled NZBmode [%s] for %s' % (mode, url)
-                logger.error(res)
-                snatch = False
-            if snatch:
-                logger.info('Downloading %s %s from %s' % (library, bookdata["BookName"], provider))
-                scheduleJob(action='Start', target='PostProcessor')
-            else:
-                myDB.action('UPDATE wanted SET status="Failed",DLResult=? WHERE NZBurl=?', (res, url))
-                # Add to blacklist if BLACKLIST_FAILED is enabled
-                if bookbagofholding.CONFIG['BLACKLIST_FAILED']:
-                    add_to_blacklist(url, bookdata["BookName"], provider, bookid, library, 'Failed')
+            self.snatch(bookid, mode, provider, url, size, library)
             # Redirect based on where the user came from
             if redirect == 'interactive':
                 redirect_url = "interactiveSearch?bookid=%s&library=%s" % (bookid, library)
@@ -1907,6 +1915,7 @@ class WebInterface(DataHandlers):
             raise cherrypy.HTTPRedirect("home")
 
     @cherrypy.expose
+    @switchable
     def interactiveSearch(self, bookid=None, library=None, referrer=None):
         """
         Display interactive search page for a book.
@@ -2088,6 +2097,7 @@ class WebInterface(DataHandlers):
                               languages=languages, booklang=BookLang, user=user)
 
     @cherrypy.expose
+    @switchable
     def books(self, BookLang=None):
         cookie = cherrypy.request.cookie
         if cookie and 'll_uid' in list(cookie.keys()):
@@ -2125,10 +2135,10 @@ class WebInterface(DataHandlers):
                 perm = bookbagofholding.perm_admin
             else:
                 perm = 0
-                cookie = cherrypy.request.cookie
-                if cookie and 'll_uid' in list(cookie.keys()):
+                userid = self.requester()
+                if userid:
                     res = myDB.match('SELECT UserName,ToRead,HaveRead,Perms from users where UserID=?',
-                                     (cookie['ll_uid'].value,))
+                                     (userid,))
                     if res:
                         perm = check_int(res['Perms'], 0)
                         ToRead = getList(res['ToRead'])
@@ -2136,7 +2146,7 @@ class WebInterface(DataHandlers):
 
                         if bookbagofholding.LOGLEVEL & bookbagofholding.log_serverside:
                             logger.debug("getBooks userid %s read %s,%s" % (
-                                cookie['ll_uid'].value, len(ToRead), len(HaveRead)))
+                                userid, len(ToRead), len(HaveRead)))
 
             cmd = 'SELECT bookimg,authorname,bookname,bookrate,bookdate,books.status,bookid,booklang,'
             cmd += 'booksub,booklink,workpage,books.authorid,booklibrary,audiostatus,audiolibrary,'
@@ -2151,9 +2161,11 @@ class WebInterface(DataHandlers):
             args = []
             if kwargs['source'] == "Manage":
                 if kwargs['whichStatus'] == 'ToRead':
-                    cmd += ' and books.bookID in (' + ', '.join(ToRead) + ')'
+                    cmd += ' and books.bookID in (%s)' % ', '.join('?' * len(ToRead))
+                    args += ToRead
                 elif kwargs['whichStatus'] == 'Read':
-                    cmd += ' and books.bookID in (' + ', '.join(HaveRead) + ')'
+                    cmd += ' and books.bookID in (%s)' % ', '.join('?' * len(HaveRead))
+                    args += HaveRead
                 else:
                     cmd += ' and ' + status_type + '="' + kwargs['whichStatus'] + '"'
 
@@ -2443,10 +2455,10 @@ class WebInterface(DataHandlers):
         self.label_thread('REQUEST_BOOK')
         prefix = ''
         title = 'Request Error'
-        cookie = cherrypy.request.cookie
-        if cookie and 'll_uid' in list(cookie.keys()):
+        userid = self.requester()
+        if userid:
             myDB = database.DBConnection()
-            res = myDB.match('SELECT Name,UserName,UserID,Email from users where UserID=?', (cookie['ll_uid'].value,))
+            res = myDB.match('SELECT Name,UserName,UserID,Email from users where UserID=?', (userid,))
             if res:
                 cmd = 'SELECT BookFile,AudioFile,AuthorName,BookName from books,authors WHERE BookID=?'
                 cmd += ' and books.AuthorID = authors.AuthorID'
@@ -2566,10 +2578,10 @@ class WebInterface(DataHandlers):
         else:
             perm = 0
             preftype = ''
-            cookie = cherrypy.request.cookie
-            if cookie and 'll_uid' in list(cookie.keys()):
+            userid = self.requester()
+            if userid:
                 res = myDB.match('SELECT UserName,Perms,BookType from users where UserID=?',
-                                 (cookie['ll_uid'].value,))
+                                 (userid,))
                 if res:
                     perm = check_int(res['Perms'], 0)
                     preftype = res['BookType']
@@ -2608,22 +2620,7 @@ class WebInterface(DataHandlers):
                             if cnt <= 1:
                                 logger.debug('Opening %s %s' % (library, bookfile))
                                 return self.send_file(bookfile, name="Audiobook %s" % bookName)
-                            else:
-                                msg = "Please select which part to download"
-                                item = 1
-                                partlist = ''
-                                while item <= cnt:
-                                    if partlist:
-                                        partlist += ' '
-                                    partlist += str(item)
-                                    item += 1
-                                    partlist += ' zip'
-                                safetitle = bookName.replace('&', '&amp;').replace("'", "")
-
-                            return serve_template(templatename="choosetype.html", prefix="AudioBook",
-                                                  title=safetitle, pop_message=msg,
-                                                  pop_types=partlist, bookid=bookid,
-                                                  valid=getList(partlist.replace(' ', ',')))
+                            raise cherrypy.HTTPRedirect('book?BookID=' + quote_plus(bookid))
                         else:
                             logger.debug('Opening %s %s' % (library, bookfile))
                             return self.send_file(bookfile, name="Audiobook %s" % bookName)
@@ -2642,28 +2639,9 @@ class WebInterface(DataHandlers):
                             if preftype in types:
                                 bookfile = basename + '.' + preftype
                             else:
-                                msg = "%s<br> Not available as %s, only " % (bookName, preftype)
-                                typestr = ''
-                                for item in types:
-                                    if typestr:
-                                        typestr += ' '
-                                    typestr += item
-                                msg += typestr
-                                return serve_template(templatename="choosetype.html", prefix="",
-                                                      title="Not Available", pop_message=msg,
-                                                      pop_types=typestr, bookid=bookid,
-                                                      valid=getList(bookbagofholding.CONFIG['EBOOK_TYPE']))
+                                raise cherrypy.HTTPRedirect('book?BookID=' + quote_plus(bookid))
                         elif len(types) > 1:
-                            msg = "Please select format to download"
-                            typestr = ''
-                            for item in types:
-                                if typestr:
-                                    typestr += ' '
-                                typestr += item
-                            return serve_template(templatename="choosetype.html", prefix="",
-                                                  title="Choose Type", pop_message=msg,
-                                                  pop_types=typestr, bookid=bookid,
-                                                  valid=getList(bookbagofholding.CONFIG['EBOOK_TYPE']))
+                            raise cherrypy.HTTPRedirect('book?BookID=' + quote_plus(bookid))
 
                         logger.debug('Opening %s %s' % (library, bookfile))
                         return self.send_file(bookfile, name="eBook %s" % bookName)
@@ -2807,6 +2785,8 @@ class WebInterface(DataHandlers):
 
     @cherrypy.expose
     def editBook(self, bookid=None):
+        if built('editBook'):
+            return page_file('editBook')
         cherrypy.response.headers['Cache-Control'] = "max-age=0,no-cache,no-store"
         self.label_thread('EDIT_BOOK')
         myDB = database.DBConnection()
@@ -2979,10 +2959,10 @@ class WebInterface(DataHandlers):
         if action:
             for bookid in args:
                 if action in ["Unread", "Read", "ToRead"]:
-                    cookie = cherrypy.request.cookie
-                    if cookie and 'll_uid' in list(cookie.keys()):
+                    userid = self.requester()
+                    if userid:
                         res = myDB.match('SELECT ToRead,HaveRead from users where UserID=?',
-                                         (cookie['ll_uid'].value,))
+                                         (userid,))
                         if res:
                             ToRead = getList(res['ToRead'])
                             HaveRead = getList(res['HaveRead'])
@@ -3008,7 +2988,7 @@ class WebInterface(DataHandlers):
                             ToRead = list(set(ToRead))
                             HaveRead = list(set(HaveRead))
                             myDB.action('UPDATE users SET ToRead=?,HaveRead=? WHERE UserID=?',
-                                        (', '.join(ToRead), ', '.join(HaveRead), cookie['ll_uid'].value))
+                                        (', '.join(ToRead), ', '.join(HaveRead), userid))
 
                 elif action in ["Wanted", "Have", "Ignored", "Skipped"]:
                     bookdata = myDB.match('SELECT AuthorID,BookName from books WHERE BookID=?', (bookid,))
@@ -4073,9 +4053,8 @@ class WebInterface(DataHandlers):
             msg = 'Calibre Sync is already running'
         else:
             self.label_thread('CalSync')
-            cookie = cherrypy.request.cookie
-            if cookie and 'll_uid' in list(cookie.keys()):
-                userid = cookie['ll_uid'].value
+            userid = self.requester()
+            if userid:
                 msg = syncCalibreList(userid=userid)
                 self.label_thread('WEBSERVER')
             else:
@@ -4141,6 +4120,7 @@ class WebInterface(DataHandlers):
         raise cherrypy.HTTPRedirect(source)
 
     @cherrypy.expose
+    @switchable
     def manage(self, whichStatus=None, **kwargs):
         library = 'eBook'
         if 'library' in kwargs:
@@ -4814,22 +4794,6 @@ class WebInterface(DataHandlers):
 
     @staticmethod
     def send_file(basefile, name=None):
-        if bookbagofholding.CONFIG['USER_ACCOUNTS']:
-            myDB = database.DBConnection()
-            cookie = cherrypy.request.cookie
-            if cookie and 'll_uid' in list(cookie.keys()):
-                res = myDB.match('SELECT SendTo from users where UserID=?', (cookie['ll_uid'].value,))
-                if res and res['SendTo']:
-                    fsize = check_int(os.path.getsize(basefile), 0)
-                    if fsize > 20000000:
-                        msg = '%s is too large (%s) to email' % (os.path.split(basefile)[1], fsize)
-                        logger.debug(msg)
-                    else:
-                        msg = "Email notifications are not configured"
-                        logger.debug(msg)
-                    return serve_template(templatename="choosetype.html", prefix="SendTo", title='Send file',
-                                          pop_message=msg, pop_types='', bookid='', valid='')
-
         if name and name.endswith('zip'):
             return serve_file(basefile, mimeType(basefile), "attachment", name=name)
         return serve_file(basefile, mimeType(basefile), "attachment")

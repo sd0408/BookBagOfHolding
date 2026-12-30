@@ -7,10 +7,10 @@
 What the new pages ask for, as json. WebInterface inherits these handlers.
 
 web/access.py decides who may call each one, and a handler that isn't listed there needs an admin. A handler that
-returns less to some people checks the permission itself. Everything that changes something needs @changes.
+returns less to some people checks the permission itself. Everything that changes something needs @changes. The books
+have their own file, web/book_data.py.
 """
 
-import functools
 import time
 from urllib.parse import urlencode
 
@@ -22,35 +22,21 @@ from bookbagofholding.formatter import check_int
 from bookbagofholding.metadata import hardcover, sources
 from bookbagofholding.postprocess import getDownloadProgress
 from bookbagofholding.web import pages
-from bookbagofholding.web.auth import PERM_ADMIN, Permission, get_current_user
+from bookbagofholding.web.answers import changes, no_store, perms_of, refuse
+from bookbagofholding.web.auth import Permission, get_current_user
 
 HAVE = "('Open', 'Have')"
 JUST_ADDED = 12
 DOWNLOADS = 5
 
 
-def changes(handler):
-    """ Another website can make a browser send a form, but not with this header """
-    @functools.wraps(handler)
-    def check(self, *args, **kwargs):
-        if cherrypy.request.method != 'POST' or cherrypy.request.headers.get('X-Requested-With') != 'XMLHttpRequest':
-            cherrypy.response.status = 405
-            return {'message': 'This needs a POST request from a page of Bookbag.'}
-        return handler(self, *args, **kwargs)
-    return check
-
-
 def _count(query, args=()):
     return database.DBConnection().match('SELECT count(*) AS n FROM ' + query, args)['n']
 
 
-def _perms(user):
-    return PERM_ADMIN if pages.is_admin(user) else user['Perms'] or 0
-
-
 def _waiting_counts(user):
     """ How many decisions wait for this user on the Review page """
-    perms = _perms(user)
+    perms = perms_of(user)
     found = {}
     if pages.is_admin(user):
         found['duplicates'] = _count('book_reviews, books, authors WHERE Decision IS NULL AND '
@@ -135,9 +121,9 @@ class DataHandlers:
     @cherrypy.tools.json_out()
     def dataSession(self):
         """ Who is signed in, and what the menu needs """
-        cherrypy.response.headers['Cache-Control'] = 'no-store'
+        no_store()
         user = get_current_user()
-        perms = _perms(user)
+        perms = perms_of(user)
         return {
             'name': user['Name'] or user['UserName'],
             'role': user['Role'] or 'guest',
@@ -154,9 +140,9 @@ class DataHandlers:
     @cherrypy.expose
     @cherrypy.tools.json_out()
     def dataHome(self):
-        cherrypy.response.headers['Cache-Control'] = 'no-store'
+        no_store()
         user = get_current_user()
-        perms = _perms(user)
+        perms = perms_of(user)
         browse = perms & (Permission.EBOOK | Permission.AUDIO)
         return {
             'waiting': _waiting_counts(user),
@@ -174,7 +160,7 @@ class DataHandlers:
     @cherrypy.tools.json_out()
     def dataDownloads(self):
         """ The first downloads that are running. This asks the download apps, so it can take a while """
-        cherrypy.response.headers['Cache-Control'] = 'no-store'
+        no_store()
         found = []
         rows = database.DBConnection().select(
             "SELECT rowid AS id, NZBtitle, Source, DownloadID, AuxInfo FROM wanted WHERE Status='Snatched' "
@@ -193,7 +179,7 @@ class DataHandlers:
     @cherrypy.tools.json_out()
     def dataPages(self):
         """ The switch of every page. Only for admins """
-        cherrypy.response.headers['Cache-Control'] = 'no-store'
+        no_store()
         return {'pages': _switches()}
 
     @cherrypy.expose
@@ -202,11 +188,9 @@ class DataHandlers:
     def dataSetPage(self, name='', version=''):
         """ Changes the version of a page for everyone. Only for admins """
         if name not in pages.PAGES or version not in (pages.OLD, pages.NEW):
-            cherrypy.response.status = 400
-            return {'message': 'There is no such page or version.'}
+            return refuse(400, 'There is no such page or version.')
         if version == pages.NEW and not pages.built(name):
-            cherrypy.response.status = 409
-            return {'message': 'The files of the new page are missing, so it can not be switched on.'}
+            return refuse(409, 'The files of the new page are missing, so it can not be switched on.')
         pages.set_default(name, version)
         return {'pages': _switches()}
 

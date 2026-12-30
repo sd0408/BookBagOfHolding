@@ -26,6 +26,9 @@ from bookbagofholding.web.auth import PERM_ADMIN, get_current_user, get_user_cou
 # The handlers that have a new version, and what to call them. Each needs a page with the same name in frontend/app
 PAGES = {
     'home': 'Home',
+    'books': 'Books',
+    'manage': 'Wanted books',
+    'interactiveSearch': 'Choose a release',
 }
 
 OLD, NEW = 'old', 'new'

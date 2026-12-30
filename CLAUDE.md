@@ -16,7 +16,7 @@ Bookbag of Holding is an open-source book/magazine metadata aggregation and down
 |------|---------|
 | **Entry Point** | `BookBagOfHolding.py` |
 | **Config File** | `config.ini` (INI format) |
-| **Database** | SQLite 3 with WAL mode (schema version 56) |
+| **Database** | SQLite 3 with WAL mode (schema version 57) |
 | **Web Framework** | CherryPy + Mako templates, and Next.js for the new pages (see "New Pages") |
 | **Scheduler** | APScheduler |
 | **Python Version** | Python 3.12+ |
@@ -85,10 +85,13 @@ BookBagOfHolding/
 │   ├── web/access.py             # Who may call which handler and API command. Read before adding one
 │   ├── web/pages.py              # Shows the old or the new version of a page, and sends the new files
 │   ├── web/data.py               # The json that the new pages ask for
+│   ├── web/book_data.py          # The same for everything about books: the handlers
+│   ├── web/books.py              # What those handlers do. Filters, getting books, releases, editing
+│   ├── web/answers.py            # How handlers answer, and @changes
 │   ├── web/auth.py               # Users, roles, passwords and sessions
 │   ├── api.py                    # REST API endpoints (100+ commands)
 │   ├── database.py               # SQLite abstraction layer
-│   ├── dbupgrade.py              # Schema versioning (v1-v56)
+│   ├── dbupgrade.py              # Schema versioning (v1-v57)
 │   ├── common.py                 # Utilities & scheduler management
 │   ├── logger.py                 # Rotating log system
 │   ├── cache.py                  # HTTP caching & requests
@@ -281,7 +284,7 @@ BookBagOfHolding.py
 
 ## Database Schema
 
-**Database Version:** 56 (stored as `PRAGMA user_version`)
+**Database Version:** 57 (stored as `PRAGMA user_version`)
 
 ### Core Tables
 
@@ -401,6 +404,8 @@ SendTo          TEXT          -- Email destination
 - **author_ids** - IDs of our authors at the sources, and when we last loaded their books from each (FK → authors)
 - **library_update**, **library_checks**, **library_check_books** - Progress and report of moving the library to another source (see metadata/migrate.py)
 - **cleanup_books**, **deleted_books** - Which unmatched books are on disk, and what was deleted, so it isn't added again (see metadata/cleanup.py)
+- **book_searches** - When we last searched for a book in each format, and what came of it
+- **saved_views** - Filters and columns of the Books page that someone saved
 - **book_reviews** - Books that may be the same as one we have, until an admin decides
 
 ---
@@ -518,9 +523,15 @@ merged into master after each phase, so every phase must be ready for production
   that has no place in the new menu yet belongs in `otherPages()` in `lib/menu.ts`.
 
 To add a page: make `frontend/app/<handler>/page.tsx`, add the handler to `PAGES` in `web/pages.py` and put `@switchable`
-under its `@cherrypy.expose`. Put its data in `web/data.py`, with a name that starts with `data`, and list that in
-`web/access.py`. Anything that changes something needs `@changes`. Add the page to `browser_tests/test_new_pages.py`, and
+under its `@cherrypy.expose`. Put its data in `web/data.py`, or in a class of its own like `BookHandlers` in
+`web/book_data.py`, with a name that starts with `data`, and list that in `web/access.py`. Anything that changes something needs `@changes`. Add the page to `browser_tests/test_new_pages.py`, and
 to `HAVE_NEW_VERSION` in `test_pages.py`.
+
+`book` and `editBook` have no old version, because their old templates were missing. They stay out of `PAGES`.
+
+Lists use `components/list.tsx`, and keep their filters in the address with `useAddress()`. The server filters, sorts and
+sends one part at a time, because a library can have 45,000 books. A search that someone asks for goes through
+`searchbook.search_now()`, so a book is never searched twice at once.
 
 ### Authentication
 - HTTP Basic Auth (HTTP_USER, HTTP_PASS)
@@ -916,7 +927,7 @@ See [UNITTESTING.md](UNITTESTING.md) for details.
 
 ## Version History
 
-- **Database Schema:** v56 (current)
+- **Database Schema:** v57 (current)
 - **Branch:** master
 - Auto-updates from GitLab repository
 
