@@ -392,7 +392,7 @@ The web interface provides full control over BookBagOfHolding:
 
 The web interface is being rebuilt, a few pages at a time. A page changes to its new version for everyone when you
 install the release that has it. So far those are **Home**, **Books**, **Authors**
-and **Wanted**, with the pages of a single book, author and series.
+**Wanted**, **Search**, **Requests** and **Reading list**, with the pages of a single book, author and series.
 The menu leads to the old pages for everything else.
 
 - To see the old version of a page, use the link at the bottom of it. This only changes that page, in that browser.
@@ -414,10 +414,25 @@ The menu leads to the old pages for everything else.
 The page of the author opens at once, and says how many lookups go first while the books wait to load.
 
 #### Adding a Book
-1. Navigate to **Books** → **Add Book**
-2. Enter a title, an author or an ISBN, and choose a source: Hardcover, Open Library, Google Books or Automatic
-3. If the book isn't there, choose another source on the results page and search again
-4. Click **Add Book**. The book is marked as **Wanted**, and its author is added too if needed
+1. Type a title, an author or an ISBN in the search box at the top. It shows what is in your library while you type
+2. Press Enter to look at the book sources too. **Add** next to the search box opens the same page
+3. If the book isn't there, choose another source: Hardcover, Open Library, Google Books or Automatic
+4. Click **Get**, and choose an audiobook, an eBook or both. Bookbag can search at once, let you choose the release, or
+   wait for the next scheduled search
+5. Tick **Also follow** to get the new books of the author as well. Without it, only this book is added
+
+#### Requests from Friends
+Friends have a **Request** button where others have **Get**. A request needs no approval and there is no limit, so Bookbag
+starts looking at once.
+
+- **My requests** shows a friend what happened to each book, and can cancel a request until the download starts
+- **Requests** shows admins and managers what friends asked for. **Stop** ends a request for everyone who asked for that
+  book, and cancels its download. The friend sees that it was stopped, and can ask again
+- If a friend cancels a request, the book stays on the Wanted list when somebody else wants it too
+
+#### Reading List
+Every book has the buttons **Add to reading list** and **Mark as read**. Your own list is under **Reading list**, in the
+menu or under the first letter of your name. Guests have one too.
 
 #### Adding a List of Authors
 1. Navigate to **Authors** → **Paste a list**
@@ -488,7 +503,7 @@ limits what it can do:
 |------|--------|
 | **Read Only** | Browse |
 | **Guest** | Browse and download, and keep a reading list |
-| **Friend** | Also search, add books and authors, and change the status of books |
+| **Friend** | Also search, add books and authors, and change the status of books. Friends can't delete anything |
 | **Manager** | Everything except the settings, the logs, user accounts and library updates |
 | **Admin** | Everything |
 

@@ -93,7 +93,7 @@
 </div>
 
 <!-- Bulk Actions (shown when items selected) -->
-%if perm&bookbagofholding.perm_status:
+%if perm&bookbagofholding.perm_force:
 <form name="markAuthors" id="markAuthors" action="markAuthors" method="get" style="display: none;" class="ll-mb-3">
     <div class="ll-card">
         <div class="ll-card-body ll-flex ll-items-center ll-gap-3">
@@ -103,8 +103,10 @@
                 <option value="Wanted">Set Wanted</option>
                 <option value="Ignored">Set Ignored</option>
                 <option value="Paused">Set Paused</option>
+                %if perm&bookbagofholding.perm_edit:
                 <option value="Remove">Remove from list</option>
                 <option value="Delete">Delete files</option>
+                %endif
             </select>
             <button type="submit" class="ll-btn ll-btn-primary ll-btn-sm">Apply</button>
             <button type="button" class="ll-btn ll-btn-ghost ll-btn-sm" id="clearSelection">Cancel</button>
@@ -129,7 +131,7 @@
     <table class="ll-table" id="authorsTable">
         <thead>
             <tr>
-                %if perm&bookbagofholding.perm_status:
+                %if perm&bookbagofholding.perm_force:
                 <th style="width: 40px;"><input type="checkbox" id="selectAll"></th>
                 %endif
                 <th>Author</th>
@@ -372,7 +374,7 @@
             var isSelected = selectedAuthors.has(authorId);
             html += '<div class="ll-media-card' + (isSelected ? ' selected' : '') + '" data-author-id="' + authorId + '">' +
                 '<div class="ll-media-card-cover author" style="background-image: url(\'' + authorImg + '\'); background-size: cover; background-position: center;">' +
-                %if perm&bookbagofholding.perm_status:
+                %if perm&bookbagofholding.perm_force:
                 '<label class="ll-card-checkbox" onclick="event.stopPropagation();">' +
                 '<input type="checkbox" class="author-checkbox" value="' + authorId + '"' + (isSelected ? ' checked' : '') + '>' +
                 '<span class="ll-checkbox-mark"></span>' +
@@ -429,7 +431,7 @@
 
         var showAudio = ${1 if bookbagofholding.SHOW_AUDIO else 0};
         var colSpan = showAudio ? 6 : 5;
-        %if perm&bookbagofholding.perm_status:
+        %if perm&bookbagofholding.perm_force:
         colSpan++;
         %endif
 
@@ -460,7 +462,7 @@
             var audioPercent = audioBase > 0 ? Math.round((audioStats.have * 100) / audioBase) : 0;
 
             html += '<tr>';
-            %if perm&bookbagofholding.perm_status:
+            %if perm&bookbagofholding.perm_force:
             html += '<td><input type="checkbox" class="author-checkbox" value="' + authorId + '"' +
                 (selectedAuthors.has(authorId) ? ' checked' : '') + '></td>';
             %endif

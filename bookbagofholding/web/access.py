@@ -43,7 +43,8 @@ PERMISSIONS = {
     BROWSE: {
         'authors', 'getIndex', 'authorPage', 'books', 'audio', 'getBooks', 'bookWall', 'audioWall', 'wallColumns',
         'bookdesc', 'openBook', 'requestBook', 'book', 'dataBooks', 'dataBookChoices', 'dataSaveView', 'dataBook',
-        'dataSetReading', 'dataAuthors', 'dataAuthor', 'dataAuthorSeries', 'seriesMembers', 'dataSeries'},
+        'dataSetReading', 'dataAuthors', 'dataAuthor', 'dataAuthorSeries', 'seriesMembers', 'dataSeries',
+        'dataSearch', 'bookRequests', 'dataRequests', 'readingList'},
     Permission.DOWNLOAD: {'downloadBook'},
     Permission.SEARCH: {
         'searchForAuthor', 'search', 'booksearch', 'searchSourceForAuthor', 'addAuthor', 'addAuthorID',
@@ -53,13 +54,14 @@ PERMISSIONS = {
         'dataDownloadRelease', 'dataBlockRelease', 'dataSources', 'dataFindAuthors', 'dataAddAuthor',
         'dataAddAuthors', 'dataStopAuthors', 'dataFindBooks', 'dataReadCsv'},
     Permission.STATUS: {
-        'markBooks', 'markAuthors', 'addBook', 'cancelDownload', 'cancelAllDownloads', 'markhistory',
+        'markBooks', 'addBook', 'cancelDownload', 'cancelAllDownloads', 'markhistory',
         'deletehistory', 'clearhistory', 'cleardownloads', 'deleteBlocklistItem', 'clearBlocklist',
         'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile', 'dataGetBooks',
-        'dataSetBooks', 'dataGetAuthors', 'dataGetSeries', 'dataAddBook', 'dataImportCsv'},
+        'dataSetBooks', 'dataGetAuthors', 'dataGetSeries', 'dataAddBook', 'dataImportCsv',
+        'dataStopRequest'},
     Permission.FORCE: {
-        'setAuthor', 'pauseAuthor', 'wantAuthor', 'resumeAuthor', 'ignoreAuthor', 'removeAuthor', 'refreshAuthor',
-        'forceUpdate', 'forceProcess', 'forceSearch', 'forceWish', 'libraryScan', 'libraryScanAuthor',
+        'markAuthors', 'setAuthor', 'pauseAuthor', 'wantAuthor', 'resumeAuthor', 'ignoreAuthor', 'removeAuthor',
+        'refreshAuthor', 'forceUpdate', 'forceProcess', 'forceSearch', 'forceWish', 'libraryScan', 'libraryScanAuthor',
         'dataSearchWanted', 'dataSetAuthors', 'dataRefreshAuthors', 'dataScanAuthor', 'dataRemoveAuthors'},
     Permission.EDIT: {'editAuthor', 'authorUpdate', 'editBook', 'bookUpdate', 'dataEditBook', 'dataSaveBook',
                       'dataCovers', 'dataSetCover', 'dataRemoveBooks', 'dataEditAuthor',
@@ -75,6 +77,14 @@ PERMISSIONS = {
         'stop_Jobs', 'showblocked', 'shutdown', 'restart', 'testprovider', 'testDeluge', 'testSABnzbd',
         'testNZBget', 'testTransmission', 'testqBittorrent', 'testuTorrent', 'testrTorrent', 'testSynology',
         'testCalibredb'},
+}
+
+# These also need a second permission: the one for the page that they are on
+ALSO = {
+    Permission.HISTORY: {
+        'cancelDownload', 'cancelAllDownloads', 'markhistory', 'deletehistory', 'clearhistory', 'cleardownloads',
+        'deleteBlocklistItem', 'clearBlocklist'},
+    Permission.MANAGE_BOOKS: {'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile', 'dataSetBooks'},
 }
 
 # What the key of an ordinary user may do in the API. Everything else needs the key of an admin
@@ -107,7 +117,16 @@ def allows(name, user, params=None):
         return True
     if name == 'markBooks' and (params or {}).get('action') in ('Read', 'Unread', 'ToRead'):
         return bool(perms & BROWSE)  # it only changes their own reading list
+    if any(name in names and not perms & mask for mask, names in ALSO.items()):
+        return False
     return _listed(PERMISSIONS, name, perms)
+
+
+def need(permission):
+    """ For a handler where only some of the actions need this permission. Stops the request without it """
+    user = get_current_user()
+    if not user or not (user['Role'] == 'admin' or (user['Perms'] or 0) & permission):
+        raise cherrypy.HTTPError(403, 'Your account may not do this.')
 
 
 def failed_logins(remote_ip):

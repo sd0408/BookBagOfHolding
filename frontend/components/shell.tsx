@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/icon";
+import { SearchBox } from "@/components/search-box";
 import { LinkButton, Problem } from "@/components/ui";
 import type { Session } from "@/lib/api";
-import { mainMenu, otherPages, type MenuItem } from "@/lib/menu";
+import { can, isFriend, mainMenu, otherPages, type MenuItem } from "@/lib/menu";
 import { useSession } from "@/lib/session";
 import { savedTheme, setTheme, THEMES, type Theme } from "@/lib/theme";
 
@@ -154,6 +155,11 @@ function Account({ session }: { session: Session }) {
           </select>
         </label>
         {session.accounts && (
+          <a href="readingList" className={sheetLink}>
+            Reading list
+          </a>
+        )}
+        {session.accounts && (
           <a href="profile" className={sheetLink}>
             Profile
           </a>
@@ -202,29 +208,14 @@ type Props = {
 /** The menu, the search box and the title around every page */
 export function Shell({ current, title, hideTitle, back, page, actions, children }: Props) {
   const { data: session, error, refetch } = useSession();
-  const canSearch = session && (session.admin || session.permissions.includes("search"));
+  const canSearch = session && can(session, "search");
+  const add = session && isFriend(session) ? "Request" : "Add";
   return (
     <div className="flex min-h-dvh">
       <Rail session={session} current={current} />
       <div className="flex min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-24 sm:px-8 sm:pt-5 lg:pb-8">
-        <header className="flex min-h-11 items-center gap-3">
-          {canSearch ? (
-            <form action="search" className="flex min-w-0 flex-1">
-              <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-line bg-surface px-3 text-muted focus-within:border-primary sm:min-h-10">
-                <Icon name="search" />
-                <input
-                  type="search"
-                  name="name"
-                  required
-                  aria-label="Find a new book or author"
-                  placeholder="Find a new book or author"
-                  className="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted"
-                />
-              </label>
-            </form>
-          ) : (
-            <div className="flex-1" />
-          )}
+        <header className="relative flex min-h-11 items-center gap-3">
+          {session && can(session, "ebook", "audio") ? <SearchBox session={session} /> : <div className="flex-1" />}
           {session?.scanning && (
             <span role="status" className="hidden items-center gap-2 text-sm text-muted sm:inline-flex">
               <Icon name="refresh" size={16} />
@@ -232,8 +223,8 @@ export function Shell({ current, title, hideTitle, back, page, actions, children
             </span>
           )}
           {canSearch && (
-            <LinkButton href="searchForAuthor" kind="primary" icon="plus" label="Add">
-              <span className="hidden sm:inline">Add</span>
+            <LinkButton href="searchForAuthor" kind="primary" icon="plus" label={add}>
+              <span className="hidden sm:inline">{add}</span>
             </LinkButton>
           )}
           {session && <Account session={session} />}

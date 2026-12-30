@@ -34,8 +34,7 @@ NEW = {'ebook': 'NewBooks', 'audiobook': 'NewAudio'}  # the column with the stat
 SETTING = {'ebook': 'NEWBOOK_STATUS', 'audiobook': 'NEWAUDIO_STATUS'}
 
 
-def portrait(image):
-    return '' if 'nophoto' in (image or 'nophoto') else books.cover_link(image)
+portrait = books.portrait
 
 
 def _counted(kinds):

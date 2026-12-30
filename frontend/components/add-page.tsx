@@ -18,17 +18,18 @@ import { useSession } from "@/lib/session";
 import { can } from "@/lib/menu";
 
 const MAX_AUTHORS = 500;
-const TABS = { author: "One author", list: "Paste a list", csv: "CSV file" } as const;
+const TABS = { book: "Books", author: "Authors", list: "Paste a list", csv: "CSV file" } as const;
+type Tab = keyof typeof TABS;
 const Wrong = ({ error }: { error: Error | null }) =>
   error && <p role="alert" className="rounded-lg bg-bad px-3 py-2 text-bad-ink">{error.message}</p>;
 
 /** The kinds that this person may ask for */
-const kindsFor = (session?: Session) =>
+export const kindsFor = (session?: Session) =>
   KIND_NAMES.filter((kind) => session && can(session, kind === "ebook" ? "ebook" : "audio") && (kind === "ebook" || session.audio));
 
 // ONE AUTHOR
 
-function AddOne({ author, session, onClose }: { author: FoundAuthor; session: Session; onClose: () => void }) {
+export function AddOne({ author, session, onClose }: { author: FoundAuthor; session: Session; onClose: () => void }) {
   const offered = kindsFor(session);
   const may = rights(session);
   const [what, setWhat] = useState<"all" | "new" | "none">("new");
@@ -343,15 +344,20 @@ function CsvFile({ session }: { session: Session }) {
   );
 }
 
+const tabsFor = (session?: Session) => (Object.keys(TABS) as Tab[]).filter((tab) => tab !== "csv" || rights(session).get);
+
+/** The ways to add something. The books are on a page of their own, see search-page.tsx */
+export function AddTabs({ now, session, open }: { now: Tab; session?: Session; open: (tab: Tab) => void }) {
+  return <Tabs label="How to add" tabs={tabsFor(session).map((name) => ({ name: TABS[name], on: now === name, open: () => open(name) }))} />;
+}
+
 export function AddPage() {
   const { data: session } = useSession();
   const [address, setAddress] = useAddress();
-  const may = rights(session);
-  const tabs = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((tab) => tab !== "csv" || may.get);
-  const tab = tabs.find((name) => name === address?.tab) ?? "author";
+  const tab = tabsFor(session).find((name) => name !== "book" && name === address?.tab) ?? "author";
   return (
-    <Shell current="Authors" title="Add authors" page="bulkAddAuthors" back={{ href: "authors", label: "Authors" }}>
-      <Tabs label="How to add" tabs={tabs.map((name) => ({ name: TABS[name], on: tab === name, open: () => setAddress({ tab: name === "author" ? "" : name, q: "" }) }))} />
+    <Shell current="Authors" title={rights(session).friend ? "Request books by an author" : "Add books and authors"} page="bulkAddAuthors">
+      <AddTabs now={tab} session={session} open={(name) => (name === "book" ? window.location.assign("searchForAuthor") : setAddress({ tab: name === "author" ? "" : name, q: "" }))} />
       {(!session || !address) && <Loading className="h-72" />}
       {session && address && tab === "author" && (
         <OneAuthor key={address.q ?? ""} session={session} q={address.q ?? ""} source={address.source ?? ""} ask={(q, source) => setAddress({ q, source })} />

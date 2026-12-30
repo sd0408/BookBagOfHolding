@@ -114,10 +114,12 @@
                         <option value="ToRead">To Read</option>
                     </optgroup>
                     %endif
+                    %if perm&bookbagofholding.perm_edit:
                     <optgroup label="Destructive">
                         <option value="Remove">Remove from list</option>
                         <option value="Delete">Delete files</option>
                     </optgroup>
+                    %endif
                     %endif
                 </select>
                 <button type="submit" class="ll-btn ll-btn-primary ll-btn-sm" onclick="validateForm()">Apply</button>

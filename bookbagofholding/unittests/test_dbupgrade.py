@@ -327,3 +327,18 @@ class TestDbV54SourceIDs:
             dbupgrade.db_v58(db, log)
         bookbagofholding.UPDATE_MSG = ''
         assert dbupgrade.has_column(db, 'authors', 'NewBooks') and dbupgrade.has_column(db, 'authors', 'NewAudio')
+
+    def test_v59(self, google, tmp_path):
+        import bookbagofholding
+        from bookbagofholding import dbupgrade
+        from bookbagofholding.database import DBConnection
+        db = DBConnection()
+        query = "SELECT sql FROM sqlite_master WHERE tbl_name='book_requests' AND sql IS NOT NULL ORDER BY name"
+        new = [tuple(row) for row in db.select(query)]
+        assert len(new) == 2
+        db.action('DROP TABLE book_requests')
+        with open(str(tmp_path / 'log.txt'), 'w') as log:
+            dbupgrade.db_v59(db, log)
+            dbupgrade.db_v59(db, log)
+        bookbagofholding.UPDATE_MSG = ''
+        assert [tuple(row) for row in db.select(query)] == new

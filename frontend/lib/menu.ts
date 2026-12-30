@@ -6,6 +6,9 @@ export type MenuItem = { name: string; href: string; icon: IconName; count?: num
 export const can = (session: Session, ...permissions: string[]) =>
   session.admin || permissions.some((p) => session.permissions.includes(p));
 
+/** Friends and guests read, and the others look after the library */
+export const isFriend = (session: Session) => !can(session, "manage_books");
+
 /** The entries of the new menu. Each href is a handler that has an old version, a new version or both. */
 export function mainMenu(session: Session): MenuItem[] {
   const menu: (MenuItem | false)[] = [
@@ -13,9 +16,10 @@ export function mainMenu(session: Session): MenuItem[] {
     can(session, "ebook", "audio") && { name: "Books", href: "books", icon: "book" },
     can(session, "ebook", "audio") && { name: "Authors", href: "authors", icon: "user" },
     can(session, "manage_books") && { name: "Wanted", href: "manage", icon: "star" },
-    can(session, "history")
-      ? { name: "Activity", href: "activeDownloads", icon: "activity", count: session.downloads }
-      : { name: "Activity", href: "metadataQueue", icon: "activity" },
+    can(session, "history") && { name: "Activity", href: "activeDownloads", icon: "activity", count: session.downloads },
+    session.accounts && can(session, "status") && {
+      name: isFriend(session) ? "My requests" : "Requests", href: "bookRequests", icon: "users", count: session.requests },
+    session.accounts && isFriend(session) && { name: "Reading list", href: "readingList", icon: "check" },
     can(session, "manage_books") && {
       name: "Review",
       href: session.admin ? "bookMatches" : "unmatchedFiles",
@@ -31,7 +35,7 @@ export function mainMenu(session: Session): MenuItem[] {
 export function otherPages(session: Session): MenuItem[] {
   const menu: (MenuItem | false)[] = [
     can(session, "manage_books") && session.admin && { name: "Unmatched files", href: "unmatchedFiles", icon: "folder" },
-    can(session, "history") && { name: "Lookups", href: "metadataQueue", icon: "rows" },
+    { name: "Lookups", href: "metadataQueue", icon: "rows" },
     can(session, "history") && { name: "History", href: "history", icon: "rows" },
     can(session, "history") && { name: "Blocked releases", href: "blocklist", icon: "warn" },
     can(session, "logs") && { name: "Logs", href: "logs", icon: "log" },
