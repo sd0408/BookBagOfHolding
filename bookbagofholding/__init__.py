@@ -402,6 +402,11 @@ CONFIG_DEFINITIONS = {
     'BOOK_API': ('str', 'API', 'GoogleBooks'),
     'LT_DEVKEY': ('str', 'API', ''),
     'GB_API': ('str', 'API', ''),  # API key has daily limits, each user needs their own
+    'GB_LIMIT': ('int', 'API', 0),  # requests a day for this key, 0 if we don't know
+    'SOURCE_ORDER': ('str', 'API', 'hardcover, openlibrary, google'),  # one that's left out isn't used
+    'HC_TOKEN': ('str', 'API', ''),  # Hardcover token, never show or log this
+    'HC_EXPIRES': ('str', 'API', ''),  # yyyy-mm-dd
+    'OL_CONTACT': ('str', 'API', ''),  # email or web address to send to Open Library
     'GB_COUNTRY': ('str', 'API', ''),  # optional two letter country code for geographically restricted results
     'OPDS_ENABLED': ('bool', 'OPDS', 0),
     'OPDS_AUTHENTICATION': ('bool', 'OPDS', 0),

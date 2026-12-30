@@ -796,11 +796,11 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
                                                   **scan_param(library, rootdir))
                                     waiting = True
                                 if waiting and not bookid:
-                                    logger.info("Will look for %s by %s again when Google Books has answered" %
+                                    logger.info("Will look for %s by %s again when its author has loaded" %
                                                 (book, author))
                                 elif not bookid:
-                                    # GoogleBooks doesn't have the book. No point in looking for it again.
-                                    logger.warn("GoogleBooks doesn't know about %s" % book)
+                                    # Nobody has the book. No point in looking for it again.
+                                    logger.warn("No source knows about %s" % book)
 
                                 # see if it's there now...
                                 if bookid:

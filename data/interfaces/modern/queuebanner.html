@@ -1,16 +1,20 @@
 <%!
     from bookbagofholding import metadata_jobs
+    from bookbagofholding.metadata import sources
 %>
-<% held = metadata_jobs.held() %>
-%if held:
-<% waiting = metadata_jobs.count_unfinished() %>
+<% held = ' '.join(sources.notices()) or metadata_jobs.held() %>
+<%
+    waiting = metadata_jobs.count_unfinished() if held else 0
+    said = held in context.get('searcherror', '')
+%>
+%if held and (waiting or not said):
 <div class="ll-card" style="margin-bottom: 1.5rem;" role="status">
     <div class="ll-card-body">
-        %if held not in context.get('searcherror', ''):
+        %if not said:
         ${held | h}
         %endif
-        ${'1 lookup is' if waiting == 1 else '{:,} lookups are'.format(waiting)} waiting.
         %if waiting:
+        ${'1 lookup is' if waiting == 1 else '{:,} lookups are'.format(waiting)} waiting.
         <a href="metadataQueue">View the queue</a>
         %endif
     </div>

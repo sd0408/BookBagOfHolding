@@ -1,6 +1,7 @@
 <%inherit file="base.html"/>
 <%!
     import bookbagofholding
+    from bookbagofholding.metadata import hardcover
 %>
 <%
     current_page = 'config'
@@ -738,13 +739,42 @@ mark {
                 <fieldset>
                   <legend>Information Sources</legend>
                   <div class="form-group">
-                    <label for="book_api" class="control-label">Book Information</label>
                     <input type="hidden" id="book_api" name="book_api" value="GoogleBooks">
-                    <span class="form-control-plaintext">GoogleBooks</span>
+                    <label for="source_order" class="control-label">Order:</label>
+                    <input type="text" id="source_order" name="source_order" value="${bookbagofholding.CONFIG['SOURCE_ORDER'] | h}" class="form-control">
+                    <span class="help-block">Bookbag asks the first source, and then the next one if it doesn't have a good answer. A source that is left out is not used. The names are hardcover, openlibrary and google.</span>
+                  </div>
+                  <div class="form-group">
+                    <label for="hc_token" class="control-label">Hardcover Token:</label>
+                    <div style="display: flex; gap: 0.5rem;">
+                      <input type="password" id="hc_token" name="hc_token" value="" class="form-control" autocomplete="new-password" placeholder="${hardcover.masked_token() or 'required' | h}">
+                      <button type="button" class="ll-btn ll-btn-secondary ll-btn-sm" data-test-source="hardcover" data-field="hc_token">Test</button>
+                    </div>
+                    <span class="help-block">Copy it from <a href="${hardcover.TOKEN_PAGE}" target="_blank" rel="noopener noreferrer">your Hardcover API page</a>.
+                    %if bookbagofholding.CONFIG['HC_TOKEN']:
+                    Leave this empty to keep the one you have, which expires on ${bookbagofholding.CONFIG['HC_EXPIRES'] | h}.
+                    %endif
+                    </span>
+                  </div>
+                  <div class="form-group">
+                    <label for="ol_contact" class="control-label">Open Library Contact:</label>
+                    <div style="display: flex; gap: 0.5rem;">
+                      <input type="text" id="ol_contact" name="ol_contact" value="${bookbagofholding.CONFIG['OL_CONTACT'] | h}" class="form-control" placeholder="optional">
+                      <button type="button" class="ll-btn ll-btn-secondary ll-btn-sm" data-test-source="openlibrary" data-field="ol_contact">Test</button>
+                    </div>
+                    <span class="help-block">An email or web address, which is sent to Open Library with each request. It allows three requests a second in place of one.</span>
                   </div>
                   <div class="form-group">
                     <label for="gb_api" class="control-label">GoogleBooks API:</label>
-                    <input type="text" id="gb_api" name="gb_api" value="${bookbagofholding.CONFIG['GB_API']}" class="form-control">
+                    <div style="display: flex; gap: 0.5rem;">
+                      <input type="text" id="gb_api" name="gb_api" value="${bookbagofholding.CONFIG['GB_API'] | h}" class="form-control" placeholder="optional">
+                      <button type="button" class="ll-btn ll-btn-secondary ll-btn-sm" data-test-source="google" data-field="gb_api">Test</button>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="gb_limit" class="control-label">GoogleBooks Daily Limit:</label>
+                    <input type="text" id="gb_limit" name="gb_limit" value="${bookbagofholding.CONFIG['GB_LIMIT'] or ''}" class="form-control" placeholder="unknown">
+                    <span class="help-block">The requests a day that Google allows for your key, usually 1000. If you enter it, background work stops at 70% so that searches still work.</span>
                   </div>
                   <div class="form-group">
                     <label for="gb_country" class="control-label">GoogleBooks Country:</label>
@@ -2775,6 +2805,19 @@ mark {
           {
             $("#opdscredentials").slideUp();
           }
+        });
+
+        $('button[data-test-source]').on('click', function() {
+            var button = $(this), field = $('#' + button.data('field'));
+            button.prop('disabled', true).text('Testing');
+            $.post('testSource', {name: button.data('test-source'), key: field.val()}).done(function(data) {
+                if (data.token) { field.val('').attr('placeholder', data.token); }
+                bootbox.alert($('<div>').text(data.message).html());
+            }).fail(function() {
+                bootbox.alert('The test did not finish. Check that you are still signed in as an admin.');
+            }).always(function() {
+                button.prop('disabled', false).text('Test');
+            });
         });
 
         $("button[role='testprov']").on('click', function(e) {

@@ -37,4 +37,7 @@ class TestGetBookDesc:
     def test_answers(self, result, expected):
         with patch.object(sources, 'description', return_value=result) as ask:
             assert bookwork.get_book_desc('9780064471831', 'Garth Nix', 'Sabriel') == expected
-        ask.assert_called_once_with('Garth Nix', 'Sabriel')
+        author, title, matches = ask.call_args.args
+        assert (author, title) == ('Garth Nix', 'Sabriel')
+        assert matches(Book('test', '1', title='Sabriel', author='Garth Nix'))
+        assert not matches(Book('test', '1', title='Sabriel', author='Frank Herbert'))

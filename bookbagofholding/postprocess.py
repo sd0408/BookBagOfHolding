@@ -37,6 +37,7 @@ from bookbagofholding.common import scheduleJob, book_file, opf_file, setperm, b
 from bookbagofholding.formatter import unaccented_str, unaccented, plural, now, today, is_valid_booktype, \
     replace_all, getList, surnameFirst, makeUnicode, makeBytestr, check_int, is_valid_type, multibook
 from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals
+from bookbagofholding.metadata import sources
 from bookbagofholding.metadata_jobs import PRIORITY_IMPORT
 from bookbagofholding.librarysync import get_book_info, find_book_in_db, LibraryScan
 from bookbagofholding.deluge_client import DelugeRPCClient
@@ -1927,10 +1928,7 @@ def processDestination(pp_path=None, dest_path=None, authorname=None, bookname=N
                 else:
                     logger.debug('Removing %s as not wanted' % fname)
                     os.remove(srcfile)
-            if bookid.isdigit():
-                identifier = "goodreads:%s" % bookid
-            else:
-                identifier = "google:%s" % bookid
+            identifier = '%s:%s' % sources.identifier(bookid)
 
             res, err, rc = calibredb('add', ['-1'], [pp_path])
 
@@ -2241,10 +2239,8 @@ def processOPF(dest_path=None, data=None, global_name=None, overwrite=False):
     data = {k: data[k] for k in data.keys()}
 
     bookid = data['BookID']
-    if bookid.isdigit():
-        scheme = 'GOODREADS'
-    else:
-        scheme = 'GoogleBooks'
+    scheme, sourceid = sources.identifier(bookid)
+    scheme = {'goodreads': 'GOODREADS', 'google': 'GoogleBooks', 'hardcover': 'Hardcover'}.get(scheme, 'OpenLibrary')
 
     seriesname = ''
     seriesnum = ''
@@ -2290,7 +2286,7 @@ def processOPF(dest_path=None, data=None, global_name=None, overwrite=False):
         <dc:creator opf:file-as="%s" opf:role="aut">%s</dc:creator>\n\
         <dc:language>%s</dc:language>\n\
         <dc:identifier scheme="%s">%s</dc:identifier>\n' % (data['BookName'], surnameFirst(data['AuthorName']),
-                                                            data['AuthorName'], data['BookLang'], scheme, bookid)
+                                                            data['AuthorName'], data['BookLang'], scheme, sourceid)
 
     if 'BookIsbn' in data:
         opfinfo += '        <dc:identifier scheme="ISBN">%s</dc:identifier>\n' % data['BookIsbn']

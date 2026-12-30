@@ -1,0 +1,41 @@
+<%!
+    import bookbagofholding
+    from bookbagofholding.metadata import hardcover
+%>
+<%
+    problem = hardcover.token_problem()
+    days, reminder = hardcover.reminder()
+    key = 'missing' if problem == hardcover.UNSET else 'rejected' if problem else '%s-%s' % (bookbagofholding.CONFIG['HC_EXPIRES'], days)
+%>
+%if problem or reminder:
+<div class="ll-card" id="sourceReminder" data-key="${key | h}" style="margin-bottom: 1.5rem;" role="status">
+    <div class="ll-card-body" style="display: flex; gap: 1rem; align-items: center;">
+        <div style="flex: 1;">
+            %if key == 'missing':
+            Bookbag now looks up books on Hardcover, and needs a free token for it. Your library keeps working without one, and lookups use the other sources.
+            %elif key == 'rejected':
+            Hardcover rejected the token, so lookups use the other sources. Please add a new one.
+            %else:
+            ${reminder | h}
+            %endif
+            <a href="${hardcover.TOKEN_PAGE}" target="_blank" rel="noopener noreferrer">Get a token</a> and add it in
+            <a href="config">Settings</a>, on the Importing tab.
+        </div>
+        %if key != 'rejected':
+        <button type="button" class="ll-btn ll-btn-secondary ll-btn-sm" id="sourceReminderClose">Dismiss</button>
+        %endif
+    </div>
+</div>
+<script>
+(function() {
+    var card = document.getElementById('sourceReminder'), close = document.getElementById('sourceReminderClose');
+    // a missing token is mentioned again in the next session, and each reminder once
+    var store = card.dataset.key === 'missing' ? sessionStorage : localStorage;
+    var name = 'sourceReminder-' + card.dataset.key;
+    if (close) {
+        if (store.getItem(name)) { card.style.display = 'none'; }
+        close.addEventListener('click', function() { store.setItem(name, '1'); card.style.display = 'none'; });
+    }
+})();
+</script>
+%endif

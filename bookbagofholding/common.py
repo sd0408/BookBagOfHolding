@@ -670,12 +670,18 @@ AUTHOR_RETRY_DELAY = 7 * 24 * 60 * 60
 def next_author_update():
     """ Return the author most in need of an update who isn't in the queue already """
     from bookbagofholding import metadata_jobs  # which imports us
+    from bookbagofholding.metadata.sources import blocked_authors
     myDB = database.DBConnection()
     cmd = 'SELECT AuthorID, AuthorName, DateAdded from authors WHERE (Status="Active" or Status="Loading"'
     cmd += ' or Status="Wanted") and DateAdded is not null and AuthorID not in'
     cmd += ' (SELECT JobKey from metadata_jobs WHERE JobType="author" and Status != ? and (Status != ? or Updated > ?))'
     cmd += ' order by DateAdded ASC'
-    return myDB.match(cmd, (metadata_jobs.DONE, metadata_jobs.FAILED, int(time.time()) - AUTHOR_RETRY_DELAY))
+    blocked = blocked_authors()
+    for author in myDB.select(cmd, (metadata_jobs.DONE, metadata_jobs.FAILED,
+                                    int(time.time()) - AUTHOR_RETRY_DELAY)):
+        if author['AuthorID'] not in blocked:
+            return author
+    return None
 
 
 def authorUpdate(restart=True):
@@ -1083,7 +1089,7 @@ def saveLog():
 
     basename = os.path.join(bookbagofholding.CONFIG['LOGDIR'], 'bookbagofholding.log')
     outfile = os.path.join(bookbagofholding.CONFIG['LOGDIR'], 'debug')
-    passchars = string.ascii_letters + string.digits + ':_/'  # used by slack, telegram and googlebooks
+    passchars = string.ascii_letters + string.digits + ':_/.-'  # used by slack, telegram, googlebooks, hardcover
     redactlist = ['api -> ', 'key -> ', 'secret -> ', 'pass -> ', 'password -> ', 'token -> ', 'keys -> ',
                   'apitoken -> ', 'username -> ', '&r=', 'using api [', 'apikey=', 'key=', 'apikey%3D', "apikey': ",
                   "'--password', u'", "'--password', '", "api:", "keys:", "token:", "secret=", "email_from -> ",

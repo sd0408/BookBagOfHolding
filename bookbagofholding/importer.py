@@ -18,7 +18,7 @@ from bookbagofholding import logger, database, metadata_jobs
 from bookbagofholding.images import getAuthorImage
 from bookbagofholding.cache import cache_img
 from bookbagofholding.formatter import today, formatAuthorName, makeUnicode
-from bookbagofholding.metadata import NEVER_LOADED, library, search
+from bookbagofholding.metadata import NEVER_LOADED, library, search, sources
 from fuzzywuzzy import fuzz
 
 AUTHOR_STATUSES = ('Active', 'Wanted', 'Ignored', 'Paused')
@@ -95,7 +95,7 @@ def addAuthorToDB(authorname=None, refresh=False, authorid=None, addbooks=True, 
                   priority=metadata_jobs.PRIORITY_USER, requester='', **params):
     """
     Add an author to the database, or load their books again if they're already there.
-    The lookup goes through the metadata jobs queue, so it's never lost if Google Books
+    The lookup goes through the metadata jobs queue, so it's never lost if the sources
     can't be reached. By default we wait for it, see metadata_jobs.wait()
     Extra params are passed to author_job.
     Returns a message to say how it went, or the JobID if wait is False
@@ -181,7 +181,7 @@ def author_notice(authorid):
     if unfinished:
         reason = reason or metadata_jobs.held()
         if reason or never_loaded(authorid):
-            return 'Waiting for Google Books', reason or 'The books are in the queue to load.'
+            return 'Waiting for the book list', reason or 'The books are in the queue to load.'
     elif never_loaded(authorid):
         if job and job['Status'] == metadata_jobs.CANCELLED:
             reason = 'The lookup was cancelled.'
@@ -242,21 +242,24 @@ def load_author(authorid, refresh=False, bookstatus=None, audiostatus=None):
     try:
         if first_load or refresh:
             update_author_image(authorid, refresh)
-        error = library.load_author_books(authorid, authorname, bookstatus=bookstatus, audiostatus=audiostatus,
-                                          entrystatus=entry_status, refresh=refresh)
+        # until we can match them, books keep the ID from the source they came from
+        books = [] if first_load else myDB.select('SELECT BookID FROM books WHERE AuthorID=?', (authorid,))
+        answer = library.load_author_books(authorid, authorname, bookstatus=bookstatus, audiostatus=audiostatus,
+                                           entrystatus=entry_status, refresh=refresh,
+                                           only=sources.main_source([book['BookID'] for book in books]))
         update_totals(authorid)
-        if not error:
+        if not answer.error:
             # leave the date alone if the books didn't load, so the author is still due an update
             newValueDict["DateAdded"] = today()
     finally:
         myDB.action('UPDATE authors SET %s WHERE AuthorID=?' % ', '.join(myDB.genParams(newValueDict)),
                     list(newValueDict.values()) + [authorid])
 
-    if error:
-        logger.warn("[%s] Author update incomplete. %s" % (authorname, error))
-        raise metadata_jobs.SourceError(error)
+    if answer.error:
+        logger.warn("[%s] Author update incomplete. %s" % (authorname, answer.error))
+        raise metadata_jobs.SourceError(answer.error, answer.state)
     if not myDB.match('SELECT BookID FROM books WHERE AuthorID=?', (authorid,)):
-        raise metadata_jobs.NotFound('Google Books has no books by this author.')
+        raise metadata_jobs.NotFound('No books were found by this author.')
     logger.info("[%s] Author update complete, status %s" % (authorname, entry_status))
 
 
@@ -371,18 +374,21 @@ def book_job(params):
     myDB = database.DBConnection()
     bookid = params['bookid']
     book = myDB.match('SELECT * FROM books WHERE BookID=?', (bookid,))
-    if book:
-        # it arrived while we were waiting, probably with the author's other books
+    existing = bool(book)
+    if not book:
+        answer = library.add_book(bookid, params.get('ebook'), params.get('audio'))
+        existing = answer.saved_as not in ('', bookid)
+        bookid = answer.saved_as or bookid
+        book = myDB.match('SELECT * FROM books WHERE BookID=?', (bookid,))
+        if not book:
+            if answer.error:
+                raise metadata_jobs.SourceError(answer.error, answer.state)
+            raise metadata_jobs.NotFound('This book was not found.')
+    if existing:
+        # we had it from another source, or it arrived while we were waiting with the author's other books
         for column, status in [('Status', params.get('ebook')), ('AudioStatus', params.get('audio'))]:
             if status == 'Wanted' and book[column] in ('Skipped', 'Ignored', '', None):
                 myDB.upsert('books', {column: status}, {'BookID': bookid})
-    else:
-        error = library.add_book(bookid, params.get('ebook'), params.get('audio'))
-        book = myDB.match('SELECT * FROM books WHERE BookID=?', (bookid,))
-        if not book:
-            if error:
-                raise metadata_jobs.SourceError(error)
-            raise metadata_jobs.NotFound('Google Books does not have this book.')
     update_totals(book['AuthorID'])
 
     wishlist = params.get('wishlist')

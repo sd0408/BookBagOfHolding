@@ -231,7 +231,7 @@ class TestImports:
         with patch('bookbagofholding.csvfile.csv_file', return_value=str(folder / 'wanted.csv')), \
                 patch('bookbagofholding.csvfile.open', lambda name, mode: open(name), create=True):
             msg = csvfile.import_CSV(str(folder))
-        assert '1 waiting for Google Books' in msg and '0 eBooks not found' in msg
+        assert '1 waiting to be looked up' in msg and '0 eBooks not found' in msg
         google.reset_quota()
         settle()
         assert {r['BookID']: r['Status'] for r in rows('SELECT * FROM books')} == {'Ink': 'Wanted', 'Rose': 'Wanted'}

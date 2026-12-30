@@ -60,6 +60,9 @@ def setup_bookbagofholding_globals():
     bookbagofholding.CONFIG.setdefault('DIR_PERM', '0o755')
     bookbagofholding.CONFIG.setdefault('FILE_PERM', '0o644')
     bookbagofholding.CONFIG.setdefault('GIT_PROGRAM', '')
+    bookbagofholding.CONFIG.setdefault('SOURCE_ORDER', 'google')  # tests of the others say so
+    for key in ('HC_TOKEN', 'HC_EXPIRES', 'OL_CONTACT', 'GB_LIMIT'):
+        bookbagofholding.CONFIG.setdefault(key, bookbagofholding.CONFIG_DEFINITIONS[key][2])
     bookbagofholding.CONFIG.setdefault('GIT_HOST', 'github.com')
     bookbagofholding.CONFIG.setdefault('GIT_USER', 'sd0408')
     bookbagofholding.CONFIG.setdefault('GIT_REPO', 'Bookbag of Holding')
@@ -316,9 +319,10 @@ class FakeGoogle:
         self.calls = 0
 
     def reset_quota(self):
-        from bookbagofholding import gbquota
+        from bookbagofholding import gbquota, metadata_jobs
         self.limit = None
         gbquota.clear()
+        metadata_jobs.release()
 
     def get(self, url, **kwargs):
         import json
@@ -358,7 +362,7 @@ def google(tmp_path, monkeypatch):
     saved = dict(bookbagofholding.CONFIG)
     for key, (_, _, default) in bookbagofholding.CONFIG_DEFINITIONS.items():
         bookbagofholding.CONFIG[key] = default
-    bookbagofholding.CONFIG.update({'GB_API': 'test-key', 'IMP_PREFLANG': 'en', 'LOGDIR': str(tmp_path),
+    bookbagofholding.CONFIG.update({'GB_API': 'test-key', 'SOURCE_ORDER': 'google', 'IMP_PREFLANG': 'en', 'LOGDIR': str(tmp_path),
                                     'NEWAUTHOR_AUDIO': 'Skipped'})
     monkeypatch.setattr(bookbagofholding, 'DBFILE', str(tmp_path / 'test.db'))
     monkeypatch.setattr(bookbagofholding, 'CACHEDIR', str(tmp_path))
@@ -583,3 +587,21 @@ def sample_wanted_data():
         'Source': 'TestSource',
         'DownloadID': 'dl-12345'
     }
+
+
+@pytest.fixture(autouse=True)
+def no_sources(monkeypatch):
+    """ Fail any request to Hardcover or Open Library that a test doesn't expect """
+    from bookbagofholding.metadata import gate, hardcover, openlibrary
+
+    def request(*args, **kwargs):
+        raise AssertionError('Unexpected request to %s' % args[1])
+
+    monkeypatch.setattr(gate.requests, 'request', request)
+    monkeypatch.setattr(gate.Gate, '_wait_turn', lambda self, interval: None)
+    for one in (hardcover.gate, openlibrary.gate):
+        one.clear()
+        one.outage = False
+        one._failures = 0
+    hardcover._rejected['token'] = None
+    hardcover._allowance['left'] = None

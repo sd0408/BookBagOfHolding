@@ -17,37 +17,147 @@
 Unit tests for bookbagofholding.metadata.sources module.
 
 Tests cover:
+- the order of the sources
 - asking the next source when one fails or doesn't know
 - the combined state of all sources
+- which source a book in the database comes from
 """
 
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
 
+import bookbagofholding
+from bookbagofholding.database import DBConnection
 from bookbagofholding.metadata import sources
-from bookbagofholding.metadata.record import FAILED, FOUND, NOT_FOUND, Book, Query, Result, State
+from bookbagofholding.metadata.record import FAILED, FOUND, LIMITED, NOT_FOUND, Book, Query, Result, State
 
-HIT = Result([Book('test', '1')])
+HIT = Result([Book('test', '1', description='Good')])
 MISS = Result()
 ERROR = Result(error='No answer')
+READY = State()
+UNSET = State(problem='no key', message='no key', unset=True)
+REJECTED = State(problem='rejected', message='rejected')
+PAUSED = State(paused_until=200, message='later')
+PAUSED_LESS = State(paused_until=100, message='sooner')
+
+
+class Fake:
+    def __init__(self, name, answer=MISS, state=READY, prefix=''):
+        self.name, self.answer, self._state, self.prefix = name, answer, state, prefix
+        self.asked = 0
+
+    def state(self):
+        return self._state
+
+    def ask(self, *args):
+        self.asked += 1
+        if self._state.message:
+            return Result(error=self._state.message, limited=True, state=self._state)
+        return self.answer
+
+    search = author_books = book = description = ask
+
+
+@pytest.fixture
+def use(monkeypatch):
+    """ Use these sources, in this order """
+    def _use(*fakes):
+        monkeypatch.setattr(sources, 'SOURCES', list(fakes))
+        monkeypatch.setitem(bookbagofholding.CONFIG, 'SOURCE_ORDER', ','.join(fake.name for fake in fakes))
+    return _use
+
+
+def search(good=True):
+    return sources.search(Query('x'), lambda books: good)
+
+
+@pytest.mark.parametrize('setting, names', [
+    ('hardcover, openlibrary, google', ['hardcover', 'openlibrary', 'google']),
+    ('Google, hardcover, google', ['google', 'hardcover']),  # one that's left out isn't used
+    ('nonsense', ['hardcover', 'openlibrary', 'google']), ('', ['hardcover', 'openlibrary', 'google'])])
+def test_order(monkeypatch, setting, names):
+    monkeypatch.setitem(bookbagofholding.CONFIG, 'SOURCE_ORDER', setting)
+    assert [source.name for source in sources.in_order()] == names
 
 
 @pytest.mark.parametrize('answers, status, asked', [
     ([HIT, HIT], FOUND, 1), ([MISS, HIT], FOUND, 2), ([ERROR, HIT], FOUND, 2),
     ([ERROR, MISS], FAILED, 2), ([MISS, ERROR], FAILED, 2), ([MISS, MISS], NOT_FOUND, 2)])
-def test_fallback(answers, status, asked):
-    fakes = [Mock(**{'search.return_value': answer}) for answer in answers]
-    with patch.object(sources, 'SOURCES', fakes):
-        assert sources.search(Query('x')).status == status
-    assert sum(fake.search.call_count for fake in fakes) == asked
+def test_search_falls_back(use, answers, status, asked):
+    fakes = [Fake(str(n), answer) for n, answer in enumerate(answers)]
+    use(*fakes)
+    assert search().status == status
+    assert sum(fake.asked for fake in fakes) == asked
+
+
+def test_search_continues_until_there_is_a_good_match(use):
+    use(Fake('a', HIT), Fake('b', HIT))
+    assert len(search(good=False).books) == 2
+
+
+@pytest.mark.parametrize('states, status, error', [
+    ((UNSET, READY), NOT_FOUND, ''), ((REJECTED, READY), LIMITED, 'rejected'), ((PAUSED, READY), LIMITED, 'later'),
+    ((UNSET, REJECTED), LIMITED, 'rejected'), ((UNSET, UNSET), LIMITED, 'no key')])
+def test_nobody_has_set_up_a_source(use, states, status, error):
+    """ That's only an error if there is no other source """
+    use(*[Fake(str(n), state=state) for n, state in enumerate(states)])
+    for result in (search(), sources.author_books('x') if states[0] is not PAUSED else search()):
+        assert (result.status, result.error) == (status, error)
+
+
+class TestAuthorBooks:
+    @pytest.mark.parametrize('state, answer, asked', [
+        (UNSET, MISS, 1), (REJECTED, MISS, 1), (READY, MISS, 1), (PAUSED, MISS, 0), (READY, ERROR, 0)])
+    def test_next_source_is_not_asked_if_the_first_will_be_back(self, use, state, answer, asked):
+        second = Fake('b', HIT)
+        use(Fake('a', answer, state), second)
+        result = sources.author_books('x')
+        assert second.asked == asked
+        assert bool(result.books) == bool(asked) and bool(result.error) != bool(asked)
+
+    def test_only_one_source(self, use):
+        first, second = Fake('a', HIT), Fake('b', MISS)
+        use(first, second)
+        assert sources.author_books('x', only='b').status == NOT_FOUND
+        assert (first.asked, second.asked) == (0, 1)
+
+
+def test_description(use):
+    """ The first one that matches and has a description """
+    use(Fake('a', Result([Book('a', '1'), Book('a', '2', title='Other', description='Wrong')])), Fake('b', HIT))
+    result = sources.description('x', 'y', lambda book: book.title != 'Other')
+    assert [book.description for book in result.books] == ['Good']
+    use(Fake('a'), Fake('b', state=PAUSED))
+    assert sources.description('x', 'y', lambda book: True).error == 'later'
 
 
 @pytest.mark.parametrize('states, message', [
-    (['', ''], ''), (['later', ''], ''), (['later', 'sooner'], 'sooner'), (['key', 'later'], 'later'),
-    (['key'], 'key')])
-def test_state(states, message):
-    known = {'': State(), 'later': State(paused_until=200, message='later'),
-             'sooner': State(paused_until=100, message='sooner'), 'key': State(problem='key', message='key')}
-    with patch.object(sources, 'SOURCES', [Mock(**{'state.return_value': known[name]}) for name in states]):
-        assert sources.state().message == message
+    ([READY, READY], ''), ([PAUSED, READY], ''), ([PAUSED, PAUSED_LESS], 'sooner'), ([UNSET, PAUSED], 'later'),
+    ([REJECTED], 'rejected')])
+def test_state(use, states, message):
+    use(*[Fake(str(n), state=state) for n, state in enumerate(states)])
+    assert sources.state().message == message
+    assert sources.notices() == [state.message for state in states if state not in (READY, UNSET)]
+
+
+def test_source_of_a_book():
+    assert [sources.source_of(bookid).name for bookid in ('hc:1', 'ol:OL1W', 'zyTCAlFPjgYC', '12345')] == \
+        ['hardcover', 'openlibrary', 'google', 'google']
+    assert [sources.identifier(bookid) for bookid in ('hc:1', 'ol:OL1W', 'zyT', '12345')] == \
+        [('hardcover', '1'), ('openlibrary', 'OL1W'), ('google', 'zyT'), ('goodreads', '12345')]
+    assert sources.main_source(['hc:1', 'x', 'hc:2']) == 'hardcover'
+    assert sources.main_source([]) == ''
+
+
+def test_blocked_authors(use, temp_db):
+    db = DBConnection()
+    for author, books in [('google', ['x', 'y', 'hc:1']), ('hardcover', ['hc:2', 'hc:3', 'z'])]:
+        db.action('INSERT INTO authors (AuthorID, AuthorName) VALUES (?, ?)', (author, author))
+        for book in books:
+            db.action('INSERT INTO books (BookID, AuthorID) VALUES (?, ?)', (book, author))
+    google = Fake('google')
+    use(Fake('hardcover', prefix='hc:'), google)
+    assert sources.blocked_authors() == set()
+    google._state = REJECTED
+    assert sources.blocked_authors() == {'google'}

@@ -42,8 +42,9 @@ from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, 
 from bookbagofholding.images import getBookCover, createMagCover
 from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, search_for, \
     search_with_error, import_book, job_message, author_notice
-from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, UNFINISHED, held, list_jobs
+from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, UNFINISHED, held, list_jobs, release
 from bookbagofholding.librarysync import LibraryScan
+from bookbagofholding.metadata import google, hardcover, openlibrary, sources
 from bookbagofholding.manualbook import searchItem
 from bookbagofholding.postprocess import processAlternate, processDir, delete_task, getDownloadProgress
 from bookbagofholding.providers import test_provider
@@ -559,6 +560,18 @@ class WebInterface(object):
         self.label_thread("SETUP")
         return serve_template(templatename="setup.html", title="Initial Setup")
 
+    @staticmethod
+    def save_hardcover_token(token):
+        """ Test a token, and save it unless Hardcover rejects it.
+            Returns (True, False, or None if Hardcover didn't answer, and a message) """
+        token = hardcover.clean_token(token)
+        works, message = hardcover.test_token(token)
+        if works is not False:
+            hardcover.set_token(token)
+            bookbagofholding.config_write('API')
+            release()
+        return works, message
+
     @cherrypy.expose
     def setupComplete(self, **kwargs):
         """Process the first-run setup wizard form.
@@ -600,6 +613,12 @@ class WebInterface(object):
             return serve_template(templatename="response.html", title="Setup Error",
                                   message="Setup has already been completed. Users already exist.")
 
+        # If Hardcover is down we save the token, and find out later if it works
+        works, token_message = self.save_hardcover_token(kwargs.get('hc_token'))
+        if works is False:
+            return serve_template(templatename="setup.html", title="Initial Setup",
+                                  message=token_message, username=username)
+
         # Create admin user in database
         try:
             create_user(
@@ -622,8 +641,9 @@ class WebInterface(object):
         logger.info("Initial setup complete. Admin user '%s' created in database." % username)
 
         return serve_template(templatename="response.html", title="Setup Complete",
-                              message="Your admin account has been created. You can now log in.",
-                              timer=3)
+                              message="Your admin account has been created. You can now log in." +
+                              ('' if works else ' ' + token_message + ' It is saved, and will be tested later.'),
+                              timer=3 if works else 10)
 
     def user_register(self):
         self.label_thread("REGISTER")
@@ -1287,6 +1307,13 @@ If you did not request this reset, you can ignore this email.
             # Empty password field - don't change existing password
             del kwargs['auth_password']
 
+        # the page never has the token, so an empty field means leave it alone
+        token = hardcover.clean_token(kwargs.get('hc_token'))
+        if token:
+            hardcover.set_token(token)
+        kwargs['hc_token'] = bookbagofholding.CONFIG['HC_TOKEN']
+        kwargs['hc_expires'] = bookbagofholding.CONFIG['HC_EXPIRES']
+
         # first the non-config options
         if 'current_tab' in kwargs:
             bookbagofholding.CURRENT_TAB = kwargs['current_tab']
@@ -1398,6 +1425,7 @@ If you did not request this reset, you can ignore this email.
             count += 1
 
         bookbagofholding.config_write()
+        release()  # the lookups that were waiting for one of these settings
         checkRunningJobs()
 
         if adminmsg:
@@ -1753,7 +1781,7 @@ If you did not request this reset, you can ignore this email.
             return {'jobs': [], 'total': 0, 'held': ''}
         jobs, total = list_jobs(show if show in FILTERS else 'unfinished', search, max(0, check_int(start, 0)),
                                 self.QUEUE_PAGE)
-        return {'jobs': jobs, 'total': total, 'held': held(), 'page': self.QUEUE_PAGE}
+        return {'jobs': jobs, 'total': total, 'held': ' '.join(sources.notices()) or held(), 'page': self.QUEUE_PAGE}
 
     QUEUE_PAGE = 50
 
@@ -2232,6 +2260,10 @@ If you did not request this reset, you can ignore this email.
                         sitelink = '<a href="%s" target="_new"><small><i>GoodReads</i></small></a>' % row[9]
                     elif 'books.google.com' in row[9] or 'market.android.com' in row[9]:
                         sitelink = '<a href="%s" target="_new"><small><i>GoogleBooks</i></small></a>' % row[9]
+                    elif 'hardcover.app' in row[9]:
+                        sitelink = '<a href="%s" target="_new"><small><i>Hardcover</i></small></a>' % row[9]
+                    elif 'openlibrary.org' in row[9]:
+                        sitelink = '<a href="%s" target="_new"><small><i>OpenLibrary</i></small></a>' % row[9]
                     title = row[2]
                     if row[8]:  # is there a sub-title
                         title = '%s<br><small><i>%s</i></small>' % (title, row[8])
@@ -3963,6 +3995,7 @@ If you did not request this reset, you can ignore this email.
         num = len(bookbagofholding.PROVIDER_BLOCKLIST)
         gbquota.clear()  # this one is saved to disk too
         bookbagofholding.PROVIDER_BLOCKLIST = []
+        release()
         result = 'Cleared %s blocked provider%s' % (num, plural(num))
         logger.debug(result)
         return result
@@ -4492,6 +4525,31 @@ If you did not request this reset, you can ignore this email.
         except Exception as e:
             logger.error('retryMatchUnmatchedFile error: %s' % str(e))
             return {'success': False, 'error': str(e)}
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def testSource(self, name='', key='', **kwargs):
+        """ Test a metadata source. A key that works is saved. Only for admins, and with POST to
+            keep the key out of logs and browser history """
+        if cherrypy.request.method != 'POST':
+            return {'success': False, 'message': 'POST required'}
+        if not self.is_admin():
+            cherrypy.response.status = 403
+            return {'success': False, 'message': 'Only admins can test this.'}
+        if name == 'hardcover':
+            works, message = self.save_hardcover_token(key or bookbagofholding.CONFIG['HC_TOKEN'])
+            return {'success': bool(works), 'message': message, 'token': hardcover.masked_token()}
+        if name == 'openlibrary':
+            works, message = openlibrary.test(key)
+        elif name == 'google':
+            works, message = google.test(key)
+        else:
+            return {'success': False, 'message': 'Unknown source'}
+        if works:
+            bookbagofholding.CONFIG['OL_CONTACT' if name == 'openlibrary' else 'GB_API'] = key.strip()
+            bookbagofholding.config_write('API')
+            release()
+        return {'success': works, 'message': message}
 
     @cherrypy.expose
     def testDeluge(self, **kwargs):

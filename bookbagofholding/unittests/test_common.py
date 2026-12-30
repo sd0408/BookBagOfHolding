@@ -32,6 +32,7 @@ import time
 import pytest
 
 import bookbagofholding
+from unittest.mock import patch
 from bookbagofholding import common
 from bookbagofholding.database import DBConnection
 
@@ -526,7 +527,8 @@ class TestNextAuthorUpdate:
     """Tests for choosing the next author to refresh. The rest is in test_metadata_queue.py."""
 
     @pytest.fixture
-    def db(self, temp_db):
+    def db(self, temp_db, monkeypatch):
+        monkeypatch.setitem(bookbagofholding.CONFIG, 'GB_API', 'test-key')
         from bookbagofholding.dbupgrade import create_metadata_jobs
         db = DBConnection()
         create_metadata_jobs(db)
@@ -542,6 +544,11 @@ class TestNextAuthorUpdate:
         db.action('INSERT INTO metadata_jobs (JobType, JobKey, Status, Updated) VALUES ("author", "old", ?, ?)',
                   (status, int(time.time()) - days_ago * 86400))
         assert common.next_author_update()['AuthorID'] == expected
+
+    def test_skips_authors_whose_source_is_paused(self, db):
+        db.action('INSERT INTO books (BookID, AuthorID) VALUES ("x", "old")')
+        with patch('bookbagofholding.gbquota.pause_message', return_value='Paused'):
+            assert common.next_author_update()['AuthorID'] == 'new'
 
     def test_nobody(self, db):
         db.action('DELETE FROM authors')

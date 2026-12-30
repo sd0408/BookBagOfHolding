@@ -220,7 +220,19 @@ class TestEstimate:
         for number in range(ahead):
             metadata_jobs.enqueue('author', str(number), 'Someone')
         with patch('bookbagofholding.gbquota.calls_today', return_value=used), \
-                patch('bookbagofholding.metadata_jobs.held', return_value='Paused' if paused else ''):
+                patch('bookbagofholding.gbquota.pause_message', return_value='Paused' if paused else ''):
             message = bulkadd.estimate(count)
         assert all(part in message for part in expected)
         assert bool(message) == bool(count)
+
+    @pytest.mark.parametrize('token, left, expected', [
+        ('x', None, ['200 requests to Hardcover', 'standard limit is 5,000', 'about 4 minutes']),
+        ('x', 300, ['300 are left today', 'about 4 minutes']),
+        ('x', 100, ['100 are left today', 'up to 1 more day']),
+        ('', None, ['200 requests to Open Library', 'about 4 minutes'])])
+    def test_other_sources(self, bulk_env, monkeypatch, token, left, expected):
+        monkeypatch.setitem(bookbagofholding.CONFIG, 'SOURCE_ORDER', 'hardcover, openlibrary, google')
+        monkeypatch.setitem(bookbagofholding.CONFIG, 'HC_TOKEN', token)
+        with patch('bookbagofholding.metadata.hardcover.requests_left', return_value=left):
+            message = bulkadd.estimate(100)
+        assert all(part in message for part in expected), message
