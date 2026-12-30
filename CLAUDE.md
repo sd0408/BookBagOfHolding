@@ -901,7 +901,8 @@ python -m pytest bookbagofholding/unittests/
 
 Browser tests are in `browser_tests/`. They start the application without internet access, add a few books, and open
 every page. Add new pages to the lists in `test_pages.py`. Set `BROWSER_PATH` to use a browser that is already installed.
-`scripts/test_docker_image.sh` checks that a Docker image starts. Pull requests run all of these.
+`scripts/test_docker_image.sh` checks that a Docker image starts. Pull requests, and pushes to master and to
+`epic/**` branches, run all of these. Only master and version tags publish a Docker image.
 
 ### Dependencies
 
