@@ -2,10 +2,11 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [master, main]
+    # epic branches collect the parts of a large change before it goes to master.
+    # They run every check, but only master and version tags publish an image, see docker-build
+    branches: [master, main, 'epic/**']
     tags: ['v*']
   pull_request:
-    # epic branches collect the parts of a large change before it goes to master
     branches: [master, main, 'epic/**']
   workflow_dispatch:
 
