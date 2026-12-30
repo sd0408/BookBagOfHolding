@@ -351,12 +351,16 @@ def report(show=UNMATCHED, search='', start=0, limit=50):
         query = (' FROM library_check_books, books, authors WHERE books.BookID=library_check_books.BookID AND '
                  'authors.AuthorID=books.AuthorID AND %s=?' % _OUTCOME)
         args += [_state(myDB)['Source'], show]
-        columns = 'authors.AuthorID, AuthorName, BookName, books.Status, AudioStatus, SourceTitle'
+        columns = 'authors.AuthorID, AuthorName, books.BookID, BookName, books.Status, AudioStatus, SourceID, SourceTitle'
         names = 'AuthorName || " " || BookName'
     if search:
         query += ' AND %s LIKE ?' % names
         args.append('%' + search + '%')
     total = myDB.match('SELECT count(*) AS n' + query, args)['n']
-    order = ' ORDER BY AuthorName COLLATE NOCASE' + ('' if show == FAILED else ', BookName COLLATE NOCASE')
+    order = ' ORDER BY ' + (identity.OWNED + ' DESC, ' if show == UNCERTAIN else '') + 'AuthorName COLLATE NOCASE' + ('' if show == FAILED else ', BookName COLLATE NOCASE')
     rows = myDB.select('SELECT ' + columns + query + order + ' LIMIT ? OFFSET ?', args + [limit, start])
-    return [dict(row) for row in rows], total
+    rows = [dict(row) for row in rows]
+    if show == UNCERTAIN:
+        for row in rows:
+            row.update(identity.question(myDB, row['BookID'], row['SourceID']))
+    return rows, total

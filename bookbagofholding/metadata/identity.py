@@ -245,8 +245,12 @@ def ask(myDB, book, authorid, doubt, reason):
                  int(time.time())))
 
 
+# with a file, or marked as ours
+OWNED = '(books.Status IN ("Open", "Have") OR AudioStatus IN ("Open", "Have"))'
+
+
 def reviews(search='', start=0, limit=50):
-    """ Returns (a page of the questions, how many there are) """
+    """ Returns (a page of the questions, how many there are). Books that people have are first """
     myDB = database.DBConnection()
     where = (' FROM book_reviews, books, authors WHERE Decision IS NULL AND books.BookID=book_reviews.BookID AND '
              'authors.AuthorID=book_reviews.AuthorID')
@@ -256,8 +260,8 @@ def reviews(search='', start=0, limit=50):
         args = ['%' + search + '%'] * 3
     rows = myDB.select('SELECT ReviewID, SourceID, books.BookID, authors.AuthorID, AuthorName, '
                        'Title, Subtitle, book_reviews.BookDate AS NewDate, Isbn, Link, Reason, BookName, BookSub, '
-                       'books.BookDate, BookIsbn, BookLink, books.Status, AudioStatus' + where +
-                       ' ORDER BY AuthorName COLLATE NOCASE, Title COLLATE NOCASE LIMIT ? OFFSET ?',
+                       'books.BookDate, BookIsbn, BookLink, books.Status, AudioStatus, ' + OWNED + ' AS Owned' + where +
+                       ' ORDER BY %s DESC, AuthorName COLLATE NOCASE, Title COLLATE NOCASE LIMIT ? OFFSET ?' % OWNED,
                        args + [limit, start])
     books = []
     for row in rows:
@@ -265,6 +269,14 @@ def reviews(search='', start=0, limit=50):
         book['Source'] = sources.source_of(book['SourceID']).label
         books.append(book)
     return books, myDB.match('SELECT count(*) AS n' + where, args)['n']
+
+
+def question(myDB, bookid, sourceid):
+    """ The next question about a book, first the one about sourceid. Has the names of the report in migrate.py """
+    row = myDB.match('SELECT ReviewID, Title AS SourceTitle, Subtitle AS SourceSubtitle, Link AS SourceLink, Reason '
+                     'FROM book_reviews WHERE BookID=? AND Decision IS NULL ORDER BY SourceID != ?, ReviewID',
+                     (bookid, sourceid))
+    return dict(row) if row else {}
 
 
 def review_title(reviewid):

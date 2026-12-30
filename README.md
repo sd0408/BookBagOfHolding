@@ -277,8 +277,10 @@ entries of books that the new source doesn't know and that you have no file of. 
 Nothing is checked or deleted if a folder is missing or can't be read, or if most of the files that BookBagOfHolding
 knows are not on the disk, for example because a drive isn't connected.
 
-If BookBagOfHolding isn't sure that a book is one you have, it doesn't add it. Admins can answer under
-**Activity → Book Matches**.
+If BookBagOfHolding isn't sure that a book is one you have, it doesn't add it. Admins can answer
+**Same book** or **Different book** under **Activity → Book Matches**, or in the report of the Library Update page under
+**Books to review**. The books that you have are first. **Same book** links the two, and the details are updated with the next
+update of the author. **Different book** keeps your book as it is, and adds the other one as Skipped.
 
 #### Google Books API (Optional)
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
