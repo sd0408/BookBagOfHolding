@@ -11,7 +11,7 @@ authors is in bulkadd.py. The handlers that use this are in web/author_data.py.
 import csv
 import io
 
-from bookbagofholding import csvfile, metadata_jobs
+from bookbagofholding import bookrequests, csvfile, metadata_jobs
 from bookbagofholding.database import DBConnection
 from bookbagofholding.formatter import formatAuthorName
 from bookbagofholding.importer import (WANTED_PARAMS, addAuthorToDB, find_existing_author, import_book, job_message,
@@ -62,6 +62,8 @@ def add_author(user, name, what, kinds):
             authors.set_new_books(authorid, {kind.name: True for kind in kinds})
     else:
         params = {WANTED_PARAMS[kind.library]: True for kind in kinds} if what == 'all' else {}
+        if params:
+            params['asked_by'] = user['UserID']
         # someone chose, so the settings for new authors don't decide
         jobid = addAuthorToDB(authorname=existing['AuthorName'] if existing else name, wait=False,
                               requester=user['UserID'], bookstatus='Skipped', audiostatus='Skipped', **params)
@@ -74,26 +76,39 @@ def add_author(user, name, what, kinds):
     return authorid
 
 
-def find_new_books(title, author='', source=''):
+def find_new_books(user, title, author='', source=''):
     """ Books at the sources. An isbn can stand in the place of the title.
-        Returns (books, problem). A book that we have, has our ID """
+        Returns (books, problem). A book that we have, has our ID and the state of each kind.
+        authorId is empty for an author whose books we never loaded """
     results, problem = search_with_error('%s <ll> %s' % (title, author) if author else title, sources.choice(source))
-    myDB, found = DBConnection(), []
+    kinds, found, known = books.kinds_for(user), [], {}
     for result in results[:20]:
-        ours = myDB.match('SELECT BookID FROM books WHERE BookID=?', (result['bookid'],))
+        ours = books.find(result['bookid'])
+        name = formatAuthorName(result['authorname'])
+        if name not in known:
+            existing = find_existing_author(name)
+            known[name] = existing['AuthorID'] if existing and not never_loaded(existing['AuthorID']) else ''
         cover = result['bookimg'] or ''
         found.append({
             'id': result['bookid'], 'known': bool(ours), 'title': result['bookname'],
             'subtitle': result['booksub'] or '', 'author': result['authorname'],
+            'authorId': known[name], 'states': books.states(ours, kinds) if ours else {},
             'released': books.year(result['bookdate']), 'cover': cover if cover.startswith('http') else ''})
     return found, problem
 
 
-def add_book(user, bookid, title, kinds, search):
-    """ Adds a book from a source and gets it. Returns (BookID or an empty string, what to tell) """
+def add_book(user, bookid, title, kinds, search, follow=''):
+    """ Adds a book from a source and gets it. follow is the name of its author, to get their new
+        books as well. Returns (BookID or an empty string, what to tell) """
+    friend = bookrequests.is_friend(user)
+    for kind in kinds:
+        bookrequests.remember(user['UserID'], [bookid], kind.library, title)
     wanted = {('ebook' if kind is EBOOK else 'audio'): 'Wanted' for kind in kinds}
     job = import_book(bookid, wait=10, title=title, priority=metadata_jobs.PRIORITY_USER, requester=user['UserID'],
-                      **{'ebook': 'Skipped', 'audio': 'Skipped', **wanted}, search_now=bool(search))
+                      **{'ebook': 'Skipped', 'audio': 'Skipped', **wanted}, search_now=bool(search),
+                      asked_by=user['UserID'] if friend else '')
+    if follow:
+        add_author(user, follow, 'new', kinds)
     row = DBConnection().match('SELECT books.BookID FROM books LEFT JOIN book_ids ON book_ids.BookID=books.BookID '
                                'WHERE books.BookID=? OR SourceID=?', (bookid, bookid))
     if row:
@@ -152,7 +167,7 @@ def check_csv(user, rows):
             if book:
                 entry['match'] = {
                     'id': book['BookID'], 'title': book['BookName'], 'author': book['AuthorName'],
-                    'states': {kind.name: books.STATE_OF.get(book[kind.status], 'skipped') for kind in kinds}}
+                    'states': books.states(book, kinds)}
         found.append(entry)
     return found
 
@@ -169,6 +184,6 @@ def import_rows(user, rows, kinds):
             known.append(book['BookID'])
             continue
         for kind in kinds:
-            csvfile.queue_csv_item(title, author, kind.library)
+            csvfile.queue_csv_item(title, author, kind.library, user['UserID'])
         waiting += 1
     return {'wanted': books.set_state(user, known, kinds, 'wanted'), 'waiting': waiting}

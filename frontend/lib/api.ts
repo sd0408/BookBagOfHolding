@@ -45,6 +45,8 @@ export type Session = {
   scanning: boolean;
   review: number;
   downloads: number;
+  /** What this person asked for, or for a manager what friends asked for, and isn't there yet */
+  requests: number;
 };
 
 export type Notice = { title: string; text: string; link: string; action: string };
@@ -218,7 +220,28 @@ export type Series = { id: number; name: string; books: Book[] };
 
 export type Sources = { sources: { name: string; label: string }[]; first: string };
 export type FoundAuthor = { name: string; knownFor: string[]; id: string };
-export type FoundBook = Pick<Book, "id" | "title" | "subtitle" | "author" | "released" | "cover"> & { known: boolean };
+export type FoundBook = Pick<Book, "id" | "title" | "subtitle" | "author" | "released" | "cover" | "states"> & {
+  known: boolean;
+  /** Empty for an author whose books are not in Bookbag */
+  authorId: string;
+};
+export type LibraryMatches = { books: Book[]; total: number; authors: { id: string; name: string; image: string; books: number }[] };
+
+export type RequestState = "lookup" | "unknown" | "wanted" | "searching" | "downloading" | "ready" | "stopped";
+export type BookRequest = {
+  id: number;
+  /** Empty while the book is being looked up */
+  bookId: string;
+  title: string;
+  author: string;
+  cover: string;
+  kind: KindName;
+  state: RequestState;
+  time: number;
+  by: string;
+  lastSearch: LastSearch | null;
+};
+export type RequestList = { total: number; providers: boolean; requests: BookRequest[] };
 
 type ListedAuthor = { name: string; authorid: string; books?: number };
 export type ListStatus = {

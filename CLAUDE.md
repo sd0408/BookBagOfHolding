@@ -16,7 +16,7 @@ Bookbag of Holding is an open-source book/magazine metadata aggregation and down
 |------|---------|
 | **Entry Point** | `BookBagOfHolding.py` |
 | **Config File** | `config.ini` (INI format) |
-| **Database** | SQLite 3 with WAL mode (schema version 58) |
+| **Database** | SQLite 3 with WAL mode (schema version 59) |
 | **Web Framework** | CherryPy + Mako templates, and Next.js for the new pages (see "New Pages") |
 | **Scheduler** | APScheduler |
 | **Python Version** | Python 3.12+ |
@@ -90,11 +90,14 @@ BookBagOfHolding/
 │   ├── web/author_data.py        # The handlers for authors, series and adding them
 │   ├── web/authors.py            # Lists, gets, edits and removes authors, and the books of a series
 │   ├── web/adding.py             # Finds new authors and books at the sources, and reads csv files
+│   ├── web/search_data.py        # The handlers for the search box, requests and the reading list
+│   ├── web/asked.py              # Lists and stops what friends asked for
+│   ├── bookrequests.py           # Remembers who asked for which book. Call remember() before a book becomes Wanted
 │   ├── web/answers.py            # How handlers answer, and @changes
 │   ├── web/auth.py               # Users, roles, passwords and sessions
 │   ├── api.py                    # REST API endpoints (100+ commands)
 │   ├── database.py               # SQLite abstraction layer
-│   ├── dbupgrade.py              # Schema versioning (v1-v58)
+│   ├── dbupgrade.py              # Schema versioning (v1-v59)
 │   ├── common.py                 # Utilities & scheduler management
 │   ├── logger.py                 # Rotating log system
 │   ├── cache.py                  # HTTP caching & requests
@@ -287,7 +290,7 @@ BookBagOfHolding.py
 
 ## Database Schema
 
-**Database Version:** 58 (stored as `PRAGMA user_version`)
+**Database Version:** 59 (stored as `PRAGMA user_version`)
 
 ### Core Tables
 
@@ -411,6 +414,7 @@ SendTo          TEXT          -- Email destination
 - **cleanup_books**, **deleted_books** - Which unmatched books are on disk, and what was deleted, so it isn't added again (see metadata/cleanup.py)
 - **book_searches** - When we last searched for a book in each format, and what came of it
 - **saved_views** - Filters and columns of the Books page that someone saved
+- **book_requests** - Which friend asked for which book, also before the book is in the library (see bookrequests.py)
 - **book_reviews** - Books that may be the same as one we have, until an admin decides
 
 ---
@@ -532,8 +536,8 @@ under its `@cherrypy.expose`. Put its data in `web/data.py`, or in a class of it
 `web/book_data.py`, with a name that starts with `data`, and list that in `web/access.py`. Anything that changes something needs `@changes`. Add the page to `browser_tests/test_new_pages.py`, and
 to `HAVE_NEW_VERSION` in `test_pages.py`.
 
-`book`, `editBook` and `seriesMembers` have no old version, because their old templates were missing. They stay out of
-`PAGES`. Lists of books use `components/book-list.tsx`, with `useBookRows()` for getting and selecting them.
+`book`, `editBook`, `seriesMembers`, `bookRequests` and `readingList` have no old version, so they stay out of `PAGES`.
+`search` and `searchForAuthor` are the same new page. Lists of books use `components/book-list.tsx`, with `useBookRows()` for getting and selecting them.
 
 Lists use `components/list.tsx`, and keep their filters in the address with `useAddress()`. The server filters, sorts and
 sends one part at a time, because a library can have 45,000 books. A search that someone asks for goes through
@@ -572,6 +576,8 @@ perm_admin  = 65535      # Full access
 an admin. When you add one that others may use, add it to the list for its permission, and use the permission that the
 button or page has in the templates. API commands work the same way: a command that is not in `API_PERMISSIONS` needs
 the key of an admin.
+
+`ALSO` there names handlers that need a second permission, and `need()` is for one where only some actions do.
 
 Handlers that manage accounts also have `@admin_only`. Never log a password reset token, or show it to
 anyone but an admin.
@@ -933,7 +939,7 @@ See [UNITTESTING.md](UNITTESTING.md) for details.
 
 ## Version History
 
-- **Database Schema:** v58 (current)
+- **Database Schema:** v59 (current)
 - **Branch:** master
 - Auto-updates from GitLab repository
 

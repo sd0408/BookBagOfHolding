@@ -29,7 +29,7 @@ import time
 import traceback
 
 import bookbagofholding
-from bookbagofholding import logger, database, gbquota, metadata_jobs
+from bookbagofholding import bookrequests, logger, database, gbquota, metadata_jobs
 from bookbagofholding.formatter import check_int, formatAuthorName, plural
 from bookbagofholding.metadata import hardcover, sources
 from bookbagofholding.importer import WANTED_PARAMS, addAuthorToDB, autosearch, find_existing_author, never_loaded, \
@@ -212,7 +212,7 @@ def _stopping():
         return _job.get('stopping', False)
 
 
-def mark_wanted(authorid, library):
+def mark_wanted(authorid, library, asked_by=''):
     """ Set every book of an author to Wanted, unless it's already in the library,
         snatched, ignored, or wanted. Audiobooks whose eBook is Ignored (wrong
         language etc.) are skipped too. Returns the list of BookIDs changed.
@@ -222,6 +222,7 @@ def mark_wanted(authorid, library):
     rows = myDB.select('SELECT BookID, %s AS State FROM books WHERE AuthorID=? AND Status != "Ignored"' % column,
                        (authorid,))
     bookids = [row['BookID'] for row in rows if row['State'] in REPLACEABLE_STATUS]
+    bookrequests.remember(asked_by, bookids, library)
     for bookid in bookids:
         myDB.action('UPDATE books SET %s="Wanted" WHERE BookID=?' % column, (bookid,))
     if bookids:
@@ -229,10 +230,10 @@ def mark_wanted(authorid, library):
     return bookids
 
 
-def author_loaded(authorid, libraries=AUDIO):
+def author_loaded(authorid, libraries=AUDIO, asked_by=''):
     """ Called by the metadata job when the books of an author we queued have loaded,
         which can be long after the bulk add finished """
-    wanted = {library: mark_wanted(authorid, library) for library in libraries}
+    wanted = {library: mark_wanted(authorid, library, asked_by) for library in libraries}
     with _lock:
         if authorid in _loading:
             _loading[authorid] = wanted  # bulk_add_authors will report it and start one search for them all
@@ -256,9 +257,11 @@ def queue_author(name, requester='', libraries=AUDIO):
         authorid = existing['AuthorID']
         if not never_loaded(authorid):
             return 'existing', {'name': authorname, 'authorid': authorid, 'books': 0,
-                                'wanted': {library: mark_wanted(authorid, library) for library in libraries}}
+                                'wanted': {library: mark_wanted(authorid, library, requester) for library in libraries}}
 
     params = {WANTED_PARAMS[library]: True for library in libraries}
+    if libraries:
+        params['asked_by'] = requester
     if set(libraries) != set(AUDIO):  # someone chose, so the settings for new authors don't decide
         params.update({'bookstatus': 'Skipped', 'audiostatus': 'Skipped'})
     jobid = addAuthorToDB(authorname=authorname, wait=False, priority=metadata_jobs.PRIORITY_BULK,

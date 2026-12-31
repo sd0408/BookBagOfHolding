@@ -3,10 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Cover } from "@/components/cover";
+import { RequestBadge, useRequests } from "@/components/requests-page";
 import { Shell } from "@/components/shell";
 import { Button, Card, Heading, LinkButton, Loading, Problem, TextLink } from "@/components/ui";
 import { change, read, type Download, type Downloads, type Home, type Session, type ShelfBook } from "@/lib/api";
-import { bookLink, number } from "@/lib/books";
+import { bookLink, KINDS, number } from "@/lib/books";
+import { can } from "@/lib/menu";
 import { useSession } from "@/lib/session";
 
 
@@ -130,6 +132,31 @@ function Shelf({ title, books }: { title: string; books: ShelfBook[] }) {
   );
 }
 
+function MyRequests() {
+  const { data } = useRequests("all");
+  const requests = data?.pages[0].requests ?? [];
+  if (!requests.length) return null;
+  return (
+    <Card>
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <Heading>My requests</Heading>
+        <TextLink href="bookRequests">See all requests</TextLink>
+      </div>
+      <ul>
+        {requests.slice(0, 5).map((r) => (
+          <li key={r.id} className="flex items-center gap-3 border-t border-line py-2.5">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">{r.bookId ? <a href={bookLink(r.bookId)} className="hover:underline">{r.title}</a> : r.title}</span>
+              <span className="text-sm text-muted">{KINDS[r.kind].label}</span>
+            </span>
+            <RequestBadge state={r.state} />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 function Stat({ value, label, children }: { value: number; label: string; children: ReactNode }) {
   return (
     <div>
@@ -235,6 +262,7 @@ export function HomePage() {
             </div>
           )}
           {home.authors && <Shelf title={keeper ? "Just added" : "New in the library"} books={home.justAdded} />}
+          {!keeper && session.accounts && can(session, "status") && <MyRequests />}
           <Stats home={home} />
         </>
       )}

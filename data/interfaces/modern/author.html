@@ -428,10 +428,12 @@
                         <option value="Ignored">Ignored</option>
                         <option value="Skipped">Skipped</option>
                     </optgroup>
+                    %if perm&bookbagofholding.perm_edit:
                     <optgroup label="Destructive">
                         <option value="Remove">Remove from list</option>
                         <option value="Delete">Delete files</option>
                     </optgroup>
+                    %endif
                     %endif
                     %if bookbagofholding.CONFIG.get('USER_ACCOUNTS', False):
                     <optgroup label="Reading List">

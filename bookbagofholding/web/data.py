@@ -21,7 +21,7 @@ from bookbagofholding import database, metadata_jobs
 from bookbagofholding.formatter import check_int
 from bookbagofholding.metadata import hardcover, sources
 from bookbagofholding.postprocess import getDownloadProgress
-from bookbagofholding.web import pages
+from bookbagofholding.web import asked, pages
 from bookbagofholding.web.answers import changes, no_store, perms_of, refuse
 from bookbagofholding.web.auth import Permission, get_current_user
 
@@ -134,6 +134,7 @@ class DataHandlers:
             'signOut': bookbagofholding.CONFIG.get('AUTH_METHOD', 'Forms') == 'Forms',
             'scanning': bool(bookbagofholding.AUTHORS_UPDATE),
             'review': sum(_waiting_counts(user).values()),
+            'requests': asked.count_open(user) if perms & (Permission.STATUS | Permission.MANAGE_BOOKS) else 0,
             'downloads': _count("wanted WHERE Status='Snatched'") if perms & Permission.HISTORY else 0,
         }
 

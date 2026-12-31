@@ -258,18 +258,18 @@ class AuthorHandlers:
         no_store()
         if len(q.strip()) < 2:
             return refuse(400, 'Type a title.')
-        found, problem = adding.find_new_books(q.strip(), author.strip(), source)
+        found, problem = adding.find_new_books(get_current_user(), q.strip(), author.strip(), source)
         return refuse(502, problem) if problem and not found else {'books': found}
 
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    def dataAddBook(self, BookID='', title='', kinds='', search=''):
+    def dataAddBook(self, BookID='', title='', kinds='', search='', follow=''):
         user = get_current_user()
         chosen = _kinds(user, kinds)
         if not BookID or not chosen:
             return refuse(400, CHOOSE)
-        saved, problem = adding.add_book(user, BookID, title, chosen, search == '1')
+        saved, problem = adding.add_book(user, BookID, title, chosen, search == '1', follow)
         return {'id': saved, 'message': problem}
 
     @cherrypy.expose

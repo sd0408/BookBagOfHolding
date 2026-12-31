@@ -13,22 +13,23 @@ const session = (extra: Partial<Session>): Session => ({
   scanning: false,
   review: 0,
   downloads: 0,
+  requests: 0,
   ...extra,
 });
 const names = (items: { name: string }[]) => items.map((item) => item.name);
 
 test("an admin sees every entry", () => {
   const admin = session({ admin: true, review: 5 });
-  expect(names(mainMenu(admin))).toEqual(["Home", "Books", "Authors", "Wanted", "Activity", "Review", "Settings"]);
+  expect(names(mainMenu(admin))).toEqual(["Home", "Books", "Authors", "Wanted", "Activity", "Requests", "Review", "Settings"]);
   expect(mainMenu(admin).find((item) => item.name === "Review")?.count).toBe(5);
   expect(names(otherPages(admin))).toContain("New pages");
 });
 
 test("a friend only sees pages that open for them", () => {
   const friend = session({ permissions: ["audio", "ebook", "search", "status"] });
-  expect(names(mainMenu(friend))).toEqual(["Home", "Books", "Authors", "Activity"]);
-  expect(mainMenu(friend).find((item) => item.name === "Activity")?.href).toBe("metadataQueue");
-  expect(names(otherPages(friend))).toEqual([]);
+  expect(names(mainMenu(friend))).toEqual(["Home", "Books", "Authors", "My requests", "Reading list"]);
+  expect(names(otherPages(friend))).toEqual(["Lookups"]);
+  expect(names(mainMenu(session({ permissions: ["ebook"] })))).toEqual(["Home", "Books", "Authors", "Reading list"]);
 });
 
 test("a manager gets the review page that managers may open", () => {

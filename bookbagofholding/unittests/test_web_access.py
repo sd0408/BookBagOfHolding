@@ -117,8 +117,10 @@ def test_every_name_in_the_lists_exists():
     ('guest', ['authors', 'getBooks', 'openBook', 'requestBook', 'profile', 'user_update'],
      ['search', 'addAuthor', 'addBook', 'markBooks', 'manage', 'getHistory', 'getLog', 'config', 'configUpdate']),
     ('friend', ['search', 'addAuthor', 'addBook', 'markBooks', 'snatchBook', 'bulkAddAuthors'],
-     ['removeAuthor', 'libraryScan', 'editBook', 'getHistory', 'getLog', 'configUpdate', 'shutdown', 'generateAPI']),
-    ('manager', ['removeAuthor', 'libraryScan', 'editBook', 'getHistory', 'manage', 'matchUnmatchedFile'],
+     ['removeAuthor', 'libraryScan', 'editBook', 'getHistory', 'getLog', 'configUpdate', 'shutdown', 'generateAPI',
+      'markAuthors', 'cancelAllDownloads', 'clearhistory', 'clearBlocklist', 'markUnmatchedFiles']),
+    ('manager', ['removeAuthor', 'libraryScan', 'editBook', 'getHistory', 'manage', 'matchUnmatchedFile',
+                 'markAuthors', 'cancelAllDownloads', 'clearhistory'],
      ['getLog', 'configUpdate', 'shutdown', 'generateAPI', 'admin_users', 'libraryCleanupAction', 'loadUsers']),
 ])
 def test_roles(stubs, role, can, cannot):
@@ -134,6 +136,31 @@ def test_reading_list(stubs):
     assert 'REACHED' in stubs.get('/markBooks?action=Read&b1=on', 'guest')['body']
     for query in ('?action=Remove&b1=on', '?action=Remove&action=Read&b1=on', ''):
         assert 'REACHED' not in stubs.get('/markBooks' + query, 'guest')['body']
+
+
+def test_friends_can_not_delete(site, tmp_path):
+    """ Also not with the action in the path instead of the query """
+    file = tmp_path / 'Author' / 'Book' / 'book.epub'
+    file.parent.mkdir(parents=True)
+    file.write_text('x')
+    myDB = DBConnection()
+    myDB.action("INSERT INTO authors (AuthorID, AuthorName, Status) VALUES ('a1', 'Author', 'Active')")
+    myDB.action("INSERT INTO books (BookID, AuthorID, BookName, Status, BookFile) VALUES ('b1', 'a1', 'Book', 'Open', ?)",
+                (str(file),))
+
+    def status(table):
+        return myDB.match('SELECT Status FROM %s' % table)['Status']
+    for address in ('/markBooks?action=Delete&b1=on', '/markBooks?action=Remove&b1=on', '/markBooks/a1/Delete?b1=on',
+                    '/markAuthors?action=Delete&a1=on', '/markAuthors/Delete?a1=on', '/markAuthors?action=Paused&a1=on'):
+        site.get(address, 'friend')
+        assert (file.exists(), status('books'), status('authors')) == (True, 'Open', 'Active'), address
+    assert site.get('/markBooks?action=Delete&b1=on', 'friend')['status'] == 403
+    site.get('/markBooks?action=Skipped&b1=on', 'friend')
+    assert status('books') == 'Skipped'
+    for role in ('friend', 'guest'):
+        assert 'value="Delete"' not in site.get('/authors', role)['body']
+    site.get('/markAuthors?action=Delete&a1=on', 'manager')
+    assert not file.exists() and not myDB.match('SELECT AuthorID FROM authors')
 
 
 def test_new_handlers_need_an_admin():

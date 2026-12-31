@@ -32,6 +32,8 @@ PAGES = {
     'editAuthor': 'Edit an author',
     'bulkAddAuthors': 'Add authors',
     'manage': 'Wanted books',
+    'search': 'Search',
+    'searchForAuthor': 'Add a book',
     'interactiveSearch': 'Choose a release',
 }
 
