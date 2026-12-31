@@ -378,7 +378,20 @@ def google(tmp_path, monkeypatch):
             patch('bookbagofholding.importer.getAuthorImage', return_value=''), \
             patch('bookbagofholding.metadata.library.getBookCover', return_value=('', '')), \
             patch('bookbagofholding.metadata.library.getWorkPage', return_value=''):
-        metadata_jobs.start()
+        # Wait until the worker has started up and found the queue empty. Otherwise it can come late, and
+        # load an author that the test has just added
+        idle = threading.Event()
+        run_next = metadata_jobs.run_next
+
+        def first_run():
+            ran = run_next()
+            if not ran:
+                idle.set()
+            return ran
+
+        with patch.object(metadata_jobs, 'run_next', side_effect=first_run):
+            metadata_jobs.start()
+            assert idle.wait(10), 'The metadata queue did not start'
         yield fake
         metadata_jobs.stop()
         for thread in threading.enumerate():
