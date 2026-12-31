@@ -49,10 +49,10 @@ def value(query, *args):
     return DBConnection().match(query, args)[0]
 
 
-def bulk_add(names):
+def bulk_add(names, libraries=('AudioBook',)):
     """ Run a whole bulk add here, not in its own thread """
     with patch.object(bulkadd.threading, 'Thread') as thread:
-        started, message = bulkadd.start_bulk_add('\n'.join(names), 'u1')
+        started, message = bulkadd.start_bulk_add('\n'.join(names), 'u1', libraries)
     assert started, message
     return bulkadd.bulk_add_authors(*thread.call_args.kwargs['args'])
 
@@ -102,6 +102,13 @@ class TestBulkAdd:
         assert value('SELECT count(*) FROM books WHERE AudioStatus="Wanted"') == 200
         assert not rows('SELECT * FROM authors WHERE DateAdded=?', NEVER_LOADED)
         assert not rows('SELECT * FROM metadata_jobs WHERE Status!="Done"')
+
+    def test_only_adding_authors_wants_nothing(self, google):
+        bookbagofholding.CONFIG.update({'NEWAUTHOR_STATUS': 'Wanted', 'NEWAUTHOR_AUDIO': 'Wanted'})
+        google.library = {'Alma Quill': ['Ink', 'Paper']}
+        status = bulk_add(['Alma Quill'], ())
+        assert (status['books_added'], status['audio_wanted'], status['ebook_wanted']) == (2, 0, 0)
+        assert {tuple(row) for row in rows('SELECT Status, AudioStatus FROM books')} == {('Skipped', 'Skipped')}
 
     def test_unknown_author_is_reported_and_removed(self, google):
         google.library = {'Alma Quill': ['Ink']}

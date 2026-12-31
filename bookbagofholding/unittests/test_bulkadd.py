@@ -111,7 +111,7 @@ class TestStartBulkAdd:
         started, message = bulkadd.start_bulk_add('Neil Gaiman\nTerry Pratchett')
         assert started is True
         mock_thread.assert_called_once()
-        assert mock_thread.call_args.kwargs['args'] == [['Neil Gaiman', 'Terry Pratchett'], '', ('AudioBook',)]
+        assert mock_thread.call_args.kwargs['args'] == [['Neil Gaiman', 'Terry Pratchett'], '', ()]
         status = bulkadd.get_status()
         assert status['running'] is True
         assert status['total'] == 2
@@ -156,12 +156,19 @@ class TestMarkAudiobooksWanted:
 
 class TestQueueAuthor:
 
+    def test_nothing_is_wanted_by_default(self, bulk_env):
+        add_author_row(bulk_env, 'a1', 'Neil Gaiman')
+        add_book_row(bulk_env, 'b1', 'a1')
+        status = bulkadd.bulk_add_authors(['Neil Gaiman'])
+        assert (status['audio_wanted'], status['ebook_wanted']) == (0, 0)
+        assert tuple(bulk_env.match('SELECT Status, AudioStatus FROM books')) == ('Skipped', 'Skipped')
+
     def test_existing_author_is_not_reloaded_but_audio_is_wanted(self, bulk_env):
         db = bulk_env
         add_author_row(db, 'a1', 'Neil Gaiman')
         add_book_row(db, 'b1', 'a1')
         with patch('bookbagofholding.bulkadd.addAuthorToDB') as mock_add:
-            result, info = bulkadd.queue_author('Neil Gaiman')
+            result, info = bulkadd.queue_author('Neil Gaiman', '', ('AudioBook',))
         mock_add.assert_not_called()
         assert result == 'existing'
         assert info['books'] == 0
@@ -200,7 +207,7 @@ class TestBulkAddAuthors:
         add_book_row(bulk_env, 'b1', 'a1')
         with patch.object(bookbagofholding, 'USE_NZB', return_value=1, create=True), \
                 patch('bookbagofholding.importer.threading.Thread') as mock_thread:
-            bulkadd.bulk_add_authors(['Neil Gaiman'])
+            bulkadd.bulk_add_authors(['Neil Gaiman'], '', ('AudioBook',))
         assert mock_thread.call_count == enabled
         if enabled:
             assert mock_thread.call_args.kwargs['args'] == [[{'bookid': 'b1'}], 'AudioBook']
@@ -251,7 +258,7 @@ class TestBothKinds:
     def test_only_following_gets_nothing(self, bulk_env):
         with patch('bookbagofholding.bulkadd.addAuthorToDB', return_value=1) as add, \
                 patch('bookbagofholding.bulkadd.metadata_jobs.get_job', return_value={'JobKey': 'a9'}):
-            assert bulkadd.queue_author('Neil Gaiman', '', ())[0] == 'queued'
+            assert bulkadd.queue_author('Neil Gaiman')[0] == 'queued'
         assert add.call_args[1]['bookstatus'] == add.call_args[1]['audiostatus'] == 'Skipped'
         assert not set(add.call_args[1]) & {'audio_wanted', 'ebook_wanted'}
 
