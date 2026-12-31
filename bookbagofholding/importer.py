@@ -341,7 +341,7 @@ def update_totals(AuthorID):
 
 
 def import_book(bookid, ebook=None, audio=None, wait=False, title='', priority=metadata_jobs.PRIORITY_BULK,
-                requester='', **params):
+                requester='', delay=0, **params):
     """ Add a book to the database by its ID, through the metadata jobs queue
         ebook/audio=None uses the configured default status
         wait can be True, or the most seconds to wait. Extra params are passed to book_job
@@ -351,7 +351,7 @@ def import_book(bookid, ebook=None, audio=None, wait=False, title='', priority=m
         params['ebook'] = ebook
     if audio:
         params['audio'] = audio
-    jobid = metadata_jobs.enqueue('book', bookid, title or bookid, params, priority, requester)
+    jobid = metadata_jobs.enqueue('book', bookid, title or bookid, params, priority, requester, delay)
     if wait:
         return metadata_jobs.wait(jobid, None if wait is True else wait)
     return metadata_jobs.get_job(jobid)

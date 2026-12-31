@@ -12,6 +12,7 @@ const session = (extra: Partial<Session>): Session => ({
   signOut: true,
   scanning: false,
   review: 0,
+  waiting: {},
   downloads: 0,
   requests: 0,
   lookups: 0,
@@ -33,9 +34,12 @@ test("a friend only sees pages that open for them", () => {
   expect(names(mainMenu(session({ permissions: ["ebook"] })))).toEqual(["Home", "Books", "Authors", "Reading list", "Metadata queue"]);
 });
 
-test("a manager gets the review page that managers may open", () => {
+test("the review opens where there is something to do", () => {
   const manager = session({ permissions: ["ebook", "manage_books", "history"] });
-  expect(mainMenu(manager).find((item) => item.name === "Review")?.href).toBe("unmatchedFiles");
+  const review = (waiting: Session["waiting"]) => mainMenu({ ...manager, waiting }).find((item) => item.name === "Review")?.href;
+  expect(review({ duplicates: 0, files: 3 })).toBe("unmatchedFiles");
+  expect(review({ duplicates: 2, files: 3 })).toBe("bookMatches");
+  expect(review({ duplicates: 0, files: 0 })).toBe("bookMatches");
   expect(names(mainMenu(manager))).not.toContain("Settings");
 });
 

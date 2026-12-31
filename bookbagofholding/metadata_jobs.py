@@ -100,8 +100,9 @@ def _in(statuses):
     return 'Status IN (%s)' % ', '.join('"%s"' % status for status in statuses)
 
 
-def enqueue(job_type, key, title, params=None, priority=PRIORITY_USER, requester=''):
+def enqueue(job_type, key, title, params=None, priority=PRIORITY_USER, requester='', delay=0):
     """ Add a job, or join the unfinished job for the same item. Returns the JobID.
+        A new job starts after delay seconds, so that there is time to take it back
         Joining adds our params to the job's, and never makes it less urgent """
     myDB = database.DBConnection()
     now = int(time.time())
@@ -115,6 +116,8 @@ def enqueue(job_type, key, title, params=None, priority=PRIORITY_USER, requester
             myDB.action('UPDATE metadata_jobs SET Params=?, Priority=min(Priority, ?), Updated=?, '
                         'Requester=CASE WHEN Requester="" THEN ? ELSE Requester END WHERE JobID=?',
                         (json.dumps(params, sort_keys=True), priority, now, requester, jobid))
+            if not delay:
+                myDB.action('UPDATE metadata_jobs SET NextTry=0 WHERE JobID=? AND Status=?', (jobid, PENDING))
             if priority <= PRIORITY_USER:
                 # someone is asking again, so don't make them wait hours for the next try
                 myDB.action('UPDATE metadata_jobs SET NextTry=0 WHERE JobID=? AND Status=?', (jobid, RETRYING))
@@ -122,9 +125,9 @@ def enqueue(job_type, key, title, params=None, priority=PRIORITY_USER, requester
             # the new job replaces any finished ones for the same item
             myDB.action('DELETE FROM metadata_jobs WHERE JobType=? AND JobKey=?', (job_type, key))
             jobid = myDB.action('INSERT INTO metadata_jobs (JobType, JobKey, Title, Params, Priority, Requester, '
-                                'Status, Reason, Created, Updated) VALUES (?, ?, ?, ?, ?, ?, ?, "", ?, ?)',
+                                'Status, Reason, Created, Updated, NextTry) VALUES (?, ?, ?, ?, ?, ?, ?, "", ?, ?, ?)',
                                 (job_type, key, title, json.dumps(params or {}, sort_keys=True), priority,
-                                 requester, PENDING, now, now)).lastrowid
+                                 requester, PENDING, now, now, now + delay if delay else 0)).lastrowid
     _wake.set()
     return jobid
 
@@ -138,8 +141,8 @@ def recover():
 
 
 def _next_job(myDB):
-    return myDB.match('SELECT * FROM metadata_jobs WHERE Status=? OR (' + _in((WAITING, ATTENTION, RETRYING)) +
-                      ' AND NextTry<=?) ORDER BY Priority, JobID LIMIT 1', (PENDING, int(time.time())))
+    return myDB.match('SELECT * FROM metadata_jobs WHERE ' + _in((PENDING, WAITING, ATTENTION, RETRYING)) +
+                      ' AND NextTry<=? ORDER BY Priority, JobID LIMIT 1', (int(time.time()),))
 
 
 def release(everything=False):

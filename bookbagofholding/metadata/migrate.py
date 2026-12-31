@@ -328,6 +328,14 @@ def status():
     }
 
 
+def progress():
+    """ Only what we are doing and how far it is, because status() has to count every book """
+    myDB = database.DBConnection()
+    state = _state(myDB)
+    count = myDB.match('SELECT count(*) AS total, sum(Status!=?) AS done FROM library_checks', (QUEUED,))
+    return {'step': state['Step'], 'paused': bool(state['Paused']), 'done': count['done'] or 0, 'total': count['total']}
+
+
 def _estimate(authors):
     """ How long the check takes. That's at most two requests for each author """
     source = _source()

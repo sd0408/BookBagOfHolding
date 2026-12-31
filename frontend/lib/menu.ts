@@ -25,7 +25,8 @@ export function mainMenu(session: Session): MenuItem[] {
     { name: "Metadata queue", href: "metadataQueue", icon: "rows", count: session.lookups },
     can(session, "manage_books") && {
       name: "Review",
-      href: session.admin ? "bookMatches" : "unmatchedFiles",
+      // the questions are quicker to answer, so they come first
+      href: session.waiting.duplicates || !session.waiting.files ? "bookMatches" : "unmatchedFiles",
       icon: "review",
       count: session.review,
     },
@@ -37,9 +38,8 @@ export function mainMenu(session: Session): MenuItem[] {
 /** Old pages that the new menu has no entry for yet. This becomes empty when the last page is rebuilt. */
 export function otherPages(session: Session): MenuItem[] {
   const menu: (MenuItem | false)[] = [
-    can(session, "manage_books") && session.admin && { name: "Unmatched files", href: "unmatchedFiles", icon: "folder" },
     can(session, "logs") && { name: "Logs", href: "logs", icon: "log" },
-    session.admin && { name: "Library update", href: "libraryUpdate", icon: "refresh" },
+    can(session, "force") && { name: "Maintenance", href: "maintenance", icon: "refresh" },
     session.admin && session.accounts && { name: "Users", href: "userAdmin", icon: "users" },
     session.admin && { name: "New pages", href: "pageVersions", icon: "grid" },
   ];
@@ -56,3 +56,9 @@ export function activityTabs(session: Session): { name: string; href: string; co
     { name: "Blocked", href: "blocklist" },
   ];
 }
+
+/** The two kinds of questions that Bookbag has for the people who look after the library */
+export const reviewTabs = (session: Session) => [
+  { name: "Possible duplicates", href: "bookMatches", count: session.waiting.duplicates },
+  { name: "Files without a book", href: "unmatchedFiles", count: session.waiting.files },
+];

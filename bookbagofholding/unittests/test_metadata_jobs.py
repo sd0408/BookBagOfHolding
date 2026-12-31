@@ -120,6 +120,18 @@ class TestOrder:
         assert keys_run(queue) == ['u', 'b1', 'b2', 'r']
 
 
+    def test_a_delay_leaves_time_to_cancel(self, queue):
+        jobid = add('later', delay=60)
+        assert not jobs.run_next()
+        set_job(jobid, NextTry=int(time.time()) - 1)
+        assert jobs.run_next() and get(jobid)['Status'] == jobs.DONE
+
+    def test_someone_else_does_not_wait_for_the_delay(self, queue):
+        add('later', delay=60)
+        add('later', priority=jobs.PRIORITY_BULK)
+        assert jobs.run_next()
+
+
 class TestOutcomes:
     def test_done(self, queue):
         jobid = add()

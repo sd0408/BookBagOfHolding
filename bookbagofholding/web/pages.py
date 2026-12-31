@@ -39,6 +39,10 @@ PAGES = {
     'history': 'Activity, history',
     'blocklist': 'Activity, blocked releases',
     'metadataQueue': 'Metadata queue',
+    'bookMatches': 'Review, possible duplicates',
+    'unmatchedFiles': 'Review, files without a book',
+    'libraryUpdate': 'Library update',
+    'libraryCleanup': 'Library cleanup',
 }
 
 OLD, NEW = 'old', 'new'

@@ -31,9 +31,9 @@ import bookbagofholding
 from cherrypy.lib.static import serve_file
 from bookbagofholding import bookrequests, logger, database, \
     qbittorrent, utorrent, rtorrent, transmission, sabnzbd, nzbget, deluge, synology, bulkadd, gbquota
-from bookbagofholding.database import add_to_blacklist, mark_unmatched_file_matched, mark_unmatched_file_ignored
+from bookbagofholding.database import add_to_blacklist, mark_unmatched_file_ignored
 from bookbagofholding.cache import cache_img
-from bookbagofholding.calibre import calibreTest, syncCalibreList, calibredb, calibreImportBook
+from bookbagofholding.calibre import calibreTest, syncCalibreList, calibredb
 from bookbagofholding.common import showJobs, showStats, restartJobs, clearLog, scheduleJob, checkRunningJobs, setperm, \
     aaUpdate, csv_file, saveLog, logHeader, pwd_generator, pwd_check, isValidEmail, mimeType, zipAudio, runScript
 from bookbagofholding.csvfile import import_CSV, export_CSV, dump_table, restore_table
@@ -56,12 +56,13 @@ from bookbagofholding.rssfeed import genFeed
 from bookbagofholding.opds import OPDS
 from bookbagofholding.bookrename import nameVars
 from bookbagofholding.deluge_client import DelugeRPCClient
-from bookbagofholding.web import activity
+from bookbagofholding.web import activity, review
 from bookbagofholding.web.access import failed_logins, need
 from bookbagofholding.web.activity_data import ActivityHandlers
 from bookbagofholding.web.auth import Permission
 from bookbagofholding.web.author_data import AuthorHandlers
 from bookbagofholding.web.book_data import BookHandlers
+from bookbagofholding.web.care_data import CareHandlers
 from bookbagofholding.web.data import DataHandlers
 from bookbagofholding.web.search_data import SearchHandlers
 from bookbagofholding.web.pages import built, page_file, switchable
@@ -219,7 +220,7 @@ def admin_only(handler):
 
 
 # noinspection PyProtectedMember
-class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, ActivityHandlers):
+class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, ActivityHandlers, CareHandlers):
     # Checks who is calling before any handler runs. See web/access.py for who may use what
     _cp_config = {'tools.access.on': True}
 
@@ -1715,6 +1716,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         return {'success': True, 'message': 'Trying again now. If a source still refuses, the hold comes back.'}
 
     @cherrypy.expose
+    @switchable
     def bookMatches(self):
         """Serve the page that asks if books are the same. Only for admins."""
         if not self.is_admin():
@@ -1750,6 +1752,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         return {'success': True, 'message': 'Saved. The book will be added as Skipped.'}
 
     @cherrypy.expose
+    @switchable
     def libraryUpdate(self):
         """Serve the page to move the library to the first metadata source. Only for admins."""
         if not self.is_admin():
@@ -1784,6 +1787,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         return {'success': not error, 'message': error}
 
     @cherrypy.expose
+    @switchable
     def libraryCleanup(self):
         """Serve the page to delete books that were not found and are not on disk. Only for admins."""
         if not self.is_admin():
@@ -3343,20 +3347,12 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
 
     @cherrypy.expose
     def shutdown(self):
-        self.label_thread('SHUTDOWN')
-        # bookbagofholding.config_write()
-        bookbagofholding.SIGNAL = 'shutdown'
-        message = 'closing ...'
-        return serve_template(templatename="shutdown.html", prefix='Bookbag of Holding is ', title="Close library",
-                              message=message, timer=15)
+        """ The Maintenance page asks before it does this, so that a link on another website can't do it """
+        raise cherrypy.HTTPRedirect('maintenance?ask=shutdown')
 
     @cherrypy.expose
     def restart(self):
-        self.label_thread('RESTART')
-        bookbagofholding.SIGNAL = 'restart'
-        message = 'reopening ...'
-        return serve_template(templatename="shutdown.html", prefix='Bookbag of Holding is ', title="Reopen library",
-                              message=message, timer=30)
+        raise cherrypy.HTTPRedirect('maintenance?ask=restart')
 
     @cherrypy.expose
     def show_Jobs(self):
@@ -4151,6 +4147,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
                               books=[], types=types, library=library, whichStatus=whichStatus)
 
     @cherrypy.expose
+    @switchable
     def unmatchedFiles(self, whichStatus=None, library=None, **kwargs):
         """Display the unmatched files page."""
         threading.current_thread().name = "WEBSERVER"
@@ -4371,58 +4368,10 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
             if not file_row:
                 return {'success': False, 'error': 'File not found'}
 
-            # Verify the file still exists
-            filepath = file_row['FilePath']
-            if not os.path.isfile(filepath):
-                # Remove the unmatched entry
-                myDB.action('DELETE FROM unmatchedfiles WHERE FileID=?', (fileid,))
-                return {'success': False, 'error': 'File no longer exists on disk'}
-
-            # Get the book
-            book_row = myDB.match('SELECT * FROM books WHERE BookID=?', (bookid,))
-            if not book_row:
-                return {'success': False, 'error': 'Book not found'}
-
-            # Determine library type
-            library_type = file_row['LibraryType'] or library or 'eBook'
-            found_status = bookbagofholding.CONFIG.get('FOUND_STATUS', 'Open')
-
-            logger.debug('matchUnmatchedFile: library_type=%s, found_status=%s, bookid=%s' %
-                         (library_type, found_status, bookid))
-
-            # Update the book's file location
-            if library_type == 'eBook':
-                myDB.action('UPDATE books SET BookFile=?, Status=?, BookLibrary=? WHERE BookID=?',
-                            (filepath, found_status, now(), bookid))
-                logger.info('Updated book %s: Status=%s, BookFile=%s' % (bookid, found_status, filepath))
-            else:  # AudioBook
-                myDB.action('UPDATE books SET AudioFile=?, AudioStatus=?, AudioLibrary=? WHERE BookID=?',
-                            (filepath, found_status, now(), bookid))
-                logger.info('Updated book %s: AudioStatus=%s, AudioFile=%s' % (bookid, found_status, filepath))
-
-            # Mark the unmatched file as matched
-            mark_unmatched_file_matched(fileid, bookid, 'Manually matched by user')
-
-            # Update author totals
-            update_totals(book_row['AuthorID'])
-
-            # Import to Calibre if configured (eBooks only)
-            calibre_msg = ''
-            if library_type == 'eBook' and bookbagofholding.CONFIG.get('IMP_CALIBREDB'):
-                # Get author name
-                author_row = myDB.match('SELECT AuthorName FROM authors WHERE AuthorID=?',
-                                        (book_row['AuthorID'],))
-                authorname = author_row['AuthorName'] if author_row else 'Unknown'
-                success, calibre_msg = calibreImportBook(filepath, bookid, authorname, book_row['BookName'])
-                if not success:
-                    logger.warn('Calibre import failed: %s' % calibre_msg)
-
-            logger.info('Manually matched file [%s] to book [%s]' % (filepath, book_row['BookName']))
-
-            message = 'File matched successfully'
-            if calibre_msg:
-                message += ' (%s)' % calibre_msg
-            return {'success': True, 'message': message}
+            title, problem = review.link(file_row, bookid, 'Manually matched by user')
+            if not title:
+                return {'success': False, 'error': problem}
+            return {'success': True, 'message': ('File matched successfully. %s' % problem).strip()}
 
         except Exception as e:
             logger.error('matchUnmatchedFile error: %s' % str(e))
@@ -4474,62 +4423,16 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
             if not file_row:
                 return {'success': False, 'error': 'File not found'}
 
-            # Verify file exists
-            if not os.path.isfile(file_row['FilePath']):
-                myDB.action('DELETE FROM unmatchedfiles WHERE FileID=?', (fileid,))
-                return {'success': False, 'error': 'File no longer exists'}
-
-            # Try to find a match using the existing fuzzy matching
-            from bookbagofholding.librarysync import find_book_in_db
-
-            author = file_row['ExtractedAuthor']
-            title = file_row['ExtractedTitle']
-            library_type = file_row['LibraryType'] or 'eBook'
-
-            if not author or not title:
+            if not file_row['ExtractedAuthor'] or not file_row['ExtractedTitle']:
                 return {'success': False, 'error': 'Missing author or title metadata'}
 
-            bookid, status = find_book_in_db(author, title, library=library_type)
-
-            if bookid:
-                # Match found - link the file
-                filepath = file_row['FilePath']
-                found_status = bookbagofholding.CONFIG.get('FOUND_STATUS', 'Open')
-
-                if library_type == 'eBook':
-                    myDB.action('UPDATE books SET BookFile=?, Status=?, BookLibrary=? WHERE BookID=?',
-                                (filepath, found_status, now(), bookid))
-                    logger.info('Retry match: Updated book %s: Status=%s' % (bookid, found_status))
-                else:
-                    myDB.action('UPDATE books SET AudioFile=?, AudioStatus=?, AudioLibrary=? WHERE BookID=?',
-                                (filepath, found_status, now(), bookid))
-                    logger.info('Retry match: Updated book %s: AudioStatus=%s' % (bookid, found_status))
-
-                # Mark as matched
-                mark_unmatched_file_matched(fileid, bookid, 'Auto-matched on retry')
-
-                # Get book info for response
-                book = myDB.match('SELECT BookName, AuthorID FROM books WHERE BookID=?', (bookid,))
-
-                # Update totals
-                update_totals(book['AuthorID'])
-
-                return {
-                    'success': True,
-                    'matched': True,
-                    'bookid': bookid,
-                    'bookname': book['BookName'],
-                    'message': 'File matched to: %s' % book['BookName']
-                }
-            else:
-                # No match found - update scan count
-                myDB.action('UPDATE unmatchedfiles SET ScanCount=ScanCount+1, DateScanned=? WHERE FileID=?',
-                            (now(), fileid))
-                return {
-                    'success': True,
-                    'matched': False,
-                    'message': 'No match found in database'
-                }
+            found, title, problem = review.try_again(file_row)
+            if problem and not found:
+                return {'success': False, 'error': problem}
+            if found:
+                return {'success': True, 'matched': True, 'bookid': found, 'bookname': title,
+                        'message': ('File matched to: %s. %s' % (title, problem)).strip()}
+            return {'success': True, 'matched': False, 'message': 'No match found in database'}
 
         except Exception as e:
             logger.error('retryMatchUnmatchedFile error: %s' % str(e))

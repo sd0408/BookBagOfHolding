@@ -44,6 +44,8 @@ export type Session = {
   signOut: boolean;
   scanning: boolean;
   review: number;
+  /** What the review is about */
+  waiting: { duplicates?: number; files?: number };
   downloads: number;
   /** Authors and books that wait for a book source */
   lookups: number;
@@ -325,3 +327,106 @@ export type Lookup = {
   cancel: boolean;
 };
 export type LookupList = { total: number; lookups: Lookup[]; hold: string; canEndHold: boolean; hardcoverLeft: number | null };
+
+type Edition = { id: string; title: string; subtitle: string; released: string; isbn: string; cover: string; link: string };
+/** Whether a book that a source found is the same as one of ours */
+export type Question = {
+  id: number;
+  reason: string;
+  author: string;
+  source: string;
+  ours: Edition & { states: Partial<Record<KindName, State>> };
+  theirs: Edition;
+};
+export type QuestionList = { total: number; questions: Question[] };
+
+export type LooseFile = {
+  id: string;
+  name: string;
+  folder: string;
+  /** What the scan read in the file or in its name */
+  title: string;
+  author: string;
+  size: number;
+  kind: KindName;
+  match: { id: string; title: string } | null;
+};
+export type FileList = { total: number; files: LooseFile[]; trying: { running: boolean; done: number; total: number; matched: number } };
+export type FileChoice = Pick<Book, "id" | "title" | "author" | "cover" | "released" | "states">;
+
+export type Scan = {
+  kind: KindName;
+  folder: string;
+  running: boolean;
+  stopping: boolean;
+  /** Why a scan makes no sense now */
+  problem: string;
+  /** In folders, which are usually authors */
+  done: number;
+  total: number;
+  new: number;
+  /** About the last scan since Bookbag started, or 0 */
+  finished: number;
+  result: "" | "finished" | "stopped" | "failed";
+};
+export type UpdateStep = "" | "check" | "checked" | "update" | "updated";
+export type Maintenance = {
+  /** When Bookbag started, which changes with a restart */
+  started: number;
+  supervised: boolean;
+  processing: boolean;
+  scans: Scan[];
+  /** Only for admins */
+  update?: { step: UpdateStep; paused: boolean; done: number; total: number };
+};
+
+export type ReportRow = {
+  id: string;
+  /** Empty in a list of authors */
+  bookId: string;
+  authorId: string;
+  title: string;
+  author: string;
+  /** What the source calls it */
+  found: string;
+  note: string;
+  keep: boolean;
+};
+export type LibraryUpdate = {
+  step: UpdateStep;
+  paused: boolean;
+  source: string;
+  /** Why it can not start */
+  problem: string;
+  /** Why it is waiting */
+  reason: string;
+  held: boolean;
+  backup: string;
+  authors: number;
+  done: number;
+  failed: number;
+  books: { matched: number; uncertain: number; unmatched: number };
+  library: { authors: number; books: number };
+  estimate: string;
+  rows: ReportRow[];
+  total: number;
+};
+export type CleanupGroup = "missing" | "author" | "chosen" | "similar" | "file";
+export type Cleanup = {
+  step: "" | "check" | "delete" | "undo";
+  done: number;
+  /** Of how many books, while it runs */
+  steps: number;
+  total: number;
+  message: string;
+  error: string;
+  problem: string;
+  source: string;
+  checked: number;
+  groups: Record<CleanupGroup, number>;
+  kept: Record<CleanupGroup, number>;
+  /** How many books an undo would bring back */
+  undo: number;
+  backup: string;
+  rows: ReportRow[];
+};
