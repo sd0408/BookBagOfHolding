@@ -59,11 +59,12 @@ PERMISSIONS = {
         'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile', 'dataGetBooks',
         'dataSetBooks', 'dataGetAuthors', 'dataGetSeries', 'dataAddBook', 'dataImportCsv',
         'dataStopRequest', 'dataCancelDownload', 'dataRetryDownload', 'dataDeleteHistory', 'dataClearHistory',
-        'dataUnblock'},
+        'dataUnblock', 'dataAnswer', 'dataMatchFile', 'dataTryFile', 'dataChangeFile'},
     Permission.FORCE: {
         'markAuthors', 'setAuthor', 'pauseAuthor', 'wantAuthor', 'resumeAuthor', 'ignoreAuthor', 'removeAuthor',
         'refreshAuthor', 'forceUpdate', 'forceProcess', 'forceSearch', 'forceWish', 'libraryScan', 'libraryScanAuthor',
-        'dataSearchWanted', 'dataSetAuthors', 'dataRefreshAuthors', 'dataScanAuthor', 'dataRemoveAuthors'},
+        'dataSearchWanted', 'dataSetAuthors', 'dataRefreshAuthors', 'dataScanAuthor', 'dataRemoveAuthors',
+        'maintenance', 'dataMaintenance', 'dataScan', 'dataProcessDownloads'},
     Permission.EDIT: {'editAuthor', 'authorUpdate', 'editBook', 'bookUpdate', 'dataEditBook', 'dataSaveBook',
                       'dataCovers', 'dataSetCover', 'dataRemoveBooks', 'dataEditAuthor',
                       'dataSaveAuthor', 'dataSetPortrait'},
@@ -71,11 +72,12 @@ PERMISSIONS = {
         'history', 'getHistory', 'dlinfo', 'showdownloads', 'activeDownloads', 'getActiveDownloads', 'blocklist',
         'getBlocklist', 'dataDownloads', 'dataRunning', 'dataProgress', 'dataHistory', 'dataBlocked'},
     Permission.MANAGE_BOOKS: {'manage', 'unmatchedFiles', 'getUnmatchedFiles', 'searchBooksForMatch',
-                              'dataWanted'},
+                              'dataWanted', 'bookMatches', 'dataQuestions', 'dataFiles', 'dataFileChoices',
+                              'exportBooks'},
     Permission.LOGS: {'logs', 'getLog', 'clearLog', 'saveLog', 'toggleLog'},
     Permission.CONFIG: {
         'config', 'configUpdate', 'generateAPI', 'logHeader', 'show_Jobs', 'show_Stats', 'restart_Jobs',
-        'stop_Jobs', 'showblocked', 'shutdown', 'restart', 'testprovider', 'testDeluge', 'testSABnzbd',
+        'stop_Jobs', 'showblocked', 'shutdown', 'restart', 'dataRestart', 'testprovider', 'testDeluge', 'testSABnzbd',
         'testNZBget', 'testTransmission', 'testqBittorrent', 'testuTorrent', 'testrTorrent', 'testSynology',
         'testCalibredb'},
 }
@@ -86,7 +88,8 @@ ALSO = {
         'cancelDownload', 'cancelAllDownloads', 'markhistory', 'deletehistory', 'clearhistory', 'cleardownloads',
         'deleteBlocklistItem', 'clearBlocklist', 'dataCancelDownload', 'dataRetryDownload', 'dataDeleteHistory',
         'dataClearHistory', 'dataUnblock'},
-    Permission.MANAGE_BOOKS: {'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile', 'dataSetBooks'},
+    Permission.MANAGE_BOOKS: {'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile', 'dataSetBooks',
+                              'dataAnswer', 'dataMatchFile', 'dataTryFile', 'dataChangeFile'},
 }
 
 # What the key of an ordinary user may do in the API. Everything else needs the key of an admin

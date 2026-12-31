@@ -293,6 +293,7 @@ def test_estimate(source, authors, text):
 
 def test_page(source):
     import cherrypy
+    bookbagofholding.CONFIG['OLD_PAGES'] = 'libraryUpdate'
     DBConnection().action('INSERT INTO users (UserID, UserName) VALUES ("u1", "u1")')
     web = WebInterface()
     with patch('cherrypy.request') as request, patch('cherrypy.response'), \

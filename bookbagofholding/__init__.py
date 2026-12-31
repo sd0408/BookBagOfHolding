@@ -1429,6 +1429,11 @@ def logmsg(level, msg):
         print(level.upper(), msg)
 
 
+def supervised():
+    """ Whether something starts Bookbag again when it stops, like in the Docker image """
+    return os.environ.get('BOOKBAG_SUPERVISED') == '1'
+
+
 def shutdown(restart=False):
     cherrypy.engine.exit()
     if SCHED:
@@ -1443,7 +1448,9 @@ def shutdown(restart=False):
         logmsg('info', 'Removing pidfile %s' % PIDFILE)
         os.remove(PIDFILE)
 
-    if restart:
+    if restart and supervised():
+        logmsg('info', 'Bookbag of Holding is restarting ...')
+    elif restart:
         logmsg('info', 'Bookbag of Holding is restarting ...')
 
         # Try to use the currently running python executable, as it is known to work

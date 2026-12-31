@@ -95,6 +95,9 @@ BookBagOfHolding/
 │   ├── web/activity_data.py      # The handlers for downloads, the history, blocked releases and lookups
 │   ├── web/activity.py           # Lists and changes those, and looks for another release
 │   ├── bookrequests.py           # Remembers who asked for which book. Call remember() before a book becomes Wanted
+│   ├── web/care_data.py          # The handlers for Review, Maintenance, the library update and cleanup
+│   ├── web/review.py             # Questions about duplicates, and files without a book
+│   ├── web/care.py               # Scans, the export and restarting
 │   ├── web/answers.py            # How handlers answer, and @changes
 │   ├── web/auth.py               # Users, roles, passwords and sessions
 │   ├── api.py                    # REST API endpoints (100+ commands)
@@ -535,15 +538,19 @@ merged into master after each phase, so every phase must be ready for production
 
 To add a page: make `frontend/app/<handler>/page.tsx`, add the handler to `PAGES` in `web/pages.py` and put `@switchable`
 under its `@cherrypy.expose`. Put its data in `web/data.py`, or in a class of its own like `BookHandlers` in
-`web/book_data.py`, with a name that starts with `data`, and list that in `web/access.py`. Anything that changes something needs `@changes`. Add the page to `browser_tests/test_new_pages.py`, and
+`web/book_data.py`, with a name that starts with `data`, and list that in `web/access.py`. Anything that changes something needs `@changes`. Add the page to `browser_tests/test_new_pages.py` or another file there, and
 to `HAVE_NEW_VERSION` in `test_pages.py`.
 
-`book`, `editBook`, `seriesMembers`, `bookRequests` and `readingList` have no old version, so they stay out of `PAGES`.
+`book`, `editBook`, `seriesMembers`, `bookRequests`, `readingList` and `maintenance` have no old version, so they stay out of `PAGES`.
 `search` and `searchForAuthor` are the same new page. Lists of books use `components/book-list.tsx`, with `useBookRows()` for getting and selecting them.
 
 The tabs of Activity are pages of their own, each in `ActivityShell`. A list there is a `Grid`, which is a table on a
 wide screen and cards on a phone, with `useParts()` for getting its rows. `UserBlacklisted` is the only reason in the table
 `blacklist` that always blocks a release, and only for one book. The settings can switch off the others.
+
+`shutdown` and `restart` open Maintenance, which asks first. The Docker image sets `BOOKBAG_SUPERVISED=1`, because s6 starts
+Bookbag again when it ends. Without it, a restart starts the next copy itself. A lookup can start later with
+`enqueue(delay=...)`, so that a click by mistake can be undone.
 
 Lists use `components/list.tsx`, and keep their filters in the address with `useAddress()`. The server filters, sorts and
 sends one part at a time, because a library can have 45,000 books. A search that someone asks for goes through

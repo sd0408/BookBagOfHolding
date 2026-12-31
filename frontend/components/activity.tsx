@@ -37,7 +37,7 @@ export function ActivityShell({ tab, alone, page, actions, children }: {
 }
 
 /** A list that comes in parts */
-export function useParts<T extends { total: number }, R extends { id: number }>(
+export function useParts<T extends { total: number }, R extends { id: number | string }>(
   name: string, query: string, rowsOf: (part: T) => R[],
   { enabled = true, every = false }: { enabled?: boolean; every?: number | false | ((query: Query<{ pages: T[] }>) => number | false) } = {},
 ) {

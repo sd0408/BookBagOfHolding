@@ -260,7 +260,7 @@ def reviews(search='', start=0, limit=50):
         args = ['%' + search + '%'] * 3
     rows = myDB.select('SELECT ReviewID, SourceID, books.BookID, authors.AuthorID, AuthorName, '
                        'Title, Subtitle, book_reviews.BookDate AS NewDate, Isbn, Link, Reason, BookName, BookSub, '
-                       'books.BookDate, BookIsbn, BookLink, books.Status, AudioStatus, ' + OWNED + ' AS Owned' + where +
+                       'books.BookDate, BookIsbn, BookLink, BookImg, books.Status, AudioStatus, ' + OWNED + ' AS Owned' + where +
                        ' ORDER BY %s DESC, AuthorName COLLATE NOCASE, Title COLLATE NOCASE LIMIT ? OFFSET ?' % OWNED,
                        args + [limit, start])
     books = []

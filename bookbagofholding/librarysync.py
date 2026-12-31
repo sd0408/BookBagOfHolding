@@ -12,6 +12,7 @@
 
 import os
 import re
+import time
 import traceback
 import shutil
 from xml.etree import ElementTree
@@ -413,6 +414,19 @@ def find_book_in_db(author, book, ignored=None, library='eBook'):
         return 0, ''
 
 
+# How far the scan of a library folder is, or how the last one went, as {library: dict}. Set stop to end it early
+SCANS = {}
+
+
+class ScanStopped(Exception):
+    """ Someone stopped the scan """
+
+
+def _stop_if_asked(scan):
+    if scan['stop']:
+        raise ScanStopped
+
+
 def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
     """ Scan a directory tree adding new books into database
         Return how many books you added """
@@ -429,10 +443,13 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
         return 0
 
     myDB = database.DBConnection()
+    # one for each folder in the library folder, which is usually an author
+    scan = {'done': 0, 'total': 0, 'new': 0, 'started': time.time(), 'finished': 0, 'stop': False, 'result': ''}
     # noinspection PyBroadException
     try:
         # keep statistics of full library scans
         if startdir == destdir:
+            SCANS[library] = scan
             bookbagofholding.AUTHORS_UPDATE = 1
             if library == 'eBook':
                 bookbagofholding.EBOOK_UPDATE = 1
@@ -542,7 +559,10 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
         last_authorid = None
         # try to ensure startdir is str as os.walk can fail if it tries to convert a subdir or file
         # to utf-8 and fails (eg scandinavian characters in ascii 8bit)
-        for rootdir, dirnames, filenames in os.walk(makeBytestr(startdir)):
+        top = makeBytestr(startdir)
+        entered = 0
+        for rootdir, dirnames, filenames in os.walk(top):
+            _stop_if_asked(scan)
             for directory in dirnames:
                 # prevent magazine being scanned
                 c = chr(directory[0])
@@ -555,10 +575,18 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
                     logger.debug('Found .ll_ignore file in %s' % os.path.join(rootdir, directory))
                     dirnames.remove(directory)
 
+            if rootdir == top:
+                scan['total'] = len(dirnames)
+            elif os.path.dirname(rootdir) == os.path.normpath(top):
+                scan['done'] = entered  # the ones before this
+                entered += 1
+
             rootdir = makeUnicode(rootdir)
             filenames = [makeUnicode(item) for item in filenames]
 
             for files in filenames:
+                _stop_if_asked(scan)
+                scan['new'] = new_book_count
                 subdirectory = rootdir.replace(startdir, '')
                 file_count += 1
 
@@ -936,6 +964,7 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
 
         if last_authorid:
             update_totals(last_authorid)
+        scan.update(done=scan['total'], new=new_book_count)
 
         logger.info("%s/%s new/modified %s%s found and added to the database" %
                     (new_book_count, modified_count, library, plural(new_book_count + modified_count)))
@@ -1005,6 +1034,7 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
             if len(images):
                 logger.info("Caching cover%s for %i book%s" % (plural(len(images)), len(images), plural(len(images))))
                 for item in images:
+                    _stop_if_asked(scan)
                     bookid = item['bookid']
                     bookimg = item['bookimg']
                     # bookname = item['bookname']
@@ -1016,18 +1046,13 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
             if len(images):
                 logger.info("Caching image%s for %i author%s" % (plural(len(images)), len(images), plural(len(images))))
                 for item in images:
+                    _stop_if_asked(scan)
                     authorid = item['authorid']
                     authorimg = item['authorimg']
                     # authorname = item['authorname']
                     newimg, success, _ = cache_img("author", authorid, authorimg)
                     if success:
                         myDB.action('update authors set AuthorImg=? where AuthorID=?', (newimg, authorid))
-
-            if library == 'eBook':
-                bookbagofholding.EBOOK_UPDATE = 0
-            elif library == 'AudioBook':
-                bookbagofholding.AUDIO_UPDATE = 0
-            bookbagofholding.AUTHORS_UPDATE = 0
         else:
             if authid:
                 match = myDB.match('SELECT authorid from authors where authorid=?', (authid,))
@@ -1043,19 +1068,33 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
         #     update_totals(author['AuthorID'])
 
         logger.info('Library scan complete')
+        scan['result'] = 'finished'
+        return new_book_count
+
+    except ScanStopped:
+        # only a scan of the whole library can be stopped, and what it found until now is saved
+        if last_authorid:
+            update_totals(last_authorid)
+        logger.info('Library scan stopped')
+        scan['result'] = 'stopped'
         return new_book_count
 
     except Exception:
         logger.error('Unhandled exception in libraryScan: %s' % traceback.format_exc())
-        if startdir == destdir:  # full library scan
+        scan['result'] = 'failed'
+        if startdir != destdir and authid:
+            match = myDB.match('SELECT authorid from authors where authorid=?', (authid,))
+            if match:
+                controlValueDict = {"AuthorID": authid}
+                newValueDict = {"Status": "Active"}
+                myDB.upsert("authors", newValueDict, controlValueDict)
+
+    finally:
+        scan['finished'] = time.time()
+        if startdir == destdir:
             if library == 'eBook':
                 bookbagofholding.EBOOK_UPDATE = 0
             elif library == 'AudioBook':
                 bookbagofholding.AUDIO_UPDATE = 0
-        else:
-            if authid:
-                match = myDB.match('SELECT authorid from authors where authorid=?', (authid,))
-                if match:
-                    controlValueDict = {"AuthorID": authid}
-                    newValueDict = {"Status": "Active"}
-                    myDB.upsert("authors", newValueDict, controlValueDict)
+            # the other kind can have a scan too
+            bookbagofholding.AUTHORS_UPDATE = int(bool(bookbagofholding.EBOOK_UPDATE or bookbagofholding.AUDIO_UPDATE))

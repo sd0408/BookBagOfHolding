@@ -10,7 +10,7 @@ import { ago, ahead, day, language, lastResult, rights, size } from "@/lib/books
 
 const admin = {
   name: "Jane", role: "admin", admin: true, permissions: [], audio: true, accounts: true, signOut: true,
-  scanning: false, review: 0, downloads: 0,
+  scanning: false, review: 0, waiting: {}, downloads: 0,
 } as unknown as Session;
 
 afterEach(() => {
