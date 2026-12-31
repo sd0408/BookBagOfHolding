@@ -6,7 +6,7 @@ import { KindCell, SELECT, useParts } from "@/components/activity";
 import { StateBadge, useRefreshBooks } from "@/components/book-actions";
 import { Cover } from "@/components/cover";
 import { Dialog } from "@/components/dialog";
-import { Empty, FilterBox, Grid, LoadingRows, More } from "@/components/list";
+import { Empty, FilterBox, Grid, LoadingRows, More, SelectionBar } from "@/components/list";
 import { Bar } from "@/components/maintenance-page";
 import { ReviewShell } from "@/components/review-page";
 import { useToast } from "@/components/toast";
@@ -81,6 +81,7 @@ function MatchDialog({ file, onIgnore, onClose }: { file: LooseFile; onIgnore: (
 }
 
 const DONE = { ignore: "Bookbag ignores this file from now on.", unignore: "The file is in the list again.", forget: "Removed it from the list. The file is still in its folder." };
+const DONE_MANY = { ignore: "ignored from now on.", unignore: "in the list again.", forget: "removed from the list. They are still in their folders." };
 
 export function FilesPage() {
   const { data: session } = useSession();
@@ -90,14 +91,19 @@ export function FilesPage() {
   const refresh = useRefreshBooks();
   const [open, setOpen] = useState<LooseFile | null>(null);
   const [more, setMore] = useState<LooseFile | null>(null);
+  const [ticked, setTicked] = useState(new Map<number | string, LooseFile>());
   const { q = "", kind = "" } = address ?? {};
   const show = address?.show && address.show in SHOW ? address.show : "unmatched";
   const { list, first, rows } = useParts<FileList, LooseFile>("dataFiles", toQuery({ show, kind, q }), (part) => part.files, {
     enabled: !!address, every: (query) => (query.state.data?.pages[0]?.trying.running ? 2000 : false) });
   const may = !!session && can(session, "status");
   const act = useMutation({
-    mutationFn: ({ file, action }: { file: LooseFile; action: keyof typeof DONE }) => change("dataChangeFile", { id: file.id, action }),
-    onSuccess: (_, { action }) => toast({ text: DONE[action] }),
+    mutationFn: ({ files, action }: { files: LooseFile[]; action: keyof typeof DONE }) =>
+      change<{ count: number }>("dataChangeFile", { ids: files.map((file) => file.id).join(","), action }),
+    onSuccess: ({ count }, { files, action }) => {
+      toast({ text: files.length === 1 ? DONE[action] : `${plural(count, "file")}: ${DONE_MANY[action]}` });
+      setTicked(new Map());
+    },
     onError: (error) => toast({ text: error.message, bad: true }),
     onSettled: () => { setMore(null); setOpen(null); refresh(); },
   });
@@ -114,6 +120,12 @@ export function FilesPage() {
     onError: (error) => toast({ text: error.message, bad: true }),
     onSettled: refresh,
   });
+  const many = (action: keyof typeof DONE) => act.mutate({ files: [...ticked.values()], action });
+  const tick = (some: LooseFile[], on: boolean) => {
+    const next = new Map(ticked);
+    for (const file of some) if (on) next.set(file.id, file); else next.delete(file.id);
+    setTicked(next);
+  };
   const trying = first?.trying;
   const filtered = !!(q || kind);
   return (
@@ -121,7 +133,7 @@ export function FilesPage() {
       <p className="text-muted">A scan found these files, and could not tell which book they are. Bookbag never changes or deletes them here.</p>
       <div className="flex flex-wrap items-center gap-2">
         <FilterBox label="Filter files" text={q} onChange={(text) => setAddress({ q: text })} />
-        <select aria-label="Show" value={show} onChange={(e) => setAddress({ show: e.target.value === "unmatched" ? "" : e.target.value })} className={SELECT}>
+        <select aria-label="Show" value={show} onChange={(e) => { setTicked(new Map()); setAddress({ show: e.target.value === "unmatched" ? "" : e.target.value }); }} className={SELECT}>
           {Object.entries(SHOW).map(([name, text]) => <option key={name} value={name}>{text}</option>)}
         </select>
         {session?.audio && (
@@ -136,12 +148,23 @@ export function FilesPage() {
       </div>
       {trying?.running ? <Bar label="Trying all files again" done={trying.done} total={trying.total} what="files" />
         : !!trying?.total && show === "unmatched" && <p role="status" className="text-sm text-muted">Bookbag tried {plural(trying.total, "file")} again and found the book of {number(trying.matched)}.</p>}
+      {ticked.size > 0 && (
+        <SelectionBar what="files" count={ticked.size} onClear={() => setTicked(new Map())}>
+          {show === "ignored" ? <Button disabled={act.isPending} onClick={() => many("unignore")}>Stop ignoring</Button> : (
+            <>
+              <Button icon="block" disabled={act.isPending} onClick={() => many("ignore")}>Ignore</Button>
+              <Button icon="close" disabled={act.isPending} onClick={() => many("forget")}>Remove from this list</Button>
+            </>
+          )}
+        </SelectionBar>
+      )}
       {list.error && !list.data && <Problem error={list.error} retry={list.refetch} />}
       {!list.data && !list.error && <LoadingRows />}
       {first?.total === 0 && <Empty text={filtered || show !== "unmatched" ? "No file matches." : "Every file that Bookbag found has a book."} />}
       {!!first?.total && (
         <div className={list.isPlaceholderData ? "opacity-60" : ""}>
           <Grid rows={rows} wide={wide}
+            selection={may && show !== "matched" ? { what: "file", name: (file) => file.name, chosen: ticked, select: tick } : undefined}
             columns={[
               { title: "File", cell: (file) => (
                 <span className="block min-w-48">
@@ -158,7 +181,7 @@ export function FilesPage() {
               { title: "Size", cell: (file) => <span className="whitespace-nowrap">{size(file.size)}</span> },
             ]}
             actions={may && show !== "matched" ? (file) => (show === "ignored"
-              ? <Button aria-label={`Stop ignoring ${file.name}`} disabled={act.isPending} onClick={() => act.mutate({ file, action: "unignore" })}>Stop ignoring</Button>
+              ? <Button aria-label={`Stop ignoring ${file.name}`} disabled={act.isPending} onClick={() => act.mutate({ files: [file], action: "unignore" })}>Stop ignoring</Button>
               : (
                 <>
                   <Button aria-label={`Choose the book for ${file.name}`} onClick={() => setOpen(file)}>Choose the book</Button>
@@ -169,14 +192,14 @@ export function FilesPage() {
           <More shown={rows.length} total={first.total} busy={list.isFetchingNextPage} more={() => list.fetchNextPage()} what="files" />
         </div>
       )}
-      {open && <MatchDialog file={open} onIgnore={() => act.mutate({ file: open, action: "ignore" })} onClose={() => setOpen(null)} />}
+      {open && <MatchDialog file={open} onIgnore={() => act.mutate({ files: [open], action: "ignore" })} onClose={() => setOpen(null)} />}
       {more && (
         <Dialog title="This file" onClose={() => setMore(null)}>
           <p className="rounded-lg bg-sunk px-3 py-2 font-mono text-[13px] [overflow-wrap:anywhere]">{more.folder}/{more.name}</p>
           {([
             ["Try again", "Helps after you added the author or the book.", () => again.mutate(more)],
-            ["Ignore this file", "Bookbag does not ask about it any more.", () => act.mutate({ file: more, action: "ignore" })],
-            ["Remove from this list", "It comes back when a scan finds it again without a book.", () => act.mutate({ file: more, action: "forget" })],
+            ["Ignore this file", "Bookbag does not ask about it any more.", () => act.mutate({ files: [more], action: "ignore" })],
+            ["Remove from this list", "It comes back when a scan finds it again without a book.", () => act.mutate({ files: [more], action: "forget" })],
           ] as const).map(([title, text, run]) => (
             <button key={title} type="button" disabled={act.isPending || again.isPending} onClick={run} className="rounded-xl border border-line p-3.5 text-left hover:bg-sunk disabled:opacity-60">
               <span className="block font-semibold">{title}</span>

@@ -105,8 +105,9 @@ def upgrade_needed():
     # 58 add NewBooks and NewAudio to authors, for what to do with an author's new books
     # 59 add book_requests table, for the books that friends asked for
     # 60 add search_queue, search_run, indexer_use and indexer_limits tables, for searching at the pace of the indexers
+    # 61 add account_questions table, for people who can't sign in
 
-    db_current_version = 60
+    db_current_version = 61
 
     if db_version < db_current_version:
         return db_current_version
@@ -227,6 +228,7 @@ def dbupgrade(db_current_version):
                     create_new_pages(myDB)
                     create_book_requests(myDB)
                     create_search_queue(myDB)
+                    create_account_questions(myDB)
 
                     # pastissues table has same layout as wanted table, code below is to save typos if columns change
                     res = myDB.match("SELECT sql FROM sqlite_master WHERE type='table' AND name='wanted'")
@@ -1674,3 +1676,24 @@ def db_v60(myDB, upgradelog):
                     "AND last.Library=? AND Result IN ('nothing', 'rejected')) OR EXISTS (SELECT 1 FROM failedsearch AS f "
                     "WHERE f.BookID=books.BookID AND f.Library=?))" % status, (library, int(time.time()), library, library))
     upgradelog.write("%s v60: complete\n" % time.ctime())
+
+
+def create_account_questions(myDB):
+    """ See web/entry.py. UserID is empty for someone who doesn't have an account yet """
+    myDB.action('CREATE TABLE IF NOT EXISTS account_questions ('
+                'QuestionID INTEGER PRIMARY KEY, '
+                'Kind TEXT NOT NULL, '
+                'UserID TEXT REFERENCES users (UserID) ON DELETE CASCADE, '
+                'UserName TEXT, '
+                'Name TEXT, '
+                'Email TEXT, '
+                'Message TEXT, '
+                'Time INTEGER)')
+
+
+def db_v61(myDB, upgradelog):
+    # Remember questions from people who can't sign in
+    bookbagofholding.UPDATE_MSG = 'Creating a table for questions about accounts'
+    upgradelog.write("%s v61: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
+    create_account_questions(myDB)
+    upgradelog.write("%s v61: complete\n" % time.ctime())

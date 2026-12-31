@@ -360,3 +360,17 @@ class TestDbV54SourceIDs:
             dbupgrade.db_v60(db, log)
         bookbagofholding.UPDATE_MSG = ''
         assert [tuple(row) for row in db.select(query)] == new
+
+    def test_v61(self, google, tmp_path):
+        import bookbagofholding
+        from bookbagofholding import dbupgrade
+        from bookbagofholding.database import DBConnection
+        db = DBConnection()
+        query = "SELECT sql FROM sqlite_master WHERE name='account_questions'"
+        new = db.match(query)['sql']
+        db.action('DROP TABLE account_questions')
+        with open(str(tmp_path / 'log.txt'), 'w') as log:
+            dbupgrade.db_v61(db, log)
+            dbupgrade.db_v61(db, log)
+        bookbagofholding.UPDATE_MSG = ''
+        assert db.match(query)['sql'] == new

@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useState, type MouseEvent, type ReactNode } from "react";
-import { ActionDialog, StateBadge, useGetBooks, type Action, type Subject } from "@/components/book-actions";
+import { ActionDialog, ReadingDialog, StateBadge, useGetBooks, type Action, type Subject } from "@/components/book-actions";
 import { Cover } from "@/components/cover";
 import { Icon } from "@/components/icon";
 import { Head, SelectionBar, type Sorting } from "@/components/list";
@@ -223,6 +223,7 @@ export function useBookList(text: string, enabled: boolean) {
 export function useBookRows(may: ReturnType<typeof rights>) {
   const getBooks = useGetBooks();
   const [selected, setSelected] = useState(new Map<string, Subject>());
+  const [reading, setReading] = useState(false);
   const [dialog, setDialog] = useState<{ action: Action; books: Subject[] } | null>(null);
   const clear = () => setSelected(new Map());
   const get = (book: Book, kinds: KindName[]) =>
@@ -239,7 +240,8 @@ export function useBookRows(may: ReturnType<typeof rights>) {
   );
   const bar: ReactNode = selected.size > 0 && (
     <SelectionBar count={selected.size} onClear={clear}>
-      {bulk(may.verb, "get", "plus")}
+      {may.get && bulk(may.verb, "get", "plus")}
+      {may.read && <Button icon="book" onClick={() => setReading(true)}>My reading</Button>}
       {may.keep && bulk("Stop looking", "skip", "close")}
       {may.keep && bulk("Mark as in the library", "own", "check")}
       {may.edit && bulk("Remove", "remove", "block")}
@@ -248,7 +250,8 @@ export function useBookRows(may: ReturnType<typeof rights>) {
   return {
     clear,
     bar,
-    dialog: dialog && <ActionDialog {...dialog} verb={may.verb} onClose={() => setDialog(null)} onDone={clear} />,
-    row: { verb: may.verb, canGet: may.get, get, selected: may.get ? selected : undefined, select },
+    dialog: dialog ? <ActionDialog {...dialog} verb={may.verb} onClose={() => setDialog(null)} onDone={clear} />
+      : reading && <ReadingDialog books={[...selected.values()]} onClose={() => setReading(false)} onDone={clear} />,
+    row: { verb: may.verb, canGet: may.get, get, selected: may.get || may.read ? selected : undefined, select },
   };
 }

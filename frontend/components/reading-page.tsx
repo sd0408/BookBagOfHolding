@@ -29,7 +29,7 @@ export function ReadingPage() {
   const lists = { toread: useBookList(query("toread"), !!address), read: useBookList(query("read"), !!address) };
   const { list, books, total } = lists[now];
   const save = useMutation({
-    mutationFn: ({ book, state }: { book: Book; state: Reading | "" }) => change("dataSetReading", { BookID: book.id, state }),
+    mutationFn: ({ book, state }: { book: Book; state: Reading | "" }) => change("dataSetReading", { BookIDs: book.id, state }),
     onSuccess: (_, { book, state }) => {
       toast({ text: state === "read" ? `You read ${book.title}.` : state ? `${book.title} is on your reading list.` : `Removed ${book.title} from the list.` });
       refresh();

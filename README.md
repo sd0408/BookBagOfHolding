@@ -196,8 +196,9 @@ sudo dnf install file-libs unrar
 
 ## Configuration
 
-On first run, BookBagOfHolding creates a `config.ini` file in your data directory. The first page you see asks for
-an admin account and a [Hardcover token](#hardcover-required). You can configure settings through the web interface at **Settings** or by editing the file directly.
+On first run, BookBagOfHolding creates a `config.ini` file in your data directory. The first page you see helps you
+in five steps: an admin account, a [Hardcover token](#hardcover-required), the folders of your library, a download app with a
+search provider, and your first authors. You can do the downloads later. You can also configure settings through the web interface at **Settings** or by editing the file directly.
 
 ### Basic Settings
 
@@ -376,7 +377,6 @@ The web interface provides full control over BookBagOfHolding:
 | **Home** | What needs you, running downloads, the newest books and library stats |
 | **Authors** | Browse and manage followed authors |
 | **Books** | All eBooks and audiobooks, with filters, your own views, and a button to get any single book |
-| **Magazines** | Manage magazine subscriptions |
 | **Series** | The books of a series in their order. The page of an author and of a book link to it |
 | **Wanted** | Books that Bookbag searches for, with the result of the last search |
 | **Activity** | Running downloads, what friends asked for, the searches for wanted books, the download history and blocked releases |
@@ -387,11 +387,8 @@ The web interface provides full control over BookBagOfHolding:
 
 #### New and Old Pages
 
-The web interface is being rebuilt, a few pages at a time. A page changes to its new version for everyone when you
-install the release that has it. So far those are **Home**, **Books**, **Authors**,
-**Wanted**, **Search**, **Activity**, **Metadata queue**, **Review**, **Maintenance**, **Reading list** and
-**Settings** with **Users** and **Logs**, and the pages of a single book, author and series. The sign-in page and your profile
-are still old.
+The web interface was rebuilt, and everyone sees the new pages. The old ones stay for a while, in case something is
+missing or does not work for you.
 
 - To see the old version of a page, use the link at the bottom of it. This only changes that page, in that browser.
   The old page has a link back to the new one.
@@ -442,7 +439,7 @@ starts looking at once.
 #### Files Without a Book
 **Review → Files without a book** lists what a library scan found but couldn't match. **Choose the book** suggests books with a
 similar name, and searches your library. **Try all again** helps after you added authors or books. You can also ignore a
-file, or remove it from the list until the next scan. None of this changes or deletes the file.
+file, or remove it from the list until the next scan. Tick several files to do that for all of them. None of this changes or deletes the file.
 
 #### Maintenance
 - **Scan now** looks for new and missing files, shows how many folders are done, and can be stopped. It refuses to start if
@@ -469,7 +466,8 @@ Exporting and importing users as a CSV file is only possible on the old version 
 
 #### Reading List
 Every book has the buttons **Add to reading list** and **Mark as read**. Your own list is under **Reading list**, in the
-menu or under the first letter of your name. Guests have one too.
+menu or under the first letter of your name. Guests have one too. In a list of books, tick several of them and choose
+**My reading** to change them all.
 
 #### Adding a List of Authors
 1. Navigate to **Authors** → **Paste a list**
@@ -516,7 +514,7 @@ you have and want of each author.
   of it too, so you can bookmark it.
 - **Get** on a book searches for it at once and downloads the best release, also when the book was skipped. For someone
   without the permission to manage books the button is called **Request**, and does the same.
-- Select several books to get them, stop looking for them, mark them as in the library or remove them.
+- Select several books to get them, stop looking for them, mark them as in the library, put them on your reading list, mark them as read or remove them.
 - Click a title for its details and downloads. **Choose a release** there lists everything that your providers have, and
   says why a release would not be taken. You can download it anyway, or block it for that book.
 - **Edit details** changes the title, author, series and cover. With **Keep my changes** on, updates from the book sources
@@ -569,6 +567,18 @@ limits what it can do:
 | **Friend** | Also search, add books and authors, and change the status of books. Friends can't delete anything |
 | **Manager** | Everything except the settings, the logs, user accounts and library updates |
 | **Admin** | Everything |
+
+**Signing in.** With **Stay signed in**, a browser stays signed in for 30 days. Without it, that ends when you close the
+browser, or after a day. After 5 wrong passwords in an hour, Bookbag stops listening to that address for a while.
+
+**Getting an account.** Someone can choose **Ask for an account** on the sign-in page. Admins see the question on Home and on
+**Users**, where they add the person and get a link to send. Someone who forgot their password asks for a link the same way.
+Bookbag keeps up to 20 questions, and doesn't send emails. To hide **Ask for an account**, turn off **People can ask for an account**
+in **Settings → Sign-in and access**.
+
+**Your profile** is in the menu under the first letter of your name. There you change your name, email, password and the
+eBook type that you usually download, make an API key, copy the addresses for e-reader apps and feed readers, and sign out in
+other browsers.
 
 RSS readers can't sign in, so add `&user=` and your user ID to the address of the feed (`/rssFeed?type=eBook`).
 
@@ -901,8 +911,9 @@ chown -R $USER:$USER /path/to/books
   stop and start the same container once
 
 **Forgotten password**
-- An admin can select you on the **Users** page and make a reset link, which works for 1 hour. Only admins can make one,
-  and Bookbag doesn't send it, so the admin has to give it to you
+- Choose **Forgot your password?** on the sign-in page, and enter your user name and email. If they match, an admin sees your
+  question on the **Users** page, and can make a link that works once, in the next 24 hours. Bookbag doesn't send it, so the
+  admin has to give it to you
 - If you are the only admin, set a new password on the computer that runs Bookbag. It can stay running:
 
   ```bash

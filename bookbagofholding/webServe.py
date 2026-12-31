@@ -63,8 +63,10 @@ from bookbagofholding.web.author_data import AuthorHandlers
 from bookbagofholding.web.book_data import BookHandlers
 from bookbagofholding.web.care_data import CareHandlers
 from bookbagofholding.web.data import DataHandlers
+from bookbagofholding.web.entry_data import EntryHandlers
 from bookbagofholding.web.search_data import SearchHandlers
 from bookbagofholding.web.settings_data import SettingsHandlers
+from bookbagofholding.web import entry
 from bookbagofholding.web.pages import built, page_file, switchable
 from mako import exceptions
 from mako.lookup import TemplateLookup
@@ -221,7 +223,7 @@ def admin_only(handler):
 
 # noinspection PyProtectedMember
 class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, ActivityHandlers, CareHandlers,
-                   SettingsHandlers):
+                   SettingsHandlers, EntryHandlers):
     # Checks who is calling before any handler runs. See web/access.py for who may use what
     _cp_config = {'tools.access.on': True}
 
@@ -231,7 +233,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
 
     @cherrypy.expose
     @switchable
-    def home(self):
+    def home(self, **kwargs):
         # Show dashboard with statistics
         return self._serve_dashboard()
 
@@ -304,6 +306,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         return serve_template(templatename="authors.html", title=title, authors=[], current_page='authors')
 
     @cherrypy.expose
+    @switchable
     def profile(self):
         """Show user profile page with database-backed user info."""
         title = 'User Profile'
@@ -317,7 +320,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
 
         if not user:
             # Not authenticated - redirect to login
-            raise cherrypy.HTTPRedirect("login")
+            raise cherrypy.HTTPRedirect("home")
 
         # Get user's active sessions
         sessions = get_user_sessions(user['UserID'])
@@ -578,14 +581,22 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
 
     @cherrypy.expose
     def logout(self):
-        cherrypy.response.cookie['ll_uid'] = ''
-        cherrypy.response.cookie['ll_uid']['expires'] = 0
-        # cherrypy.lib.sessions.expire()
+        from bookbagofholding.web.auth import clear_session_cookie, get_session_from_cookie, revoke_session
+        session_id = get_session_from_cookie()
+        if session_id:
+            revoke_session(session_id)  # or a copy of the cookie would still work
+        clear_session_cookie()
         raise cherrypy.HTTPRedirect("home")
 
     @cherrypy.expose
+    @switchable
+    def signIn(self, **kwargs):
+        self.label_thread("LOGIN")
+        return serve_template(templatename="login.html")
+
     @cherrypy.expose
-    def setup(self):
+    @switchable
+    def setup(self, **kwargs):
         """Show the first-run setup wizard."""
         self.label_thread("SETUP")
         return serve_template(templatename="setup.html", title="Initial Setup")
@@ -682,7 +693,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
     @cherrypy.expose
     def user_update(self, **kwargs):
         from bookbagofholding.web.auth import (
-            get_session_from_cookie, get_user_by_session, hash_password
+            get_session_from_cookie, get_user_by_session, set_password
         )
 
         if 'password' in kwargs and 'password2' in kwargs and kwargs['password']:
@@ -725,10 +736,8 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
             myDB.action('UPDATE users SET Email=? WHERE UserID=?', (kwargs.get('email', ''), userid))
 
         if kwargs.get('password'):
-            pwd_hash, algorithm = hash_password(kwargs['password'])
             changes += ' password'
-            myDB.action('UPDATE users SET Password=?, PasswordAlgorithm=? WHERE UserID=?',
-                        (pwd_hash, algorithm, userid))
+            set_password(userid, kwargs['password'], session_id)
 
         if changes:
             return 'Updated user details:%s' % changes
@@ -740,11 +749,6 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
 
         Validates against users table in database.
         """
-        from bookbagofholding.web.auth import (
-            get_user_by_username, verify_password, create_session,
-            set_session_cookie, hash_password
-        )
-
         self.label_thread("LOGIN")
 
         # Rate limiting - block IP after 5 failed attempts in 1 hour
@@ -761,79 +765,26 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         if not username or not password:
             return serve_template(templatename="login.html", message="Please enter username and password")
 
-        # Look up user in database
-        user = get_user_by_username(username)
+        user = entry.find_user(username, password)
         if not user:
-            # Failed login - user not found
-            bookbagofholding.USER_BLOCKLIST.append((remote_ip, int(time.time())))
-            remaining = 5 - cnt - 1
+            remaining = entry.TRIES - cnt - 1
             if remaining > 0:
                 msg = "Invalid username or password. %s attempt%s remaining." % (remaining, plural(remaining))
             else:
                 msg = "Invalid username or password. Too many failed attempts."
-            logger.warn("Failed login attempt for '%s' from %s (user not found)" % (username, remote_ip))
             return serve_template(templatename="login.html", message=msg)
-
-        # Verify password
-        # Handle both dict and sqlite3.Row objects
-        algorithm = user['PasswordAlgorithm'] if user['PasswordAlgorithm'] else 'md5'
-        if not verify_password(password, user['Password'], algorithm):
-            # Failed login - wrong password
-            bookbagofholding.USER_BLOCKLIST.append((remote_ip, int(time.time())))
-            remaining = 5 - cnt - 1
-            if remaining > 0:
-                msg = "Invalid username or password. %s attempt%s remaining." % (remaining, plural(remaining))
-            else:
-                msg = "Invalid username or password. Too many failed attempts."
-            logger.warn("Failed login attempt for '%s' from %s (wrong password)" % (username, remote_ip))
-            return serve_template(templatename="login.html", message=msg)
-
-        # Success - create session
-        user_agent = cherrypy.request.headers.get('User-Agent', '')
-        session_id = create_session(user['UserID'], remote_ip, user_agent)
-        set_session_cookie(session_id)
-
-        # Update last login timestamp
-        myDB = database.DBConnection()
-        myDB.action('UPDATE users SET LastLogin=? WHERE UserID=?',
-                    (datetime.datetime.now().isoformat(), user['UserID']))
-
-        # Optionally upgrade MD5 password to bcrypt on successful login
-        if algorithm == 'md5':
-            try:
-                new_hash, new_algorithm = hash_password(password)
-                if new_algorithm == 'bcrypt':
-                    myDB.action('UPDATE users SET Password=?, PasswordAlgorithm=?, PasswordChangedAt=? WHERE UserID=?',
-                                (new_hash, new_algorithm, datetime.datetime.now().isoformat(), user['UserID']))
-                    logger.info("Upgraded password hash to bcrypt for user %s" % username)
-            except Exception as e:
-                logger.debug("Could not upgrade password to bcrypt: %s" % str(e))
-
-        # Clear failed attempts for this IP
-        bookbagofholding.USER_BLOCKLIST[:] = [
-            x for x in bookbagofholding.USER_BLOCKLIST if x[0] != remote_ip
-        ]
-        logger.info("User %s logged in from %s" % (username, remote_ip))
-        bookbagofholding.SHOWLOGOUT = 1
-        raise cherrypy.HTTPRedirect("/")
+        entry.open_session(user)
+        raise cherrypy.HTTPRedirect("home")
 
     @cherrypy.expose
+    @switchable
     def forgotPassword(self, **kwargs):
         """Explain how to get a new password. It never makes a reset link, because it can't know who is asking."""
         self.label_thread("FORGOTPWD")
         return serve_template(templatename="forgotpassword.html")
 
-    @staticmethod
-    def user_for_reset(token):
-        """ The user that a reset link is for, or None if the link is wrong or has expired """
-        if not token:
-            return None
-        return database.DBConnection().match(
-            'SELECT UserID, UserName FROM users WHERE PasswordResetToken=? AND PasswordResetExpiry > ?',
-            (token, utcnow().strftime("%Y-%m-%d %H:%M:%S"))) or None
-
     def reset_form(self, token, message=''):
-        user = self.user_for_reset(token)
+        user = entry.user_for_link(token)
         if not user:
             return serve_template(templatename="login.html",
                                   message="That reset link is wrong or has expired. Ask an admin for a new one.")
@@ -841,6 +792,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
                               token=token, username=user['UserName'], message=message)
 
     @cherrypy.expose
+    @switchable
     def resetPassword(self, token='', **kwargs):
         """Show the password reset form."""
         self.label_thread("RESETPWD")
@@ -852,7 +804,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         from bookbagofholding.web.auth import set_password
 
         self.label_thread("DORESET")
-        user = self.user_for_reset(token)
+        user = entry.user_for_link(token)
         if user:
             if password != password2:
                 return self.reset_form(token, "Passwords do not match")
@@ -1218,7 +1170,8 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
                 bookbagofholding.CONFIG[key] = value
             else:
                 # no key is returned for strings not available in config html page so leave these unchanged
-                if key in bookbagofholding.CONFIG_NONWEB or key in bookbagofholding.CONFIG_GIT:
+                if key in bookbagofholding.CONFIG_NONWEB or key in bookbagofholding.CONFIG_GIT or \
+                        key == 'ASK_ACCOUNT':  # only on the new page
                     pass
                 # no key is returned for empty tickboxes...
                 elif item_type == 'bool':

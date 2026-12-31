@@ -116,12 +116,13 @@ class BookHandlers:
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    def dataSetReading(self, BookID='', state=''):
-        if not books.find(BookID):
+    def dataSetReading(self, BookIDs='', state=''):
+        ids = [bookid for bookid in _ids(BookIDs) if books.find(bookid)]
+        if not ids:
             return refuse(404, MISSING)
-        if not books.set_reading(get_current_user(), BookID, state):
+        if not books.set_reading(get_current_user(), ids, state):
             return refuse(409, 'A reading list needs an account of your own.')
-        return {'reading': state}
+        return {'reading': state, 'count': len(ids)}
 
     @cherrypy.expose
     def downloadBook(self, BookID='', kind='', file=''):

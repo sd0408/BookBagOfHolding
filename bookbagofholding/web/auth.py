@@ -269,26 +269,31 @@ def reset_password_prompt(username: str) -> str:
 # Session Functions
 # =============================================================================
 
-def create_session(user_id: str, ip_address: str = '', user_agent: str = '') -> str:
+def _expiry(hours) -> str:
+    """ Like datetime('now') in SQLite writes it, because the queries compare it with that """
+    return (utcnow() + timedelta(hours=int(hours))).strftime('%Y-%m-%d %H:%M:%S')
+
+
+def create_session(user_id: str, ip_address: str = '', user_agent: str = '', hours: int = None) -> str:
     """Create a new session for a user.
 
     Args:
         user_id: The user's ID
         ip_address: Client IP address
         user_agent: Client user agent string
+        hours: How long it lasts, if not as long as usual
 
     Returns:
         The new session ID
     """
     session_id = secrets.token_hex(16)
-    timeout_hours = bookbagofholding.CONFIG.get('SESSION_TIMEOUT_HOURS', 24)
-    expiry = datetime.now() + timedelta(hours=int(timeout_hours))
+    timeout_hours = hours or bookbagofholding.CONFIG.get('SESSION_TIMEOUT_HOURS', 24)
 
     myDB = database.DBConnection()
     myDB.action('''
         INSERT INTO sessions (SessionID, UserID, CreatedAt, ExpiresAt, IPAddress, UserAgent)
         VALUES (?, ?, ?, ?, ?, ?)
-    ''', (session_id, user_id, datetime.now().isoformat(), expiry.isoformat(),
+    ''', (session_id, user_id, datetime.now().isoformat(), _expiry(timeout_hours),
           ip_address, user_agent))
 
     # Enforce max sessions per user
@@ -326,11 +331,10 @@ def extend_session(session_id: str) -> bool:
         True if session was extended
     """
     timeout_hours = bookbagofholding.CONFIG.get('SESSION_TIMEOUT_HOURS', 24)
-    new_expiry = datetime.now() + timedelta(hours=int(timeout_hours))
 
     myDB = database.DBConnection()
     myDB.action('UPDATE sessions SET ExpiresAt=? WHERE SessionID=?',
-                (new_expiry.isoformat(), session_id))
+                (_expiry(timeout_hours), session_id))
     return True
 
 
@@ -465,18 +469,22 @@ def get_session_from_cookie() -> Optional[str]:
     return None
 
 
-def set_session_cookie(session_id: str) -> None:
+def set_session_cookie(session_id: str, hours: int = None, until_closed: bool = False) -> None:
     """Set the session cookie in the response.
 
     Args:
         session_id: The session ID to set
+        hours: How long it lasts, if not as long as usual
+        until_closed: The browser forgets it when someone closes the browser
     """
-    timeout_hours = bookbagofholding.CONFIG.get('SESSION_TIMEOUT_HOURS', 24)
+    timeout_hours = hours or bookbagofholding.CONFIG.get('SESSION_TIMEOUT_HOURS', 24)
     max_age = int(timeout_hours) * 3600
 
     cherrypy.response.cookie['ll_uid'] = session_id
     cherrypy.response.cookie['ll_uid']['path'] = '/'
-    cherrypy.response.cookie['ll_uid']['max-age'] = max_age
+    if not until_closed:
+        cherrypy.response.cookie['ll_uid']['max-age'] = max_age
+    cherrypy.response.cookie['ll_uid']['samesite'] = 'Lax'
     cherrypy.response.cookie['ll_uid']['httponly'] = True
 
 

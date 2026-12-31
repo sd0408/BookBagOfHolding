@@ -21,7 +21,7 @@ from bookbagofholding import database, metadata_jobs
 from bookbagofholding.formatter import check_int
 from bookbagofholding.metadata import hardcover, sources
 from bookbagofholding.postprocess import getDownloadProgress
-from bookbagofholding.web import asked, pages
+from bookbagofholding.web import asked, entry, pages
 from bookbagofholding.web.answers import changes, no_store, perms_of, refuse
 from bookbagofholding.web.auth import Permission, get_current_user
 
@@ -88,6 +88,11 @@ def _notices(user):
     found = []
     if not pages.is_admin(user):
         return found
+    waiting = entry.count_questions()
+    if waiting:
+        found.append({'title': 'Someone can not sign in' if waiting == 1 else '%s people can not sign in' % waiting,
+                      'link': 'userAdmin', 'action': 'Open users',
+                      'text': 'They ask for an account or a new password.'})
     problem = hardcover.token_problem()
     _, reminder = hardcover.reminder()
     if problem == hardcover.UNSET:

@@ -85,6 +85,28 @@ def test_files_without_a_book(server, wide):
     assert page.problems == []
 
 
+def test_ignore_a_few_files(server, wide):
+    page = wide
+    page.goto(server + 'unmatchedFiles')
+    page.get_by_label('Select zz9.epub').check()
+    page.get_by_role('toolbar').get_by_role('button', name='Ignore').click()
+    page.get_by_text('Bookbag ignores this file from now on.').wait_for()
+    expect(page.get_by_role('toolbar')).to_have_count(0)
+    page.goto(server + 'unmatchedFiles?show=ignored')
+    page.get_by_label('Select every file that is shown').check()
+    page.get_by_role('toolbar').get_by_role('button', name='Stop ignoring').click()
+    page.get_by_text('No file matches.').wait_for()
+    assert page.problems == []
+
+
+def test_a_wrong_address(server, wide):
+    page = wide
+    page.goto(server + 'nonsense')
+    page.get_by_role('heading', name='There is nothing here').wait_for()
+    page.get_by_role('link', name='Go to Home').click()
+    page.get_by_role('heading', name='Home', exact=True).wait_for()
+
+
 def test_library_cleanup(server, wide):
     page = wide
     page.goto(server + 'libraryCleanup')

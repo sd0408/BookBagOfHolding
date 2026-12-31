@@ -364,14 +364,14 @@ def book_details(user, bookid):
     }
 
 
-def set_reading(user, bookid, state):
+def set_reading(user, bookids, state):
     """ Changes someone's own reading list. Returns False for someone without an account """
     myDB = DBConnection()
     if not myDB.match('SELECT UserID FROM users WHERE UserID=?', (user['UserID'],)):
         return False
-    lists = {name: [i for i in ids if i != bookid] for name, ids in _reading(user).items()}
+    lists = {name: [i for i in ids if i not in bookids] for name, ids in _reading(user).items()}
     if state in lists:
-        lists[state].append(bookid)
+        lists[state].extend(bookids)
     myDB.action('UPDATE users SET ToRead=?, HaveRead=? WHERE UserID=?',
                 (', '.join(lists['toread']), ', '.join(lists['read']), user['UserID']))
     return True

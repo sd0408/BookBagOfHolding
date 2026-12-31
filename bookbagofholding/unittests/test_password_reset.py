@@ -34,7 +34,8 @@ ACCOUNT_ACTIONS = [('adminResetPassword', {'username': 'boss'}), ('admin_users',
 @pytest.fixture
 def web(api_config, temp_db):
     """ An admin and a guest who both have a session. Nobody is signed in until a test says so """
-    api_config['AUTH_METHOD'] = 'Forms'
+    # test_web_entry.py is about the new pages
+    api_config.update({'AUTH_METHOD': 'Forms', 'OLD_PAGES': 'signIn, setup, forgotPassword, resetPassword'})
     auth.create_user('boss', OLD, email='boss@example.com', role='admin')
     auth.create_user('reader', OLD, email='reader@example.com', role='guest')
     self = WebInterface()
