@@ -107,6 +107,7 @@ BookBagOfHolding/
 │   ├── web/search_providers.py   # Lists, saves, tests and removes search providers
 │   ├── web/users.py              # Adds and changes users, and always keeps an admin
 │   ├── web/system.py             # Schedules, the log and the system status
+│   ├── web/errors.py             # The page for wrong addresses and failures. Failures go to the log
 │   ├── web/answers.py            # How handlers answer, and @changes
 │   ├── web/auth.py               # Users, roles, passwords and sessions
 │   ├── api.py                    # REST API endpoints (100+ commands)
@@ -565,7 +566,7 @@ to `HAVE_NEW_VERSION` in `test_pages.py`.
 `search` and `searchForAuthor` are the same new page. Lists of books use `components/book-list.tsx`, with `useBookRows()` for getting and selecting them.
 
 The tabs of Activity are pages of their own, each in `ActivityShell`. A list there is a `Grid`, which is a table on a
-wide screen and cards on a phone, with `useParts()` for getting its rows. `UserBlacklisted` is the only reason in the table
+wide screen and cards on a phone, with `useParts()` for getting its rows and `selection` for ticking them. `UserBlacklisted` is the only reason in the table
 `blacklist` that always blocks a release, and only for one book. The settings can switch off the others.
 
 `shutdown` and `restart` open Maintenance, which asks first. The Docker image sets `BOOKBAG_SUPERVISED=1`, because s6 starts

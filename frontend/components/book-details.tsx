@@ -143,7 +143,7 @@ function Reading({ book }: { book: BookDetail }) {
   const toast = useToast();
   const refresh = useRefreshBooks();
   const save = useMutation({
-    mutationFn: (state: string) => change("dataSetReading", { BookID: book.id, state }),
+    mutationFn: (state: string) => change("dataSetReading", { BookIDs: book.id, state }),
     onSuccess: refresh,
     onError: (error) => toast({ text: error.message, bad: true }),
   });

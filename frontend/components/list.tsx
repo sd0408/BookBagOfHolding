@@ -129,21 +129,30 @@ type Column<T> = {
   className?: string;
 };
 
+/** The rows that someone ticked, to do something with all of them */
+export type Selection<T> = { what: string; name: (row: T) => string; chosen: Map<number | string, T>; select: (rows: T[], on: boolean) => void };
+
 /** A table on a wide screen, and on a small one a card for each row. The first column says what the row is about */
-export function Grid<T extends { id: number | string }>({ rows, columns, actions, sorting, wide }: {
+export function Grid<T extends { id: number | string }>({ rows, columns, actions, sorting, selection, wide }: {
   rows: T[];
   columns: Column<T>[];
   actions?: (row: T) => ReactNode;
   sorting?: Sorting;
+  selection?: Selection<T>;
   wide: boolean;
 }) {
+  const every = !!selection && rows.every((row) => selection.chosen.has(row.id));
+  const tick = (row: T, size: string) => selection && (
+    <input type="checkbox" className={`block flex-none ${size}`} aria-label={`Select ${selection.name(row)}`} checked={selection.chosen.has(row.id)}
+      onChange={(e) => selection.select([row], e.target.checked)} />
+  );
   const [first, ...others] = columns;
   if (!wide)
     return (
       <ul className="-mx-4 border-y border-line bg-surface sm:mx-0 sm:rounded-xl sm:border">
         {rows.map((row) => (
           <li key={row.id} className="flex flex-col gap-2.5 border-t border-line px-4 py-3.5 first:border-0">
-            {first.cell(row)}
+            {selection ? <div className="flex items-center gap-3">{tick(row, "size-6")}{first.cell(row)}</div> : first.cell(row)}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               {others.map((column) => <div key={column.title} className="empty:hidden">{column.cell(row)}</div>)}
             </div>
@@ -157,13 +166,19 @@ export function Grid<T extends { id: number | string }>({ rows, columns, actions
       <table className="w-full border-collapse">
         <thead>
           <tr className="border-b border-line">
+            {selection && (
+              <th scope="col" className="w-10 pl-3">
+                <input type="checkbox" className="block size-4.5" aria-label={`Select every ${selection.what} that is shown`} checked={every} onChange={() => selection.select(rows, !every)} />
+              </th>
+            )}
             {columns.map((column) => <Head key={column.title} name={column.sort} sorting={sorting}>{column.title}</Head>)}
             {actions && <th scope="col"><span className="sr-only">Actions</span></th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.id} className="border-t border-line hover:bg-sunk/50">
+            <tr key={row.id} className={`border-t border-line ${selection?.chosen.has(row.id) ? "bg-soft/30" : "hover:bg-sunk/50"}`}>
+              {selection && <td className="pl-3">{tick(row, "size-4.5")}</td>}
               {columns.map((column) => <td key={column.title} className={`px-3 py-2.5 ${column.className ?? ""}`}>{column.cell(row)}</td>)}
               {actions && <td className="px-3"><div className="flex justify-end gap-1.5">{actions(row)}</div></td>}
             </tr>

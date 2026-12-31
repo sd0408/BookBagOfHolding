@@ -263,6 +263,21 @@ def test_pause_an_author(server, new_page):
     assert page.problems == []
 
 
+def test_mark_a_few_books_as_read(server, new_page):
+    page = new_page
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.goto(server + 'books')
+    for title in ('Story 3 of 0', 'Story 1 of 0'):
+        page.get_by_label('Select %s' % title).check()
+    page.get_by_role('toolbar').get_by_role('button', name='My reading').click()
+    page.get_by_role('dialog').get_by_role('button', name='Read You read them already.').click()
+    page.get_by_text('Marked 2 books as read.').wait_for()
+    page.goto(server + 'readingList?show=read')
+    for title in ('Story 3 of 0', 'Story 1 of 0'):
+        page.get_by_text(title).first.wait_for()
+    assert page.problems == []
+
+
 def test_get_the_books_of_an_author(server, new_page):
     """ First by ticking them, on a phone, and then everything that is missing """
     page = new_page

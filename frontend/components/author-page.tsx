@@ -68,11 +68,11 @@ function Books({ author, query, setAddress }: Props) {
       <div className="flex flex-wrap items-center gap-2">
         <FilterBox label="Filter books" text={query.q ?? ""} onChange={(q) => { rows.clear(); setAddress({ q }); }} />
         <div className="flex gap-2 sm:ml-auto">
-          {may.get && !wide && <Button icon="check" onClick={() => { rows.clear(); setAddress({ tick: ticking ? "" : "1" }); }}>{ticking ? "Done" : "Select"}</Button>}
+          {(may.get || may.read) && !wide && <Button icon="check" onClick={() => { rows.clear(); setAddress({ tick: ticking ? "" : "1" }); }}>{ticking ? "Done" : "Select"}</Button>}
           {may.get && <Button icon="plus" onClick={() => setFinding(true)}>A book is missing</Button>}
         </div>
       </div>
-      {ticking && !rows.bar && <p className="text-muted">Tick the books, and then choose {may.verb}.</p>}
+      {ticking && !rows.bar && <p className="text-muted">Tick the books, and then choose what to do.</p>}
       {rows.bar}
       {list.error && !list.data && <Problem error={list.error} retry={list.refetch} />}
       {!list.data && !list.error && <LoadingRows />}

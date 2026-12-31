@@ -13,7 +13,7 @@ import time
 
 import cherrypy
 
-from bookbagofholding.formatter import check_int
+from bookbagofholding.formatter import check_int, getList
 from bookbagofholding.metadata import cleanup, identity, migrate
 from bookbagofholding.web import books, care, pages, review
 from bookbagofholding.web.answers import changes, no_store, refuse
@@ -111,15 +111,18 @@ class CareHandlers:
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    def dataChangeFile(self, id='', action=''):
-        row = review.find_file(get_current_user(), id)
+    def dataChangeFile(self, ids='', action=''):
+        """ For one file or a few """
+        user = get_current_user()
+        rows = [row for row in (review.find_file(user, id) for id in dict.fromkeys(getList(ids))) if row]
         actions = {'ignore': review.ignore, 'forget': review.forget, 'unignore': review.stop_ignoring}
-        if not row:
+        if not rows:
             return refuse(404, MISSING)
-        if action not in actions or row['Status'] == 'Matched':
+        if action not in actions or any(row['Status'] == 'Matched' for row in rows):
             return refuse(400, 'There is no such action.')
-        actions[action](row)
-        return {'saved': True}
+        for row in rows:
+            actions[action](row)
+        return {'count': len(rows)}
 
     # MAINTENANCE ##################################################
 
