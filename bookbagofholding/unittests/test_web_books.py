@@ -326,11 +326,8 @@ def test_wanted(site):
 def test_search_for_everything(site, monkeypatch):
     change(site, 'dataSearchWanted', status=409)
     monkeypatch.setattr('bookbagofholding.web.book_data.have_providers', lambda: True)
-    with patch('bookbagofholding.web.book_data.search_book') as search, \
-            patch('bookbagofholding.web.book_data.scheduleJob'):
-        change(site, 'dataSearchWanted')
-        time.sleep(0.05)
-        search.assert_called_once_with()
+    # the audiobook of b2 and the eBook of b3
+    assert change(site, 'dataSearchWanted') == {'started': 2, 'waiting': 0}
 
 
 @pytest.fixture
@@ -378,7 +375,8 @@ def test_someone_who_asks_does_not_wait_for_the_delay(site, provider):
     bookbagofholding.CONFIG['DELAYSEARCH'] = 0
 
 
-def test_a_book_is_searched_once_at_a_time():
+def test_a_book_is_searched_once_at_a_time(monkeypatch):
+    monkeypatch.setattr(searchbook, '_recent', [])
     with patch.object(searchbook.threading, 'Thread') as thread:
         try:
             assert searchbook.search_now(['x', 'y'], 'eBook') == 2
@@ -388,7 +386,7 @@ def test_a_book_is_searched_once_at_a_time():
         finally:
             searchbook.SEARCHING.clear()
     searchbook.SEARCHING.add(('x', 'eBook'))
-    with patch.object(searchbook, 'search_book', side_effect=ValueError):
+    with patch.object(searchbook, 'search_books', side_effect=ValueError):
         with pytest.raises(ValueError):
             searchbook._search_asked(['x'], 'eBook')
     assert not searchbook.SEARCHING

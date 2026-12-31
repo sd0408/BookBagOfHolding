@@ -17,7 +17,7 @@ import re
 import traceback
 
 import bookbagofholding
-from bookbagofholding import logger, database
+from bookbagofholding import indexers, logger, database
 from bookbagofholding.common import scheduleJob
 from bookbagofholding.database import add_to_blacklist
 from bookbagofholding.downloadmethods import NZBDownloadMethod, TORDownloadMethod, DirectDownloadMethod
@@ -312,9 +312,11 @@ def downloadResult(match, book):
             snatch, res = DirectDownloadMethod(newValueDict["BookID"], newValueDict["NZBtitle"],
                                                controlValueDict["NZBurl"], newValueDict["AuxInfo"])
         elif newValueDict['NZBmode'] in ["torznab", "torrent", "magnet"]:
+            indexers.record_download(newValueDict["NZBprov"])
             snatch, res = TORDownloadMethod(newValueDict["BookID"], newValueDict["NZBtitle"],
                                             controlValueDict["NZBurl"], newValueDict["AuxInfo"])
         elif newValueDict['NZBmode'] == 'nzb':
+            indexers.record_download(newValueDict["NZBprov"])
             snatch, res = NZBDownloadMethod(newValueDict["BookID"], newValueDict["NZBtitle"],
                                             controlValueDict["NZBurl"], newValueDict["AuxInfo"])
         else:

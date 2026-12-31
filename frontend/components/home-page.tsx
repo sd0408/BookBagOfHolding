@@ -6,8 +6,8 @@ import { Cover } from "@/components/cover";
 import { RequestBadge, useRequests } from "@/components/requests-page";
 import { Shell } from "@/components/shell";
 import { Button, Card, Heading, LinkButton, Loading, Problem, TextLink } from "@/components/ui";
-import { change, read, type Download, type Downloads, type Home, type Session, type ShelfBook } from "@/lib/api";
-import { bookLink, KINDS, number } from "@/lib/books";
+import { change, read, type AllStarted, type Download, type Downloads, type Home, type Session, type ShelfBook } from "@/lib/api";
+import { allStarted, bookLink, KINDS, number } from "@/lib/books";
 import { can } from "@/lib/menu";
 import { useSession } from "@/lib/session";
 
@@ -211,7 +211,7 @@ function Tasks({ session }: { session: Session }) {
     onSuccess: () => client.invalidateQueries({ queryKey: ["session"] }),
   });
   const search = useMutation({
-    mutationFn: () => change("dataSearchWanted", {}).then(() => "Searching for every wanted book."),
+    mutationFn: () => change<AllStarted>("dataSearchWanted", {}).then(allStarted),
   });
   return (
     <div className="-mx-4 flex max-w-[100vw] items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">

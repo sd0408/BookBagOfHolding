@@ -122,6 +122,8 @@ export type Format = {
   files: string[];
   path: string;
   lastSearch: LastSearch | null;
+  /** Wanted, but Bookbag does not search for it by itself any more */
+  stopped: boolean;
 };
 export type BookEvent = { date: string; kind: KindName; title: string; provider: string; status: string; reason: string };
 export type BookDetail = Omit<Book, "states" | "added" | "series"> & {
@@ -141,16 +143,17 @@ export type WantedBook = Pick<Book, "id" | "title" | "author" | "authorId" | "co
   state: State;
   searching: boolean;
   lastSearch: LastSearch | null;
+  stopped: boolean;
 };
 export type WantedList = {
   total: number;
   counts: Partial<Record<KindName, number>>;
-  /** In how many seconds the next scheduled search starts */
-  nextSearch: number | null;
-  searchingAll: boolean;
   providers: boolean;
   books: WantedBook[];
 };
+
+/** What a search for all does. The others wait, because Bookbag searched for them not long ago */
+export type AllStarted = { started: number; waiting: number };
 
 export type Release = {
   title: string;
@@ -326,6 +329,51 @@ export type Lookup = {
   front: boolean;
   cancel: boolean;
 };
+/** A book that Bookbag searches for, or that it searched for */
+export type BookSearch = {
+  id: number;
+  bookId: string;
+  title: string;
+  author: string;
+  cover: string;
+  kind: KindName;
+  due: number;
+  asked: boolean;
+  failures: number;
+  searching: boolean;
+  lastSearch: LastSearch | null;
+};
+export type SearchList = { total: number; searches: BookSearch[] };
+export type Indexer = {
+  id: string;
+  name: string;
+  used: number;
+  limit: number;
+  /** False when the limit is a guess */
+  known: boolean;
+  /** How many requests Bookbag may use by itself */
+  may: number;
+  downloads: number;
+  maxDownloads: number;
+  setLimit: number;
+  setDownloads: number;
+  /** Until when Bookbag leaves it alone, or 0 */
+  waits: number;
+  why: string;
+};
+export type SearchStatus = {
+  now: (Pick<BookSearch, "bookId" | "title" | "author" | "cover" | "kind"> & { id: string })[];
+  run: { started: number; total: number; done: number } | null;
+  counts: { next: number; later: number; stopped: number; done: number };
+  why: "" | "none" | "feeds" | "paused" | "off" | "limits";
+  until: number;
+  today: number;
+  foundToday: number;
+  aDay: number;
+  indexers: Indexer[];
+  pace: { share: number; assumed: number; min: number; max: number; tries: number };
+};
+
 export type LookupList = { total: number; lookups: Lookup[]; hold: string; canEndHold: boolean; hardcoverLeft: number | null };
 
 type Edition = { id: string; title: string; subtitle: string; released: string; isbn: string; cover: string; link: string };

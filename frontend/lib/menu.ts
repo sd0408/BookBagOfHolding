@@ -52,6 +52,7 @@ export function activityTabs(session: Session): { name: string; href: string; co
   return [
     { name: "Downloading", href: "activeDownloads", count: session.downloads },
     ...(session.accounts && can(session, "status") && !isFriend(session) ? [{ name: "Requests", href: "bookRequests", count: session.requests }] : []),
+    { name: "Searches", href: "bookSearches" },
     { name: "History", href: "history" },
     { name: "Blocked", href: "blocklist" },
   ];

@@ -489,7 +489,7 @@ def test_reading_list(server, friend):
 
 # ACTIVITY #########################################################
 
-ACTIVITY_PAGES = ('activeDownloads', 'history', 'blocklist')
+ACTIVITY_PAGES = ('activeDownloads', 'bookSearches', 'history', 'blocklist')
 
 
 @pytest.mark.parametrize('size', SIZES)
@@ -500,7 +500,7 @@ def test_activity_pages(server, new_page, name, size):
     page.goto(server + name)
     expect(page.locator('h1')).to_have_text('Activity')
     tabs = page.get_by_role('navigation', name='Activity')
-    expect(tabs.get_by_role('link')).to_have_count(4)
+    expect(tabs.get_by_role('link')).to_have_count(5)
     expect(tabs.locator('[aria-current]')).to_be_in_viewport(ratio=0.9)
     expect(page.locator('[aria-label=Loading]')).to_have_count(0)
     too_wide = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
@@ -551,6 +551,37 @@ def test_the_wrong_book_and_clear(server, new_page):
     page.get_by_role('button', name='Clear history').click()
     page.get_by_role('dialog').get_by_role('button', name='Clear history').click()
     page.get_by_text('No download matches.').wait_for()
+    assert page.problems == []
+
+
+def test_searches(server, new_page):
+    """ From the limits to a book that someone searches for by hand """
+    page = new_page
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.goto(server + 'manage')
+    page.get_by_role('button', name='Search for all now').click()
+    page.get_by_role('link', name='See the searches').last.click()
+    expect(page.locator('h1')).to_have_text('Activity')
+    page.get_by_text('Test indexer', exact=True).wait_for()
+    page.get_by_text('This indexer does not say what its limit is').wait_for()
+
+    page.get_by_role('button', name='Pause').click()
+    page.get_by_text('The searches are paused.').wait_for()
+    page.get_by_role('button', name='Change pace and limits').click()
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_label('Shortest wait in days').fill('40')
+    dialog.get_by_role('button', name='Save').click()
+    dialog.get_by_text('The shortest wait can not be longer').wait_for()
+    page.problems.clear()  # the browser mentions the refusal
+    dialog.get_by_label('Shortest wait in days').fill('10')
+    dialog.get_by_label('Requests a day', exact=True).fill('5000')
+    dialog.get_by_role('button', name='Save').click()
+    page.get_by_text('of 5,000 requests').wait_for()
+    page.get_by_role('button', name='Continue').click()
+    page.get_by_text('The searches continue.').wait_for()
+    for name in ('Waiting', 'Not being searched for', 'Searched'):
+        page.get_by_role('button', name=re.compile('^' + name)).click()
+        expect(page.locator('[aria-label=Loading]')).to_have_count(0)
     assert page.problems == []
 
 

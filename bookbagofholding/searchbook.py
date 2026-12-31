@@ -15,18 +15,20 @@ import threading
 import traceback
 import time
 import bookbagofholding
-from bookbagofholding import logger, database
+from bookbagofholding import logger, database, indexers, search_queue
 from bookbagofholding.formatter import plural, check_int
 from bookbagofholding.providers import IterateOverNewzNabSites, IterateOverTorrentSites, IterateOverRSSSites, \
     IterateOverDirectSites
 from bookbagofholding.resultlist import findBestResult, downloadResult
 
 
+# So many books that someone asks for are searched at once, in so many seconds. More of them wait in search_queue.py
+AT_ONCE, AT_ONCE_TIME = 10, 600
+
+
 def cron_search_book():
-    if 'SEARCHALLBOOKS' not in [n.name for n in [t for t in threading.enumerate()]]:
-        search_book()
-    else:
-        logger.debug("SEARCHALLBOOKS is already running")
+    """ Finds the books that became wanted. The search queue looks for them one at a time """
+    search_queue.sync()
 
 
 # What the last search of a book found, in the table book_searches
@@ -35,6 +37,7 @@ DOWNLOADED, FAILED, REJECTED, NOTHING = 'downloaded', 'failed', 'rejected', 'not
 # The books that someone asked for and that are being searched, as (BookID, library)
 SEARCHING = set()
 _lock = threading.Lock()
+_recent = []  # when someone asked for a book
 
 
 def have_providers():
@@ -55,11 +58,34 @@ def remember(book, result, found):
         (book['library'], int(time.time()), result, found, book['bookid']))
 
 
-def search_now(bookids, library):
-    """ Search for books that someone asked for, in the background. Returns how many were not being searched yet """
+def claim(book):
+    """ Returns whether we may search for this book, because nobody else does. book is (BookID, library) """
     with _lock:
-        new = [bookid for bookid in bookids if (bookid, library) not in SEARCHING]
-        SEARCHING.update((bookid, library) for bookid in new)
+        if book in SEARCHING:
+            return False
+        SEARCHING.add(book)
+        return True
+
+
+def _at_once(count):
+    """ Whether these books are so few that they don't have to wait """
+    now = time.time()
+    with _lock:
+        _recent[:] = [moment for moment in _recent if now - moment < AT_ONCE_TIME]
+        if len(_recent) + count > AT_ONCE:
+            return False
+        _recent.extend([now] * count)
+        return True
+
+
+def search_now(bookids, library):
+    """ Search for books that someone asked for, in the background. If there are many, they go to the front of the queue,
+        where they can't use up the limits. Returns how many were not being searched yet """
+    new = [bookid for bookid in dict.fromkeys(bookids) if (bookid, library) not in SEARCHING]
+    if new and not _at_once(len(new)):
+        search_queue.add(new, library)
+        return len(new)
+    new = [bookid for bookid in new if claim((bookid, library))]
     if new:
         threading.Thread(target=_search_asked, name='SEARCHBOOK', args=[new, library]).start()
     return len(new)
@@ -68,12 +94,23 @@ def search_now(bookids, library):
 def _search_asked(bookids, library):
     try:
         for bookid in bookids:
-            search_book([{'bookid': bookid}], library, force=True)
+            search_books([{'bookid': bookid}], library, force=True)
             with _lock:
                 SEARCHING.discard((bookid, library))
     finally:
         with _lock:
             SEARCHING.difference_update((bookid, library) for bookid in bookids)
+
+
+def _none_left(mode, modelist):
+    """ No provider of this kind could be asked """
+    if mode in modelist:
+        modelist.remove(mode)
+    setting = 'NO_%s_MSG' % mode.upper()
+    # don't nag. In the background it is normal, because a part of the daily limit is used
+    if not indexers.in_background() and check_int(getattr(bookbagofholding, setting), 0) + 1200 < time.time():
+        logger.warn('No %s providers are available. Check config, limits and blocklist' % mode)
+        setattr(bookbagofholding, setting, int(time.time()))
 
 
 def goodEnough(match):
@@ -84,10 +121,23 @@ def goodEnough(match):
 
 def search_book(books=None, library=None, force=False):
     """
-    books is a list of new books to add, or None for backlog search
+    books is a list of new books to add, or None for all of them. A few are searched before this returns, and many
+    wait in the search queue
     library is "eBook" or "AudioBook" or None to search all book types
     force searches now, even if the book failed before and has to wait
     """
+    if not books:
+        search_queue.search_all(library)
+    elif _at_once(len(books)):
+        search_books(books, library, force)
+    else:
+        for name in [library] if library else search_queue.LIBRARIES:
+            search_queue.add([book['bookid'] for book in books], name)
+
+
+def search_books(books, library=None, force=False, background=False):
+    """ Searches for these books right now. In the background it may only use a share of the limits """
+    original = threading.current_thread().name
     # noinspection PyBroadException
     try:
         threadname = threading.current_thread().name
@@ -95,35 +145,20 @@ def search_book(books=None, library=None, force=False):
             force = True
 
         if "Thread-" in threadname:
-            if not books:
-                threading.current_thread().name = "SEARCHALLBOOKS"
-            else:
-                threading.current_thread().name = "SEARCHBOOKS"
+            threading.current_thread().name = "SEARCHBOOKS"
 
         myDB = database.DBConnection()
         searchlist = []
         searchbooks = []
 
-        if not books:
-            # We are performing a backlog search
-            cmd = 'SELECT BookID, AuthorName, Bookname, BookSub, BookAdded, books.Status, AudioStatus '
-            cmd += 'from books,authors WHERE (books.Status="Wanted" OR AudioStatus="Wanted") '
-            cmd += 'and books.AuthorID = authors.AuthorID order by BookAdded desc'
-            results = myDB.select(cmd)
-            for terms in results:
-                searchbooks.append(terms)
-        else:
-            # The user has added a new book
-            for book in books:
-                if not book['bookid'] in ['booklang', 'library', 'ignored']:
-                    cmd = 'SELECT BookID, AuthorName, BookName, BookSub, books.Status, AudioStatus '
-                    cmd += 'from books,authors WHERE BookID=? AND books.AuthorID = authors.AuthorID'
-                    results = myDB.select(cmd, (book['bookid'],))
-                    if results:
-                        for terms in results:
-                            searchbooks.append(terms)
-                    else:
-                        logger.debug("SearchBooks - BookID %s is not in the database" % book['bookid'])
+        for book in books:
+            if not book['bookid'] in ['booklang', 'library', 'ignored']:
+                cmd = 'SELECT BookID, AuthorName, BookName, BookSub, books.Status, AudioStatus '
+                cmd += 'from books,authors WHERE BookID=? AND books.AuthorID = authors.AuthorID'
+                results = myDB.select(cmd, (book['bookid'],))
+                searchbooks += results
+                if not results:
+                    logger.debug("SearchBooks - BookID %s is not in the database" % book['bookid'])
 
         if len(searchbooks) == 0:
             logger.debug("SearchBooks - No books to search for")
@@ -142,7 +177,7 @@ def search_book(books=None, library=None, force=False):
             modelist.append('tor')
         if bookbagofholding.USE_DIRECT():
             modelist.append('direct')
-        if bookbagofholding.USE_RSS():
+        if bookbagofholding.USE_RSS() and not background:  # the queue leaves that to searchrss.py, once for all books
             modelist.append('rss')
 
         logger.info('Searching %s provider%s %s for %i book%s' %
@@ -216,109 +251,57 @@ def search_book(books=None, library=None, force=False):
 
         book_count = 0
         for book in searchlist:
-            do_search = True
-            if bookbagofholding.CONFIG['DELAYSEARCH'] and not force:
-                res = myDB.match('SELECT * FROM failedsearch WHERE BookID=? AND Library=?',
-                                 (book['bookid'], book['library']))
-                if not res:
-                    logger.debug("SearchDelay: %s %s has not failed before" % (book['library'], book['bookid']))
-                else:
-                    skipped = check_int(res['Count'], 0)
-                    interval = check_int(res['Interval'], 0)
-                    if skipped < interval:
-                        logger.debug("SearchDelay: %s %s not due (%d/%d)" %
-                                     (book['library'], book['bookid'], skipped, interval))
-                        myDB.action("UPDATE failedsearch SET Count=? WHERE BookID=? AND Library=?",
-                                    (skipped + 1, book['bookid'], book['library']))
-                        do_search = False
+            mine = claim((book['bookid'], book['library']))  # otherwise the caller did that
+            with indexers.Search(background) as asked:
+                do_search = True
+                if bookbagofholding.CONFIG['DELAYSEARCH'] and not force:
+                    res = myDB.match('SELECT * FROM failedsearch WHERE BookID=? AND Library=?',
+                                     (book['bookid'], book['library']))
+                    if not res:
+                        logger.debug("SearchDelay: %s %s has not failed before" % (book['library'], book['bookid']))
                     else:
-                        logger.debug("SearchDelay: %s %s due this time (%d/%d)" %
-                                     (book['library'], book['bookid'], skipped, interval))
-
-            matches = []
-            seen = set()  # the releases that we looked at
-            result = None
-            if do_search:
-                for mode in modelist:
-                    # first attempt, try author/title in category "book"
-                    if book['library'] == 'AudioBook':
-                        searchtype = 'audio'
-                    else:
-                        searchtype = 'book'
-
-                    resultlist = None
-                    if mode == 'nzb' and 'nzb' in modelist:
-                        resultlist, nprov = IterateOverNewzNabSites(book, searchtype)
-                        if not nprov:
-                            # don't nag. Show warning message no more than every 20 mins
-                            timenow = int(time.time())
-                            if check_int(bookbagofholding.NO_NZB_MSG, 0) + 1200 < timenow:
-                                logger.warn('No nzb providers are available. Check config and blocklist')
-                                bookbagofholding.NO_NZB_MSG = timenow
-                            modelist.remove('nzb')
-                    elif mode == 'tor' and 'tor' in modelist:
-                        resultlist, nprov = IterateOverTorrentSites(book, searchtype)
-                        if not nprov:
-                            # don't nag. Show warning message no more than every 20 mins
-                            timenow = int(time.time())
-                            if check_int(bookbagofholding.NO_TOR_MSG, 0) + 1200 < timenow:
-                                logger.warn('No tor providers are available. Check config and blocklist')
-                                bookbagofholding.NO_TOR_MSG = timenow
-                            modelist.remove('tor')
-                    elif mode == 'direct' and 'direct' in modelist:
-                        resultlist, nprov = IterateOverDirectSites(book, searchtype)
-                        if not nprov:
-                            # don't nag. Show warning message no more than every 20 mins
-                            timenow = int(time.time())
-                            if check_int(bookbagofholding.NO_DIRECT_MSG, 0) + 1200 < timenow:
-                                logger.warn('No direct providers are available. Check config and blocklist')
-                                bookbagofholding.NO_DIRECT_MSG = timenow
-                            modelist.remove('direct')
-                    elif mode == 'rss' and 'rss' in modelist:
-                        if rss_resultlist:
-                            resultlist = rss_resultlist
+                        skipped = check_int(res['Count'], 0)
+                        interval = check_int(res['Interval'], 0)
+                        if skipped < interval:
+                            logger.debug("SearchDelay: %s %s not due (%d/%d)" %
+                                         (book['library'], book['bookid'], skipped, interval))
+                            myDB.action("UPDATE failedsearch SET Count=? WHERE BookID=? AND Library=?",
+                                        (skipped + 1, book['bookid'], book['library']))
+                            do_search = False
                         else:
-                            logger.debug("No active rss providers found")
-                            modelist.remove('rss')
+                            logger.debug("SearchDelay: %s %s due this time (%d/%d)" %
+                                         (book['library'], book['bookid'], skipped, interval))
 
-                    if resultlist:
-                        match = findBestResult(resultlist, book, searchtype, mode)
-                        seen |= titles(resultlist, mode)
-                    else:
-                        match = None
+                matches = []
+                seen = set()  # the releases that we looked at
+                result = None
+                if do_search:
+                    for mode in list(modelist):
+                        # first attempt, try author/title in category "book"
+                        if book['library'] == 'AudioBook':
+                            searchtype = 'audio'
+                        else:
+                            searchtype = 'book'
 
-                    # if you can't find the book, try author/title without any "(extended details, series etc)"
-                    if not goodEnough(match) and '(' in book['bookName']:
-                        searchtype = 'short' + searchtype
+                        resultlist = None
                         if mode == 'nzb' and 'nzb' in modelist:
                             resultlist, nprov = IterateOverNewzNabSites(book, searchtype)
                             if not nprov:
-                                # don't nag. Show warning message no more than every 20 mins
-                                timenow = int(time.time())
-                                if check_int(bookbagofholding.NO_NZB_MSG, 0) + 1200 < timenow:
-                                    logger.warn('No nzb providers are available. Check config and blocklist')
-                                    bookbagofholding.NO_NZB_MSG = timenow
-                                modelist.remove('nzb')
+                                _none_left('nzb', modelist)
                         elif mode == 'tor' and 'tor' in modelist:
                             resultlist, nprov = IterateOverTorrentSites(book, searchtype)
                             if not nprov:
-                                # don't nag. Show warning message no more than every 20 mins
-                                timenow = int(time.time())
-                                if check_int(bookbagofholding.NO_TOR_MSG, 0) + 1200 < timenow:
-                                    logger.warn('No tor providers are available. Check config and blocklist')
-                                    bookbagofholding.NO_TOR_MSG = timenow
-                                modelist.remove('tor')
+                                _none_left('tor', modelist)
                         elif mode == 'direct' and 'direct' in modelist:
                             resultlist, nprov = IterateOverDirectSites(book, searchtype)
                             if not nprov:
-                                # don't nag. Show warning message no more than every 20 mins
-                                timenow = int(time.time())
-                                if check_int(bookbagofholding.NO_DIRECT_MSG, 0) + 1200 < timenow:
-                                    logger.warn('No direct providers are available. Check config and blocklist')
-                                    bookbagofholding.NO_DIRECT_MSG = timenow
-                                modelist.remove('direct')
+                                _none_left('direct', modelist)
                         elif mode == 'rss' and 'rss' in modelist:
-                            resultlist = rss_resultlist
+                            if rss_resultlist:
+                                resultlist = rss_resultlist
+                            else:
+                                logger.debug("No active rss providers found")
+                                modelist.remove('rss')
 
                         if resultlist:
                             match = findBestResult(resultlist, book, searchtype, mode)
@@ -326,79 +309,100 @@ def search_book(books=None, library=None, force=False):
                         else:
                             match = None
 
-                    # if you can't find the book under "books", you might find under general search
-                    # general search is the same as booksearch for torrents and rss, no need to check again
-                    if not goodEnough(match):
-                        searchtype = 'general'
-                        if mode == 'nzb' and 'nzb' in modelist:
-                            resultlist, nprov = IterateOverNewzNabSites(book, searchtype)
-                            if not nprov:
-                                # don't nag. Show warning message no more than every 20 mins
-                                timenow = int(time.time())
-                                if check_int(bookbagofholding.NO_NZB_MSG, 0) + 1200 < timenow:
-                                    logger.warn('No nzb providers are available. Check config and blocklist')
-                                    bookbagofholding.NO_NZB_MSG = timenow
-                                modelist.remove('nzb')
+                        # if you can't find the book, try author/title without any "(extended details, series etc)"
+                        if not goodEnough(match) and '(' in book['bookName']:
+                            searchtype = 'short' + searchtype
+                            if mode == 'nzb' and 'nzb' in modelist:
+                                resultlist, nprov = IterateOverNewzNabSites(book, searchtype)
+                                if not nprov:
+                                    _none_left('nzb', modelist)
+                            elif mode == 'tor' and 'tor' in modelist:
+                                resultlist, nprov = IterateOverTorrentSites(book, searchtype)
+                                if not nprov:
+                                    _none_left('tor', modelist)
+                            elif mode == 'direct' and 'direct' in modelist:
+                                resultlist, nprov = IterateOverDirectSites(book, searchtype)
+                                if not nprov:
+                                    _none_left('direct', modelist)
+                            elif mode == 'rss' and 'rss' in modelist:
+                                resultlist = rss_resultlist
+
                             if resultlist:
                                 match = findBestResult(resultlist, book, searchtype, mode)
                                 seen |= titles(resultlist, mode)
                             else:
                                 match = None
 
-                    # if still not found, try general search again without any "(extended details, series etc)"
-                    if not goodEnough(match) and '(' in book['searchterm']:
-                        searchtype = 'shortgeneral'
-                        if mode == 'nzb' and 'nzb' in modelist:
-                            resultlist, _ = IterateOverNewzNabSites(book, searchtype)
-                            if not nprov:
-                                # don't nag. Show warning message no more than every 20 mins
-                                timenow = int(time.time())
-                                if check_int(bookbagofholding.NO_NZB_MSG, 0) + 1200 < timenow:
-                                    logger.warn('No nzb providers are available. Check config and blocklist')
-                                    bookbagofholding.NO_NZB_MSG = timenow
-                                modelist.remove('nzb')
-                            if resultlist:
-                                match = findBestResult(resultlist, book, searchtype, mode)
-                                seen |= titles(resultlist, mode)
-                            else:
-                                match = None
+                        # if you can't find the book under "books", you might find under general search
+                        # general search is the same as booksearch for torrents and rss, no need to check again
+                        if not goodEnough(match):
+                            searchtype = 'general'
+                            if mode == 'nzb' and 'nzb' in modelist:
+                                resultlist, nprov = IterateOverNewzNabSites(book, searchtype)
+                                if not nprov:
+                                    _none_left('nzb', modelist)
+                                if resultlist:
+                                    match = findBestResult(resultlist, book, searchtype, mode)
+                                    seen |= titles(resultlist, mode)
+                                else:
+                                    match = None
 
-                    if not goodEnough(match):
-                        logger.info("%s Searches for %s %s returned no results." %
-                                    (mode.upper(), book['library'], book['searchterm']))
+                        # if still not found, try general search again without any "(extended details, series etc)"
+                        if not goodEnough(match) and '(' in book['searchterm']:
+                            searchtype = 'shortgeneral'
+                            if mode == 'nzb' and 'nzb' in modelist:
+                                resultlist, nprov = IterateOverNewzNabSites(book, searchtype)
+                                if not nprov:
+                                    _none_left('nzb', modelist)
+                                if resultlist:
+                                    match = findBestResult(resultlist, book, searchtype, mode)
+                                    seen |= titles(resultlist, mode)
+                                else:
+                                    match = None
+
+                        if not goodEnough(match):
+                            logger.info("%s Searches for %s %s returned no results." %
+                                        (mode.upper(), book['library'], book['searchterm']))
+                        else:
+                            logger.info("Found %s result: %s %s%%, %s priority %s" %
+                                        (mode.upper(), searchtype, match[0], match[1]['NZBprov'], match[3]))
+                            matches.append(match)
+
+                if matches:
+                    highest = max(matches, key=lambda s: (s[0], s[3]))  # sort on percentage and priority
+                    logger.info("Requesting %s download: %s%% %s: %s" %
+                                (book['library'], highest[0], highest[1]['NZBprov'], highest[1]['NZBtitle']))
+                    if (downloadResult(highest, book) or 0) > 1:
+                        book_count += 1  # we found it
+                        result = DOWNLOADED
                     else:
-                        logger.info("Found %s result: %s %s%%, %s priority %s" %
-                                    (mode.upper(), searchtype, match[0], match[1]['NZBprov'], match[3]))
-                        matches.append(match)
+                        result = FAILED
+                    myDB.action("DELETE from failedsearch WHERE BookID=? AND Library=?", (book['bookid'], book['library']))
+                elif bookbagofholding.CONFIG['DELAYSEARCH'] and not force and do_search and len(modelist):
+                    res = myDB.match('SELECT * FROM failedsearch WHERE BookID=? AND Library=?',
+                                     (book['bookid'], book['library']))
+                    if res:
+                        interval = check_int(res['Interval'], 0)
+                    else:
+                        interval = 0
 
-            if matches:
-                highest = max(matches, key=lambda s: (s[0], s[3]))  # sort on percentage and priority
-                logger.info("Requesting %s download: %s%% %s: %s" %
-                            (book['library'], highest[0], highest[1]['NZBprov'], highest[1]['NZBtitle']))
-                if (downloadResult(highest, book) or 0) > 1:
-                    book_count += 1  # we found it
-                    result = DOWNLOADED
-                else:
-                    result = FAILED
-                myDB.action("DELETE from failedsearch WHERE BookID=? AND Library=?", (book['bookid'], book['library']))
-            elif bookbagofholding.CONFIG['DELAYSEARCH'] and not force and do_search and len(modelist):
-                res = myDB.match('SELECT * FROM failedsearch WHERE BookID=? AND Library=?',
-                                 (book['bookid'], book['library']))
-                if res:
-                    interval = check_int(res['Interval'], 0)
-                else:
-                    interval = 0
+                    myDB.upsert("failedsearch",
+                                {'Count': 0, 'Interval': interval + 1, 'Time': time.time()},
+                                {'BookID': book['bookid'], 'Library': book['library']})
 
-                myDB.upsert("failedsearch",
-                            {'Count': 0, 'Interval': interval + 1, 'Time': time.time()},
-                            {'BookID': book['bookid'], 'Library': book['library']})
-
-            if do_search and modelist:
-                remember(book, result or (REJECTED if seen else NOTHING), len(seen))
+                looked = asked.answered or (modelist and not asked.missed)
+                if do_search and looked:
+                    remember(book, result or (REJECTED if seen else NOTHING), len(seen))
+                if do_search:
+                    # an rss feed only has what is new, so it says little about a book
+                    search_queue.finished(book['bookid'], book['library'], result or (REJECTED if seen else NOTHING),
+                                          looked and (asked.answered or modelist != ['rss']), asked.missed)
+            if mine:
+                SEARCHING.discard((book['bookid'], book['library']))
 
         logger.info("Search for Wanted items complete, found %s book%s" % (book_count, plural(book_count)))
 
     except Exception:
         logger.error('Unhandled exception in search_book: %s' % traceback.format_exc())
     finally:
-        threading.current_thread().name = "WEBSERVER"
+        threading.current_thread().name = original

@@ -1,4 +1,4 @@
-import type { KindName, LastSearch, Session, State } from "@/lib/api";
+import type { AllStarted, KindName, LastSearch, Session, State } from "@/lib/api";
 import type { IconName } from "@/components/icon";
 import { can, isFriend } from "@/lib/menu";
 
@@ -73,6 +73,12 @@ export function lastResult(last: LastSearch | null) {
     case "rejected": return `${plural(last.found, "release")} found, none good enough`;
     default: return "No release found";
   }
+}
+
+/** What a search for all wanted books does */
+export function allStarted({ started, waiting }: AllStarted) {
+  const others = waiting ? ` ${plural(waiting, "book")} had a search not long ago, and ${waiting === 1 ? "waits" : "wait"} for the next date.` : "";
+  return started ? `Searching for ${plural(started, "wanted book")}, a few at a time.${others}` : `There is no book to search for now.${others}`;
 }
 
 /** A date from the database, which can also be a year or a month */

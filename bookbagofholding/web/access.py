@@ -63,14 +63,15 @@ PERMISSIONS = {
     Permission.FORCE: {
         'markAuthors', 'setAuthor', 'pauseAuthor', 'wantAuthor', 'resumeAuthor', 'ignoreAuthor', 'removeAuthor',
         'refreshAuthor', 'forceUpdate', 'forceProcess', 'forceSearch', 'forceWish', 'libraryScan', 'libraryScanAuthor',
-        'dataSearchWanted', 'dataSetAuthors', 'dataRefreshAuthors', 'dataScanAuthor', 'dataRemoveAuthors',
+        'dataSearchWanted', 'dataPauseSearches', 'dataSetAuthors', 'dataRefreshAuthors', 'dataScanAuthor', 'dataRemoveAuthors',
         'maintenance', 'dataMaintenance', 'dataScan', 'dataProcessDownloads'},
     Permission.EDIT: {'editAuthor', 'authorUpdate', 'editBook', 'bookUpdate', 'dataEditBook', 'dataSaveBook',
                       'dataCovers', 'dataSetCover', 'dataRemoveBooks', 'dataEditAuthor',
                       'dataSaveAuthor', 'dataSetPortrait'},
     Permission.HISTORY: {
         'history', 'getHistory', 'dlinfo', 'showdownloads', 'activeDownloads', 'getActiveDownloads', 'blocklist',
-        'getBlocklist', 'dataDownloads', 'dataRunning', 'dataProgress', 'dataHistory', 'dataBlocked'},
+        'getBlocklist', 'dataDownloads', 'dataRunning', 'dataProgress', 'dataHistory', 'dataBlocked',
+        'bookSearches', 'dataSearches', 'dataSearchStatus'},
     Permission.MANAGE_BOOKS: {'manage', 'unmatchedFiles', 'getUnmatchedFiles', 'searchBooksForMatch',
                               'dataWanted', 'bookMatches', 'dataQuestions', 'dataFiles', 'dataFileChoices',
                               'exportBooks'},
@@ -79,7 +80,7 @@ PERMISSIONS = {
         'config', 'configUpdate', 'generateAPI', 'logHeader', 'show_Jobs', 'show_Stats', 'restart_Jobs',
         'stop_Jobs', 'showblocked', 'shutdown', 'restart', 'dataRestart', 'testprovider', 'testDeluge', 'testSABnzbd',
         'testNZBget', 'testTransmission', 'testqBittorrent', 'testuTorrent', 'testrTorrent', 'testSynology',
-        'testCalibredb'},
+        'testCalibredb', 'dataSearchPace'},
 }
 
 # These also need a second permission: the one for the page that they are on
