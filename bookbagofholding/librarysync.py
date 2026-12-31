@@ -962,6 +962,7 @@ def LibraryScan(startdir=None, library='eBook', authid=None, remove=True):
                                     logger.warn("Add authors to database is disabled")
                                     warned_no_new_authors = True
 
+        _stop_if_asked(scan)  # that was the last folder
         if last_authorid:
             update_totals(last_authorid)
         scan.update(done=scan['total'], new=new_book_count)

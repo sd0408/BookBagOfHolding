@@ -9,6 +9,7 @@ Tests the pages of Review and Maintenance through the real handlers.
 
 import csv
 import io
+import os
 import threading
 import time
 from unittest.mock import patch
@@ -248,15 +249,23 @@ def test_scan(library):
     change(library, 'dataScan', 'friend', kind='ebook', action='start', status=403)
 
 
-def test_stop_a_scan(library):
-    """ What it did until then stays, and the rest is not touched """
+@pytest.mark.parametrize('last', [False, True])
+def test_stop_a_scan(library, last):
+    """ What it did until then stays, and the rest is not touched. Also while it looks at the last folder """
+    walk = os.walk
+
+    def in_order(top):  # the order depends on the disk
+        for folder, folders, files in walk(top):
+            folders.sort(reverse=last)
+            yield folder, folders, files
     seen, go_on = threading.Event(), threading.Event()
 
     def slow(*_, **__):
         seen.set()
         go_on.wait(10)
         return 0, ''
-    with patch.object(librarysync, 'find_book_in_db', side_effect=slow):
+    with patch.object(librarysync, 'find_book_in_db', side_effect=slow), \
+            patch.object(librarysync.os, 'walk', side_effect=in_order):
         change(library, 'dataScan', kind='ebook', action='start')
         assert seen.wait(10)
         running = scan(library)
