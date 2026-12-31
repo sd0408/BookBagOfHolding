@@ -35,11 +35,11 @@ KNOWN_PROBLEMS = {'authors': ['jQuery is not defined']}
 PAGES = ['home', 'authors', 'activeDownloads', 'config', 'metadataQueue', 'bookMatches', 'libraryUpdate',
          'libraryCleanup', 'bulkAddAuthors', 'profile', 'searchForAuthor', 'userAdmin']
 HAVE_NEW_VERSION = ['home', 'search', 'searchForAuthor', 'books', 'authors', 'authorPage', 'editAuthor', 'bulkAddAuthors', 'manage',
-                    'interactiveSearch']
+                    'interactiveSearch', 'activeDownloads', 'history', 'blocklist', 'metadataQueue']
 
 # How many rows each table has in total
 TABLES = {'books': BOOKS, 'audio': BOOKS, 'manage': WANTED, 'authorPage?AuthorID=author1': BOOKS_PER_AUTHOR,
-          'history': 0, 'blocklist': 0, 'unmatchedFiles': 0, 'logs': None}
+          'history': 2, 'blocklist': 0, 'unmatchedFiles': 0, 'logs': None}
 
 
 @pytest.fixture(scope='module', autouse=True)

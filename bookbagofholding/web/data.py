@@ -136,6 +136,7 @@ class DataHandlers:
             'review': sum(_waiting_counts(user).values()),
             'requests': asked.count_open(user) if perms & (Permission.STATUS | Permission.MANAGE_BOOKS) else 0,
             'downloads': _count("wanted WHERE Status='Snatched'") if perms & Permission.HISTORY else 0,
+            'lookups': metadata_jobs.count_unfinished(),
         }
 
     @cherrypy.expose

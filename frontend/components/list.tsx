@@ -1,10 +1,39 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/icon";
 import { Button, Loading } from "@/components/ui";
 import { number } from "@/lib/books";
 import { useNear, useSlowly } from "@/lib/hooks";
+
+const TABS = "-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:gap-1 sm:border-b sm:border-line sm:px-0";
+const tabLook = (on: boolean) =>
+  `flex flex-none items-center rounded-full border font-semibold sm:-mb-px sm:rounded-none sm:border-0 sm:border-b-[3px] ${
+    on
+      ? "border-primary bg-primary text-on-primary sm:bg-transparent sm:text-ink"
+      : "border-line bg-surface text-muted hover:text-ink sm:border-transparent sm:bg-transparent"
+  }`;
+
+/** Tabs that are pages of their own */
+export function PageTabs({ label, tabs, current }: { label: string; tabs: { name: string; href: string; count?: number }[]; current: string }) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // on a phone the tabs are wider than the screen
+    const tab = box.current?.querySelector<HTMLElement>("[aria-current]");
+    if (box.current && tab) box.current.scrollLeft = tab.offsetLeft - (box.current.clientWidth - tab.offsetWidth) / 2;
+  }, [current]);
+  return (
+    <nav ref={box} aria-label={label} className={`relative ${TABS}`}>
+      {tabs.map((tab) => (
+        <a key={tab.name} href={tab.href} aria-current={tab.name === current ? "page" : undefined}
+          className={`${tabLook(tab.name === current)} min-h-11 px-4 whitespace-nowrap`}>
+          {tab.name}
+          {!!tab.count && <span className="ml-1.5 font-normal opacity-80">{number(tab.count)}</span>}
+        </a>
+      ))}
+    </nav>
+  );
+}
 
 /** Tabs that change what a list shows */
 export function Tabs({ label, tabs }: {
@@ -12,16 +41,9 @@ export function Tabs({ label, tabs }: {
   tabs: { name: string; count?: number; on: boolean; open: () => void; remove?: () => void }[];
 }) {
   return (
-    <div role="group" aria-label={label} className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:gap-1 sm:border-b sm:border-line sm:px-0">
+    <div role="group" aria-label={label} className={TABS}>
       {tabs.map((tab) => (
-        <span
-          key={tab.name}
-          className={`flex flex-none items-center rounded-full border font-semibold sm:-mb-px sm:rounded-none sm:border-0 sm:border-b-[3px] ${
-            tab.on
-              ? "border-primary bg-primary text-on-primary sm:bg-transparent sm:text-ink"
-              : "border-line bg-surface text-muted hover:text-ink sm:border-transparent sm:bg-transparent"
-          }`}
-        >
+        <span key={tab.name} className={tabLook(tab.on)}>
           <button type="button" aria-pressed={tab.on} onClick={tab.open} className="min-h-11 px-4 whitespace-nowrap">
             {tab.name}
             {tab.count !== undefined && <span className="ml-1.5 font-normal opacity-80">{number(tab.count)}</span>}
@@ -96,6 +118,59 @@ export function Head({ children, name, sorting, className = "" }: {
         children
       )}
     </th>
+  );
+}
+
+type Column<T> = {
+  title: string;
+  /** What to sort by after a click on the title */
+  sort?: string;
+  cell: (row: T) => ReactNode;
+  className?: string;
+};
+
+/** A table on a wide screen, and on a small one a card for each row. The first column says what the row is about */
+export function Grid<T extends { id: number }>({ rows, columns, actions, sorting, wide }: {
+  rows: T[];
+  columns: Column<T>[];
+  actions?: (row: T) => ReactNode;
+  sorting?: Sorting;
+  wide: boolean;
+}) {
+  const [first, ...others] = columns;
+  if (!wide)
+    return (
+      <ul className="-mx-4 border-y border-line bg-surface sm:mx-0 sm:rounded-xl sm:border">
+        {rows.map((row) => (
+          <li key={row.id} className="flex flex-col gap-2.5 border-t border-line px-4 py-3.5 first:border-0">
+            {first.cell(row)}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              {others.map((column) => <div key={column.title} className="empty:hidden">{column.cell(row)}</div>)}
+            </div>
+            <div className="flex flex-wrap gap-2 empty:hidden">{actions?.(row)}</div>
+          </li>
+        ))}
+      </ul>
+    );
+  return (
+    <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+      <table className="w-full border-collapse">
+        <thead>
+          <tr className="border-b border-line">
+            {columns.map((column) => <Head key={column.title} name={column.sort} sorting={sorting}>{column.title}</Head>)}
+            {actions && <th scope="col"><span className="sr-only">Actions</span></th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id} className="border-t border-line hover:bg-sunk/50">
+              {columns.map((column) => <td key={column.title} className={`px-3 py-2.5 ${column.className ?? ""}`}>{column.cell(row)}</td>)}
+              {actions && <td className="px-3"><div className="flex justify-end gap-1.5">{actions(row)}</div></td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

@@ -45,6 +45,8 @@ export type Session = {
   scanning: boolean;
   review: number;
   downloads: number;
+  /** Authors and books that wait for a book source */
+  lookups: number;
   /** What this person asked for, or for a manager what friends asked for, and isn't there yet */
   requests: number;
 };
@@ -267,3 +269,59 @@ export type CsvRow = {
   isbn: string;
   match: { id: string; title: string; author: string; states: Partial<Record<KindName, State>> } | null;
 };
+
+/** What every list of Activity says about a release */
+type Activity = {
+  id: number;
+  /** Empty for a book that is not in Bookbag any more */
+  bookId: string;
+  title: string;
+  author: string;
+  cover: string;
+  kind: KindName;
+  release: string;
+  provider: string;
+  date: string;
+};
+export type RunningDownload = Activity & { app: string };
+export type RunningList = { total: number; providers: boolean; downloads: RunningDownload[] };
+/** In percent, or null when the download app does not say */
+export type Progress = { progress: Record<string, number | null>; total: number };
+
+export type DownloadResult = "running" | "failed" | "finished";
+export type PastDownload = Activity & {
+  app: string;
+  size: number;
+  result: DownloadResult;
+  /** Where the file went, or why it failed */
+  note: string;
+  /** Someone can try another release instead */
+  again: boolean;
+};
+export type DownloadHistory = { total: number; providers: { id: string; name: string }[]; downloads: PastDownload[] };
+
+export type BlockedRelease = Activity & {
+  reason: string;
+  onlyThisBook: boolean;
+  /** The settings can switch off what blocked it */
+  works: boolean;
+};
+export type BlockedList = { total: number; reasons: { id: string; name: string }[]; releases: BlockedRelease[] };
+
+export type Lookup = {
+  id: number;
+  type: string;
+  what: string;
+  title: string;
+  /** The ID of an author or a book that Bookbag has */
+  key: string;
+  by: string;
+  status: string;
+  reason: string;
+  tries: number;
+  next: number;
+  retry: boolean;
+  front: boolean;
+  cancel: boolean;
+};
+export type LookupList = { total: number; lookups: Lookup[]; hold: string; canEndHold: boolean; hardcoverLeft: number | null };
