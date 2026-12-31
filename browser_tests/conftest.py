@@ -156,7 +156,8 @@ def server(tmp_path_factory):
         for _ in range(60):
             try:
                 # The web server starts first, and shows another page until the new database is ready
-                if (b'Initial Setup' in opener.open(address + 'home', timeout=5).read() and
+                page = opener.open(address + 'home', timeout=5).read()
+                if ((b'Initial Setup' in page or b'First setup' in page) and
                         'Database updated to version' in output.read_text()):
                     break
             except OSError:
@@ -192,8 +193,10 @@ def context(server):
         context = browser.new_context()
         context.set_default_timeout(10000)
         context.route(lambda url: not url.startswith(server), lambda route: route.abort())
+        # test_entry_pages.py uses the new pages for this
+        context.add_cookies([{'name': 'bookbag_pages', 'value': 'setup-old.signIn-old', 'url': server}])
         page = context.new_page()
-        page.goto(server)
+        page.goto(server + 'setup')
         page.fill('#username', USERNAME)
         page.fill('#password', PASSWORD)
         page.fill('#password2', PASSWORD)
@@ -206,6 +209,7 @@ def context(server):
         page.click('button[type=submit]')
         page.locator(MENU).first.wait_for()
         page.close()
+        context.clear_cookies(name='bookbag_pages')
         yield context
         browser.close()
 

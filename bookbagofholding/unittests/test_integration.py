@@ -185,7 +185,7 @@ class TestUserAuthenticationWorkflow:
         import cherrypy
         with pytest.raises(cherrypy.HTTPRedirect) as exc_info:
             wi.user_login(username='integrationuser', password='integrationpass')
-        assert exc_info.value.urls[0] == '/'
+        assert exc_info.value.urls[0] == 'home'
         assert bookbagofholding.SHOWLOGOUT == 1
 
         # Logout (should raise HTTPRedirect)

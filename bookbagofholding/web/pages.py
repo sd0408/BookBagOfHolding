@@ -43,10 +43,17 @@ PAGES = {
     'unmatchedFiles': 'Review, files without a book',
     'libraryUpdate': 'Library update',
     'libraryCleanup': 'Library cleanup',
+    'profile': 'Your profile',
     'config': 'Settings',
     'userAdmin': 'Users',
     'logs': 'Logs',
+    'signIn': 'Sign in',
+    'forgotPassword': 'Forgotten password',
+    'resetPassword': 'Choose a new password',
+    'setup': 'First setup',
 }
+
+ENTRY = ('signIn', 'forgotPassword', 'resetPassword', 'setup')  # people open these before they can sign in
 
 OLD, NEW = 'old', 'new'
 COOKIE = 'bookbag_pages'  # what someone chose for themselves, like "home-old.books-new"
@@ -124,13 +131,30 @@ def signed_in():
     return get_current_user()
 
 
+def _way_in(page, user, to):
+    """ Goes to another page, if this one makes no sense before or after signing in """
+    root = cherrypy.request.script_name + '/'
+    if user:
+        if page == 'signIn':
+            raise cherrypy.HTTPRedirect(root + 'home')
+        return
+    other = 'signIn' if get_user_count() else 'setup'
+    # until the first setup, nobody has to sign in, so people also get to the other pages
+    if (other == 'setup' or page == 'home') and page != other and version(other, None) == NEW:
+        raise cherrypy.HTTPRedirect(root + other + ('?' + urlencode({'to': to}) if to and other == 'signIn' else ''))
+
+
 def switchable(handler):
     """ For a handler in PAGES. Sends the new version of the page instead, if this person should see it """
+    page = handler.__name__
+
     @functools.wraps(handler)
     def choose_version(self, *args, **kwargs):
-        user = signed_in()
-        if user and version(handler.__name__, user) == NEW:
-            return page_file(handler.__name__)
+        if not bookbagofholding.UPDATE_MSG:
+            user = signed_in()
+            _way_in(page, user, kwargs.get('to'))
+            if (user or page in ENTRY) and version(page, user) == NEW:
+                return page_file(page)
         return handler(self, *args, **kwargs)
     return choose_version
 

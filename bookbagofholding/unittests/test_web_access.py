@@ -79,6 +79,7 @@ def stubs(api_config, temp_db, monkeypatch):
     api_config['AUTH_METHOD'] = 'Forms'
     monkeypatch.setattr(bookbagofholding, 'USER_BLOCKLIST', [])
     monkeypatch.setattr(bookbagofholding, 'UPDATE_MSG', '')
+    monkeypatch.setattr(access.pages, 'built', lambda page: False)
     return Site(Stubs())
 
 

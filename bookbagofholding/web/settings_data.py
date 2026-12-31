@@ -9,7 +9,6 @@ What the Settings pages ask for, as json. WebInterface inherits these handlers.
 See web/data.py for the rules. The work is in web/settings.py, web/search_providers.py, web/users.py and web/system.py.
 """
 
-import functools
 import json
 import secrets
 import time
@@ -24,20 +23,9 @@ from bookbagofholding.calibre import calibreTest
 from bookbagofholding.common import clearLog
 from bookbagofholding.formatter import check_int
 from bookbagofholding.metadata import google, hardcover, openlibrary, sources
-from bookbagofholding.web import care, search_providers, settings, system, users
-from bookbagofholding.web.answers import changes, no_store, refuse
+from bookbagofholding.web import care, entry, search_providers, settings, system, users
+from bookbagofholding.web.answers import answers, changes, no_store, refuse
 from bookbagofholding.web.auth import get_current_user
-
-
-def _answers(handler):
-    """ For everything that someone can fill in wrong """
-    @functools.wraps(handler)
-    def answer(self, *args, **kwargs):
-        try:
-            return handler(self, *args, **kwargs)
-        except settings.Wrong as problem:
-            return refuse(400, str(problem))
-    return answer
 
 
 def _read(values):
@@ -70,7 +58,7 @@ class SettingsHandlers:
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    @_answers
+    @answers
     def dataSaveSettings(self, section='', values=''):
         settings.save(get_current_user(), section, _read(values))
         return {**settings.show(get_current_user()), 'sources': _source_states()}
@@ -78,7 +66,7 @@ class SettingsHandlers:
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    @_answers
+    @answers
     def dataTestApp(self, app='', values=''):
         """ With the settings on the page, which don't have to be saved. The other tests do the same """
         works, message = settings.test_app(app, _read(values))
@@ -87,7 +75,7 @@ class SettingsHandlers:
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    @_answers
+    @answers
     def dataTestSource(self, source='', values=''):
         with settings.trying('sources', _read(values)):
             config = bookbagofholding.CONFIG
@@ -99,19 +87,20 @@ class SettingsHandlers:
                 works, message = google.test(config['GB_API'])
             else:
                 return refuse(400, 'There is no such source.')
-        return {'works': bool(works), 'message': message}
+        # None means that the source didn't answer, so nobody knows
+        return {'works': bool(works), 'unsure': works is None, 'message': message}
 
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    @_answers
+    @answers
     def dataCheckFolders(self, values=''):
         return {'problems': settings.check_folders([str(path) for path in _read(values).get('paths', [])][:20])}
 
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    @_answers
+    @answers
     def dataNames(self, values=''):
         """ What a book would be called with these names """
         with settings.trying('names', _read(values)):
@@ -123,7 +112,7 @@ class SettingsHandlers:
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    @_answers
+    @answers
     def dataTestCalibre(self, values=''):
         """ It adds an empty book to Calibre and removes it again """
         with settings.trying('calibre', _read(values)):
@@ -182,7 +171,7 @@ class SettingsHandlers:
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    @_answers
+    @answers
     def dataSaveProvider(self, id='', was='', values=''):
         """ Without an id, it is a new one. was is the address that it had when the page loaded """
         search_providers.save(id, was, _read(values))
@@ -191,7 +180,7 @@ class SettingsHandlers:
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    @_answers
+    @answers
     def dataTestProvider(self, id='', was='', values=''):
         started = time.time()
         works = search_providers.test(id, was, _read(values))
@@ -200,7 +189,7 @@ class SettingsHandlers:
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    @_answers
+    @answers
     def dataRemoveProvider(self, id='', was=''):
         search_providers.remove(id, was)
         return search_providers.show()
@@ -219,20 +208,24 @@ class SettingsHandlers:
     @cherrypy.tools.json_out()
     def dataUsers(self):
         no_store()
-        return {'users': users.show(get_current_user()), 'method': bookbagofholding.CONFIG['AUTH_METHOD']}
+        return {'users': users.show(get_current_user()), 'method': bookbagofholding.CONFIG['AUTH_METHOD'],
+                'questions': entry.questions()}
 
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    @_answers
-    def dataSaveUser(self, id='', username='', name='', email='', role=''):
+    @answers
+    def dataSaveUser(self, id='', username='', name='', email='', role='', question=''):
+        """ question is the one that this account answers """
         saved = users.save(id, username, name, email, role)
+        if question:
+            entry.forget_question(check_int(question, 0))
         return {'id': saved, 'link': '' if id else users.password_link(saved)}
 
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    @_answers
+    @answers
     def dataDeleteUser(self, id=''):
         users.delete(get_current_user(), id)
         return {'saved': True}
@@ -240,7 +233,7 @@ class SettingsHandlers:
     @cherrypy.expose
     @cherrypy.tools.json_out()
     @changes
-    @_answers
+    @answers
     def dataPasswordLink(self, id=''):
         no_store()
         return {'link': users.password_link(id)}

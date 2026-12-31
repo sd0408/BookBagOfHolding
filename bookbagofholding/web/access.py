@@ -14,12 +14,14 @@ import base64
 import binascii
 import hmac
 import time
+from urllib.parse import urlencode
 
 import cherrypy
 from cherrypy.lib.auth_basic import basic_auth
 
 import bookbagofholding
 from bookbagofholding import logger
+from bookbagofholding.web import pages
 from bookbagofholding.web.auth import PERM_ADMIN, Permission, get_current_user, get_user_by_username, verify_password
 
 BROWSE = Permission.EBOOK | Permission.AUDIO
@@ -27,7 +29,8 @@ BROWSE = Permission.EBOOK | Permission.AUDIO
 # These check the caller themselves, or have to work before anyone can sign in
 PUBLIC = {
     'index', 'home', 'setup', 'setupComplete', 'user_login', 'logout', 'forgotPassword', 'resetPassword',
-    'doResetPassword',
+    'doResetPassword', 'signIn', 'askAccess', 'switchPage',
+    'dataEntry', 'dataSignIn', 'dataAskLink', 'dataAskAccount', 'dataPasswordFor', 'dataNewPassword', 'dataMakeAdmin',
     'frontend',  # scripts and styles, which are the same for everyone
     'api',  # needs a key, see check_api
     'rssFeed', 'serveBook', 'serveAudio', 'serveIssue', 'serveItem',  # have the ID of a user in the address
@@ -37,7 +40,8 @@ PUBLIC = {
 SIGNED_IN = {
     'profile', 'user_update', 'generateUserApiKey', 'revokeUserApiKey', 'revokeSession', 'revokeAllSessions',
     'metadataQueue', 'getMetadataQueue', 'user_contact',
-    'dataSession', 'dataHome', 'switchPage', 'dataLookups',
+    'dataSession', 'dataHome', 'dataLookups', 'dataProfile', 'dataSaveProfile', 'dataChangePassword',
+    'dataOwnKey', 'dataSignOut',
 }
 
 # Users who have at least one of these permissions
@@ -86,7 +90,7 @@ PERMISSIONS = {
         'testCalibredb', 'dataSettings', 'dataSaveSettings', 'dataTestApp', 'dataTestSource', 'dataCheckFolders',
         'dataNames', 'dataTestCalibre', 'dataSchedules', 'dataRunTask', 'dataPauseTasks', 'dataProviders', 'dataSaveProvider',
         'dataTestProvider', 'dataRemoveProvider', 'dataUnpauseProviders', 'dataStatus', 'dataResetCounters',
-        'dataSearchPace', 'dataSearchedBooks', 'dataStopSearched', 'dataSearchHeld'},
+        'dataSearchPace', 'dataSearchedBooks', 'dataStopSearched', 'dataSearchHeld', 'dataLookIn'},
 }
 
 # These also need a second permission: the one for the page that they are on
@@ -214,7 +218,10 @@ def check_access():
         _refuse(403 if user else 401, 'Your account may not do this.' if user else 'Please sign in first.')
     else:
         # shows the sign-in page to someone who isn't signed in
-        raise cherrypy.HTTPRedirect(request.script_name + '/home')
+        back = ''
+        if not user and request.method == 'GET' and pages.built(name):
+            back = '?' + urlencode({'to': name + ('?' + request.query_string if request.query_string else '')})
+        raise cherrypy.HTTPRedirect(request.script_name + '/home' + back)
 
 
 # After basic authentication, which has priority 1, and before every tool that replaces the handler

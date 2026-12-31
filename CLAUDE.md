@@ -16,7 +16,7 @@ Bookbag of Holding is an open-source book/magazine metadata aggregation and down
 |------|---------|
 | **Entry Point** | `BookBagOfHolding.py` |
 | **Config File** | `config.ini` (INI format) |
-| **Database** | SQLite 3 with WAL mode (schema version 60) |
+| **Database** | SQLite 3 with WAL mode (schema version 61) |
 | **Web Framework** | CherryPy + Mako templates, and Next.js for the new pages (see "New Pages") |
 | **Scheduler** | APScheduler |
 | **Python Version** | Python 3.12+ |
@@ -99,6 +99,9 @@ BookBagOfHolding/
 │   ├── web/care_data.py          # The handlers for Review, Maintenance, the library update and cleanup
 │   ├── web/review.py             # Questions about duplicates, and files without a book
 │   ├── web/care.py               # Scans, the export and restarting
+│   ├── web/entry_data.py         # The handlers for signing in, the first setup, password links and the profile
+│   ├── web/entry.py              # What the first three do. Everyone can reach it without signing in
+│   ├── web/profile.py            # What people change about their own account
 │   ├── web/settings_data.py      # The handlers for the settings, providers, users, logs, schedules and status
 │   ├── web/settings.py           # Every setting that the new pages show, and how a section is checked and saved
 │   ├── web/search_providers.py   # Lists, saves, tests and removes search providers
@@ -108,7 +111,7 @@ BookBagOfHolding/
 │   ├── web/auth.py               # Users, roles, passwords and sessions
 │   ├── api.py                    # REST API endpoints (100+ commands)
 │   ├── database.py               # SQLite abstraction layer
-│   ├── dbupgrade.py              # Schema versioning (v1-v60)
+│   ├── dbupgrade.py              # Schema versioning (v1-v61)
 │   ├── common.py                 # Utilities & scheduler management
 │   ├── logger.py                 # Rotating log system
 │   ├── cache.py                  # HTTP caching & requests
@@ -303,7 +306,7 @@ BookBagOfHolding.py
 
 ## Database Schema
 
-**Database Version:** 60 (stored as `PRAGMA user_version`)
+**Database Version:** 61 (stored as `PRAGMA user_version`)
 
 ### Core Tables
 
@@ -431,6 +434,7 @@ SendTo          TEXT          -- Email destination
 - **book_searches** - When we last searched for a book in each format, and what came of it
 - **saved_views** - Filters and columns of the Books page that someone saved
 - **book_requests** - Which friend asked for which book, also before the book is in the library (see bookrequests.py)
+- **account_questions** - Who asks for an account or a new password, until an admin answers (see web/entry.py)
 - **book_reviews** - Books that may be the same as one we have, until an admin decides
 
 ---
@@ -557,7 +561,7 @@ under its `@cherrypy.expose`. Put its data in `web/data.py`, or in a class of it
 `web/book_data.py`, with a name that starts with `data`, and list that in `web/access.py`. Anything that changes something needs `@changes`. Add the page to `browser_tests/test_new_pages.py` or another file there, and
 to `HAVE_NEW_VERSION` in `test_pages.py`.
 
-`book`, `editBook`, `seriesMembers`, `bookSearches`, `bookRequests`, `readingList` and `maintenance` have no old version, so they stay out of `PAGES`.
+`book`, `editBook`, `seriesMembers`, `bookSearches`, `bookRequests`, `readingList`, `maintenance` and `askAccess` have no old version, so they stay out of `PAGES`.
 `search` and `searchForAuthor` are the same new page. Lists of books use `components/book-list.tsx`, with `useBookRows()` for getting and selecting them.
 
 The tabs of Activity are pages of their own, each in `ActivityShell`. A list there is a `Grid`, which is a table on a
@@ -573,6 +577,12 @@ section with parts of its own has them in `components/settings-parts.tsx`. The b
 hears whether there is one, and sends an empty text to keep it or null to remove it. A test of settings that aren't saved
 uses `trying()`. Pages in the settings use `SettingsShell`. Someone who may not open the settings gets Maintenance and Logs in the
 main menu.
+
+The pages in `ENTRY` in `web/pages.py` open before someone signs in. `home` leads to `signIn`, or to `setup` while there are no
+users, and `to` is the page that someone wanted. Their handlers are in `PUBLIC` in `web/access.py`, so they must not say
+whether an account exists, and anything that someone can guess needs a limit. The later steps of the setup use the handlers of
+the settings. A page shows a form only after it runs, because what a password manager fills in before that gets lost.
+`dbupdate.html` is what everyone sees during an upgrade, and stays when the old pages go.
 
 Lists use `components/list.tsx`, and keep their filters in the address with `useAddress()`. The server filters, sorts and
 sends one part at a time, because a library can have 45,000 books. A search that someone asks for goes through
@@ -978,7 +988,7 @@ See [UNITTESTING.md](UNITTESTING.md) for details.
 
 ## Version History
 
-- **Database Schema:** v60 (current)
+- **Database Schema:** v61 (current)
 - **Branch:** master
 - Auto-updates from GitLab repository
 

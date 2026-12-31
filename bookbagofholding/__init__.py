@@ -206,6 +206,7 @@ CONFIG_DEFINITIONS = {
     'HIST_REFRESH': ('int', 'General', 1000),
     'HTTP_PORT': ('int', 'General', 5299),
     'HTTP_HOST': ('str', 'General', '0.0.0.0'),
+    'ASK_ACCOUNT': ('bool', 'General', 1),
     'HTTP_USER': ('str', 'General', ''),
     'HTTP_PASS': ('str', 'General', ''),
     'HTTP_PROXY': ('bool', 'General', 0),

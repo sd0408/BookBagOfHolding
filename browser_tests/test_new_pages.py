@@ -390,9 +390,9 @@ def friend(server, context):
     other.route(re.compile('/dataFindBooks'), lambda route: route.fulfill(json={'books': FOUND}))
     page = other.new_page()
     page.goto(server + 'home')
-    page.fill('#username', 'jane')
-    page.fill('#password', PASSWORD)
-    page.click('button[type=submit]')
+    page.get_by_label('User name').fill('jane')
+    page.get_by_label('Password', exact=True).fill(PASSWORD)
+    page.get_by_role('button', name='Sign in').click()
     page.get_by_role('heading', name='What would you like to read?').wait_for()
     page.problems = []
     page.on('pageerror', lambda e: page.problems.append(str(e)))

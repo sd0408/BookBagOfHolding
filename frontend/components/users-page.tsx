@@ -11,6 +11,7 @@ import { Button, Card, Choice, Field, FIELD, Heading, Loading, Problem } from "@
 import { change, read } from "@/lib/api";
 import { moment } from "@/lib/books";
 import { copy } from "@/lib/copy";
+import type { AccountQuestion } from "@/lib/entry";
 import { settingLink, type Person, type Role } from "@/lib/settings";
 
 const ROLES: Record<Role, { label: string; text: string }> = {
@@ -42,15 +43,15 @@ function PasswordLink({ link, name, onClose }: { link: string; name: string; onC
   );
 }
 
-type Next = { edit: Person | null } | { link: string; name: string } | { remove: Person };
+type Next = { edit: Person | null; question?: AccountQuestion } | { link: string; name: string } | { remove: Person };
 
-function EditUser({ person, onClose, onNext }: { person: Person | null; onClose: () => void; onNext: (next: Next) => void }) {
+function EditUser({ person, question, onClose, onNext }: { person: Person | null; question?: AccountQuestion; onClose: () => void; onNext: (next: Next) => void }) {
   const client = useQueryClient();
   const toast = useToast();
-  const [values, setValues] = useState({ username: person?.username ?? "", name: person?.name ?? "", email: person?.email ?? "", role: person?.role ?? "friend" as Role });
+  const [values, setValues] = useState({ username: (person ?? question)?.username ?? "", name: (person ?? question)?.name ?? "", email: (person ?? question)?.email ?? "", role: person?.role ?? "friend" as Role });
   const set = (next: Partial<typeof values>) => setValues((now) => ({ ...now, ...next }));
   const save = useMutation({
-    mutationFn: () => change<{ link: string }>("dataSaveUser", { id: person?.id ?? "", ...values }),
+    mutationFn: () => change<{ link: string }>("dataSaveUser", { id: person?.id ?? "", question: String(question?.id ?? ""), ...values }),
     onSuccess: ({ link }) => {
       client.invalidateQueries({ queryKey: ["users"] });
       if (link) return onNext({ link, name: values.username });
@@ -106,9 +107,44 @@ function DeleteUser({ person, onClose }: { person: Person; onClose: () => void }
   );
 }
 
+/** What people asked who can't sign in */
+function Questions({ questions, onNext }: { questions: AccountQuestion[]; onNext: (next: Next) => void }) {
+  const client = useQueryClient();
+  const reload = () => client.invalidateQueries({ queryKey: ["users"] });
+  const forget = useMutation({ mutationFn: (id: number) => change("dataForgetQuestion", { id: String(id) }), onSuccess: reload });
+  const link = useMutation({
+    mutationFn: (one: AccountQuestion) => change<{ link: string }>("dataPasswordLink", { id: one.userId }),
+    onSuccess: ({ link }, one) => { reload(); onNext({ link, name: one.username }); },
+  });
+  const error = forget.error ?? link.error;
+  return (
+    <Card className="flex flex-col gap-3">
+      <Heading>Questions from people who can not sign in</Heading>
+      <ul>
+        {questions.map((one) => (
+          <li key={one.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-0 first:pt-0 last:pb-0">
+            <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
+              <p><span className="font-semibold">{one.name || one.username}</span> {one.kind === "account" ? `asks for an account with the user name ${one.username}.` : `forgot the password of ${one.username}.`}</p>
+              <p className="text-sm text-muted">{one.email}, {moment(new Date(one.time * 1000).toISOString())}</p>
+              {one.message && <p className="mt-1 text-sm whitespace-pre-line">{one.message}</p>}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button aria-label={`Ignore the question of ${one.username}`} disabled={forget.isPending} onClick={() => forget.mutate(one.id)}>Ignore</Button>
+              {one.kind === "account"
+                ? <Button kind="primary" aria-label={`Add ${one.username}`} onClick={() => onNext({ edit: null, question: one })}>Add this user</Button>
+                : <Button kind="primary" aria-label={`Make a password link for ${one.username}`} disabled={link.isPending} onClick={() => link.mutate(one)}>Make a password link</Button>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {error && <p role="alert" className="rounded-lg bg-bad px-3 py-2 text-bad-ink">{error.message}</p>}
+    </Card>
+  );
+}
+
 export function UsersPage() {
   const wide = useRoomy();
-  const { data, error, refetch } = useQuery({ queryKey: ["users"], queryFn: () => read<{ users: Person[]; method: string }>("dataUsers") });
+  const { data, error, refetch } = useQuery({ queryKey: ["users"], queryFn: () => read<{ users: Person[]; method: string; questions: AccountQuestion[] }>("dataUsers") });
   const [open, setOpen] = useState<Next | null>(null);
   const close = () => setOpen(null);
   return (
@@ -119,6 +155,7 @@ export function UsersPage() {
           {(data.method === "None" || data.method === "Basic") && (
             <p className="rounded-xl bg-warn p-4 text-warn-ink">Nobody needs a Bookbag account to sign in now. You can change that in <a className="underline underline-offset-2" href={settingLink("access")}>Sign-in and access</a>.</p>
           )}
+          {data.questions.length > 0 && <Questions questions={data.questions} onNext={setOpen} />}
           <Grid wide={wide} rows={data.users} columns={[
             { title: "Name", cell: (p) => <span className="[overflow-wrap:anywhere]"><span className="font-semibold">{p.username}</span>{p.you && <span className="text-muted"> (you)</span>}{p.name && p.name !== p.username && <span className="block text-sm text-muted">{p.name}</span>}</span> },
             { title: "Role", cell: (p) => `${ROLES[p.role]?.label ?? p.role}${p.custom ? ", with changes" : ""}` },
@@ -141,7 +178,7 @@ export function UsersPage() {
           </Card>
         </>
       )}
-      {open && "edit" in open && <EditUser person={open.edit} onClose={close} onNext={setOpen} />}
+      {open && "edit" in open && <EditUser person={open.edit} question={open.question} onClose={close} onNext={setOpen} />}
       {open && "link" in open && <PasswordLink link={open.link} name={open.name} onClose={close} />}
       {open && "remove" in open && <DeleteUser person={open.remove} onClose={close} />}
     </SettingsShell>
