@@ -11,7 +11,7 @@ See web/data.py for the rules, and web/activity.py for the work behind it.
 
 import cherrypy
 
-from bookbagofholding import logger, metadata_jobs
+from bookbagofholding import logger, metadata_jobs, search_queue
 from bookbagofholding.metadata import sources
 from bookbagofholding.web import activity, pages, searches
 from bookbagofholding.web.answers import changes, no_store, perms_of, refuse
@@ -89,6 +89,30 @@ class ActivityHandlers:
     def dataSearchPace(self, **values):
         problem = searches.set_pace(values)
         return refuse(400, problem) if problem else {'saved': True}
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def dataSearchedBooks(self):
+        """ How many wanted books were searched for without a result, before someone stops the searches for them """
+        no_store()
+        return searches.searched_books()
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    @changes
+    def dataStopSearched(self, kinds=''):
+        """ Marks those as not being searched for """
+        chosen = [kind for kind in kinds.split(',') if kind in ('ebook', 'audiobook')]
+        if not chosen:
+            return refuse(400, 'Choose eBooks, audiobooks or both.')
+        return {'stopped': searches.stop_searched(chosen)}
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    @changes
+    def dataSearchHeld(self):
+        """ Searches again for the books that an older version did not find """
+        return {'started': search_queue.release_held()}
 
     # HISTORY ######################################################
 

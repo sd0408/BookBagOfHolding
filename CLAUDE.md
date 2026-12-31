@@ -99,6 +99,11 @@ BookBagOfHolding/
 │   ├── web/care_data.py          # The handlers for Review, Maintenance, the library update and cleanup
 │   ├── web/review.py             # Questions about duplicates, and files without a book
 │   ├── web/care.py               # Scans, the export and restarting
+│   ├── web/settings_data.py      # The handlers for the settings, providers, users, logs, schedules and status
+│   ├── web/settings.py           # Every setting that the new pages show, and how a section is checked and saved
+│   ├── web/search_providers.py   # Lists, saves, tests and removes search providers
+│   ├── web/users.py              # Adds and changes users, and always keeps an admin
+│   ├── web/system.py             # Schedules, the log and the system status
 │   ├── web/answers.py            # How handlers answer, and @changes
 │   ├── web/auth.py               # Users, roles, passwords and sessions
 │   ├── api.py                    # REST API endpoints (100+ commands)
@@ -459,8 +464,8 @@ SEARCH_MINDAYS = 7             # Each book waits a random number of days between
 SEARCH_MAXDAYS = 30
 SEARCH_TRIES = 2               # Searches without a result before we stop with a book, 0 for never
 SEARCH_MAGINTERVAL = 360       # Hours between magazine searches
-SCAN_INTERVAL = 10             # Hours between post-processing
-SEARCHRSS_INTERVAL = 20        # Hours between RSS searches
+SCAN_INTERVAL = 10             # Minutes between post-processing
+SEARCHRSS_INTERVAL = 20        # Minutes between RSS searches
 WISHLIST_INTERVAL = 24         # Hours between wishlist checks
 VERSIONCHECK_INTERVAL = 24     # Hours between update checks
 
@@ -545,7 +550,7 @@ merged into master after each phase, so every phase must be ready for production
 - All links and requests are relative, because Bookbag can run under `HTTP_ROOT`. Use `<a>` and not `next/link`, because
   the server decides which version to show.
 - The new pages must work next to the old ones: link to the handler, whether it has a new version or not. An old page
-  that has no place in the new menu yet belongs in `otherPages()` in `lib/menu.ts`.
+  about the settings belongs in the list in `lib/settings.ts`, and anything else in `mainMenu()` in `lib/menu.ts`.
 
 To add a page: make `frontend/app/<handler>/page.tsx`, add the handler to `PAGES` in `web/pages.py` and put `@switchable`
 under its `@cherrypy.expose`. Put its data in `web/data.py`, or in a class of its own like `BookHandlers` in
@@ -563,11 +568,19 @@ wide screen and cards on a phone, with `useParts()` for getting its rows. `UserB
 Bookbag again when it ends. Without it, a restart starts the next copy itself. A lookup can start later with
 `enqueue(delay=...)`, so that a click by mistake can be undone.
 
+To add a setting, put it in `CONFIG_DEFINITIONS` and in a group in `web/settings.py`, and the page and its search show it. A
+section with parts of its own has them in `components/settings-parts.tsx`. The browser never gets a saved password or key: it only
+hears whether there is one, and sends an empty text to keep it or null to remove it. A test of settings that aren't saved
+uses `trying()`. Pages in the settings use `SettingsShell`. Someone who may not open the settings gets Maintenance and Logs in the
+main menu.
+
 Lists use `components/list.tsx`, and keep their filters in the address with `useAddress()`. The server filters, sorts and
 sends one part at a time, because a library can have 45,000 books. A search that someone asks for goes through
 `searchbook.search_now()`, so a book is never searched twice at once. It sends many books to `search_queue.py`. Never search
 for many books in a loop of your own: anything that isn't for a person who waits belongs in `indexers.Search(background=True)`.
-A book with `Stopped` in `search_queue` must never get back into the automatic search. The owner decided that.
+A book with `Stopped` in `search_queue` must never get back into the automatic search. The owner decided that. `Held` is for
+books that a version before schema 60 searched for in vain, and only an admin ends it. `book_searches.Complete` says
+whether all indexers answered, and is empty for those older searches.
 
 ### Authentication
 - HTTP Basic Auth (HTTP_USER, HTTP_PASS)
@@ -739,9 +752,9 @@ Drop files to filesystem folder (fallback method)
 |----------|----------|------------------|--------|
 | search_book | Find books that became wanted, for the search queue | 360 minutes | searchbook.py |
 | search_magazine | Search for magazines | 360 hours | searchmag.py |
-| search_rss_book | Search RSS feeds | 20 hours | searchrss.py |
+| search_rss_book | Search RSS feeds | 20 minutes | searchrss.py |
 | search_wishlist | Search Goodreads wishlists | 24 hours | searchrss.py |
-| PostProcessor | Post-process downloads | 10 hours | postprocess.py |
+| PostProcessor | Post-process downloads | 10 minutes | postprocess.py |
 | checkForUpdates | Check for updates | 24 hours | versioncheck.py |
 | sync_to_gr | Sync to Goodreads | 48 hours | grsync.py |
 

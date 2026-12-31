@@ -9,7 +9,7 @@ import { Icon } from "@/components/icon";
 import { Empty, FilterBox, Grid, LoadingRows, More, Tabs } from "@/components/list";
 import { useToast } from "@/components/toast";
 import { Button, Card, Field, FIELD, Heading, Loading, Problem } from "@/components/ui";
-import { change, read, type BookSearch, type Indexer, type SearchList, type SearchStatus } from "@/lib/api";
+import { change, read, type BookSearch, type Indexer, type KindName, type Searched, type SearchList, type SearchStatus } from "@/lib/api";
 import { ago, ahead, lastResult, number, plural, releasesLink, rights } from "@/lib/books";
 import { toQuery, useAddress, useWide } from "@/lib/hooks";
 import { can } from "@/lib/menu";
@@ -168,8 +168,69 @@ function PaceDialog({ status, onClose }: { status: SearchStatus; onClose: () => 
   );
 }
 
-export function when(row: Pick<BookSearch, "searching" | "asked" | "due">, show: string, now = Date.now() / 1000) {
+const KINDS: Record<KindName, string> = { ebook: "eBooks", audiobook: "audiobooks" };
+
+/** Marks the books that were searched for already, after showing how many there are */
+function SearchedDialog({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const client = useQueryClient();
+  const [off, setOff] = useState<KindName[]>([]);
+  const { data, error, refetch } = useQuery({
+    queryKey: ["activity", "dataSearchedBooks"], queryFn: () => read<Searched>("dataSearchedBooks"), staleTime: 0, gcTime: 0,
+  });
+  const kinds = (Object.keys(KINDS) as KindName[]).filter((kind) => data?.[kind]);
+  const chosen = kinds.filter((kind) => !off.includes(kind) && data![kind]!.count);
+  const sum = (what: "count" | "rejected" | "old", of = chosen) => of.reduce((n, kind) => n + data![kind]![what], 0);
+  const others = kinds.reduce((n, kind) => n + data![kind]!.others, 0);
+  const mark = useMutation({
+    mutationFn: () => change<{ stopped: number }>("dataStopSearched", { kinds: chosen.join(",") }),
+    onSuccess: ({ stopped }) => {
+      toast({ text: `Bookbag does not search for ${plural(stopped, "book")} by itself any more.` });
+      client.invalidateQueries({ queryKey: ["activity"] });
+      onClose();
+    },
+  });
+  return (
+    <Dialog title="Stop with books that were not found" onClose={onClose} buttons={
+      <>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button kind="primary" disabled={!chosen.length || mark.isPending} onClick={() => mark.mutate()}>
+          {chosen.length ? `Stop with ${plural(sum("count"), "book")}` : "Stop"}
+        </Button>
+      </>
+    }>
+      {mark.error && <p role="alert" className="rounded-lg bg-bad p-3 text-bad-ink">{mark.error.message}</p>}
+      {error && !data && <Problem error={error} retry={refetch} />}
+      {!data && !error && <Loading className="h-32" />}
+      {data && (
+        <>
+          <p>These wanted books were searched for before, and nothing suitable was found. They become &quot;Not being searched for&quot;.</p>
+          {kinds.map((kind) => (
+            <label key={kind} className="flex min-h-11 items-center gap-3">
+              <input type="checkbox" className="size-5 accent-primary" disabled={!data[kind]!.count} checked={chosen.includes(kind)}
+                onChange={() => setOff(off.includes(kind) ? off.filter((k) => k !== kind) : [...off, kind])} />
+              <span>{number(data[kind]!.count)} {KINDS[kind]}</span>
+            </label>
+          ))}
+          {sum("rejected") > 0 && <p className="text-sm text-muted">For {number(sum("rejected"))} of them there were releases, but none was suitable.</p>}
+          {sum("old") > 0 && (
+            <p className="rounded-lg bg-warn p-3 text-sm text-warn-ink">
+              An older version searched for {number(sum("old"))} of them. It did not write down whether every indexer answered, so some may only have been missed because an indexer had locked Bookbag out.
+            </p>
+          )}
+          <p className="text-sm text-muted">
+            {others > 0 && `There is no record of a complete search for ${number(others)} other wanted ${others === 1 ? "book" : "books"}, so Bookbag still searches for ${others === 1 ? "it" : "them"}. `}
+            You can not put a book back into the automatic search, but you can always search for it by hand.
+          </p>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+export function when(row: Pick<BookSearch, "searching" | "asked" | "due" | "held">, show: string, now = Date.now() / 1000) {
   if (row.searching) return "Searching now";
+  if (show === "later" && row.held) return "Waits for a decision";
   if (show === "later") return `Next search ${ahead(row.due - now)}`;
   if (show === "next") return row.asked ? "Someone asked for it" : "When its turn comes";
   return "";
@@ -182,7 +243,7 @@ export function SearchesPage() {
   const client = useQueryClient();
   const toast = useToast();
   const getBooks = useGetBooks();
-  const [changing, setChanging] = useState(false);
+  const [dialog, setDialog] = useState<"pace" | "searched" | "">("");
   const show = (address?.show && address.show in SHOW ? address.show : "next") as Show;
   const q = address?.q ?? "";
   const { data: status, error, refetch } = useQuery({
@@ -196,6 +257,13 @@ export function SearchesPage() {
     onError: (e) => toast({ text: e.message, bad: true }),
     onSettled: refresh,
   });
+  const again = useMutation({
+    mutationFn: () => change("dataSearchHeld", {}),
+    onSuccess: () => toast({ text: "Bookbag searches for them again, each on its own day." }),
+    onError: (e) => toast({ text: e.message, bad: true }),
+    onSettled: refresh,
+  });
+  const admin = !!session && can(session, "config");
   const paused = status?.why === "paused";
   const may = rights(session);
   return (
@@ -204,10 +272,24 @@ export function SearchesPage() {
       {!status && !error && <Loading className="h-48" />}
       {status && (
         <>
+          {status.held > 0 && (
+            <Card>
+              <Heading>Search again for {plural(status.held, "book")}?</Heading>
+              <p className="mt-2 text-muted">
+                An older version searched for {status.held === 1 ? "this wanted book" : "these wanted books"} and found nothing suitable. Bookbag does not search again until {admin ? "you decide" : "an admin decides"}.
+              </p>
+              {admin && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button kind="primary" onClick={() => setDialog("searched")}>Stop searching for them</Button>
+                  <Button disabled={again.isPending} onClick={() => again.mutate()}>Search again</Button>
+                </div>
+              )}
+            </Card>
+          )}
           <Now status={status} actions={may.run && status.why !== "none" && status.why !== "feeds" && (
             <Button icon={paused ? "refresh" : "pause"} disabled={pause.isPending} onClick={() => pause.mutate(!paused)}>{paused ? "Continue" : "Pause"}</Button>
           )} />
-          <Limits status={status} change={session && can(session, "config") ? () => setChanging(true) : undefined} />
+          <Limits status={status} change={admin ? () => setDialog("pace") : undefined} />
         </>
       )}
       <Tabs label="Which searches" tabs={(Object.keys(SHOW) as Show[]).map((name) => ({
@@ -221,6 +303,7 @@ export function SearchesPage() {
       )}
       <div className="flex flex-wrap items-center gap-2">
         <FilterBox label="Filter searches" text={q} onChange={(text) => setAddress({ q: text })} />
+        {admin && !!status && <Button onClick={() => setDialog("searched")}>Stop with books that were not found</Button>}
       </div>
       {list.error && !list.data && <Problem error={list.error} retry={list.refetch} />}
       {!list.data && !list.error && <LoadingRows />}
@@ -247,7 +330,8 @@ export function SearchesPage() {
           <More shown={rows.length} total={first.total} busy={list.isFetchingNextPage} more={() => list.fetchNextPage()} what="searches" />
         </div>
       )}
-      {changing && status && <PaceDialog status={status} onClose={() => setChanging(false)} />}
+      {dialog === "pace" && status && <PaceDialog status={status} onClose={() => setDialog("")} />}
+      {dialog === "searched" && <SearchedDialog onClose={() => setDialog("")} />}
     </ActivityShell>
   );
 }

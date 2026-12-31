@@ -16,7 +16,7 @@ from unittest.mock import patch
 import pytest
 
 import bookbagofholding
-from bookbagofholding import indexers, metadata_jobs, providers, search_queue, searchbook
+from bookbagofholding import dbupgrade, indexers, metadata_jobs, providers, search_queue, searchbook
 from bookbagofholding.database import DBConnection
 from bookbagofholding.unittests.test_web_books import ask, change, site  # noqa: F401
 from bookbagofholding.web import searches
@@ -325,6 +325,100 @@ def test_an_indexer_for_other_books_is_not_asked(net):
     search_queue.sync()
     search_queue.run_next()
     assert net.urls and not any('nzb1' in url for url in net.urls)
+
+
+# BOOKS THAT WERE SEARCHED FOR ALREADY #############################
+
+
+def upgrade(tmp_path, *results, failed=()):
+    """ The searches of an older version, and then the new tables """
+    myDB = DBConnection()
+    for table in ('search_queue', 'book_searches'):
+        myDB.action('DROP TABLE ' + table)
+    dbupgrade.create_new_pages(myDB)
+    for bookid, result in results:
+        myDB.action('INSERT INTO book_searches VALUES (?, ?, ?, ?, 0)', (bookid, 'AudioBook', int(time.time()) - 40 * DAY, result))
+    for bookid in failed:
+        myDB.action("INSERT INTO failedsearch (BookID, Library, Time, Interval, Count) VALUES (?, 'AudioBook', 1, 3, 0)", (bookid,))
+    with open(str(tmp_path / 'log.txt'), 'w') as log:
+        dbupgrade.db_v60(myDB, log)
+    bookbagofholding.UPDATE_MSG = ''
+
+
+def test_an_upgrade_waits_with_books_that_were_searched_for(net, tmp_path):
+    want('b1', 'b2', 'b3')
+    want('b1', status='Status')
+    upgrade(tmp_path, ('b1', 'nothing'), ('b2', 'failed'), failed=['b3'])
+    search_queue.sync()
+    assert [bool(row(b)['Held']) for b in ('b1', 'b2', 'b3')] == [True, False, True] and not row('b1', 'eBook')['Held']
+    search_queue.search_all()
+    while search_queue.run_next():
+        pass
+    assert row('b1')['Due'] <= time.time() and row('b3')['Due'] <= time.time()  # nobody searched for them
+    assert row('b2')['Due'] > time.time() and row('b1', 'eBook')['Due'] > time.time()
+    status = ask(net.site, 'dataSearchStatus')
+    assert status['held'] == 2 and status['counts']['next'] == 0 and status['run'] is None
+    assert [s['held'] for s in ask(net.site, 'dataSearches', show='later')['searches']] == [True, True, False, False]
+    # someone who wants one still gets a search
+    asked = len(net.urls)
+    searchbook.search_now(['b3'], 'AudioBook')
+    assert len(net.urls) > asked and row()['Held'] and not row()['Stopped']
+
+
+def test_stopping_the_books_that_were_searched_for(net, tmp_path):
+    want('b1', 'b2', 'b3')
+    want('b3', status='Status')
+    upgrade(tmp_path, ('b1', 'nothing'), ('b2', 'rejected'))
+    found = ask(net.site, 'dataSearchedBooks')
+    assert found == {'audiobook': {'count': 2, 'rejected': 1, 'old': 2, 'others': 1},
+                     'ebook': {'count': 0, 'rejected': 0, 'old': 0, 'others': 1}}
+    assert change(net.site, 'dataStopSearched', kinds='ebook') == {'stopped': 0}
+    assert change(net.site, 'dataStopSearched', kinds='ebook,audiobook') == {'stopped': 2}
+    assert row('b1')['Stopped'] and row('b2')['Stopped'] and not row('b3')['Stopped']
+    assert ask(net.site, 'dataSearchStatus')['held'] == 0
+    due_now()
+    search_queue.search_all()
+    while search_queue.run_next():
+        pass
+    assert row('b1')['Due'] == row('b2')['Due'] == 0
+    assert DBConnection().match("SELECT AudioStatus FROM books WHERE BookID='b1'")[0] == 'Wanted'
+
+
+def test_only_a_complete_search_without_a_result_counts(net):
+    many(5)
+    for bookid, result, complete in (('m0', 'nothing', True), ('m1', 'nothing', False), ('m2', 'failed', True),
+                                     ('m3', 'rejected', True)):
+        searchbook.remember({'bookid': bookid, 'library': 'AudioBook'}, result, 0, complete)
+    assert search_queue.searched('AudioBook') == {'count': 2, 'rejected': 1, 'old': 0, 'others': 3}
+    assert search_queue.stop_searched('AudioBook') == 2 and search_queue.stop_searched('AudioBook') == 0
+    assert [bool(row('m%s' % n)['Stopped']) for n in range(5)] == [True, False, False, True, False]
+
+
+def test_a_search_with_an_indexer_that_did_not_answer_is_not_complete(net):
+    bookbagofholding.NEWZNAB_PROV.append(provider(1))
+    indexers.answered('http://nzb1.example/')
+    bookbagofholding.PROVIDER_BLOCKLIST.append({'name': 'http://nzb1.example/', 'resume': time.time() + 999, 'reason': 'x'})
+    want('b3')
+    searchbook.search_now(['b3'], 'AudioBook')
+    assert search_queue.searched('AudioBook')['count'] == 0
+    bookbagofholding.PROVIDER_BLOCKLIST.clear()
+    searchbook.search_now(['b3'], 'AudioBook')
+    assert search_queue.searched('AudioBook')['count'] == 1
+
+
+def test_searching_again_for_what_an_older_version_did_not_find(net, tmp_path):
+    want('b1')
+    upgrade(tmp_path, ('b1', 'nothing'))
+    assert change(net.site, 'dataSearchHeld') == {'started': 1}
+    assert not row('b1')['Held'] and search_queue.run_next()
+    assert row('b1')['Due'] > time.time() and row('b1')['Failures'] == 1
+
+
+@pytest.mark.parametrize('handler', ['dataStopSearched', 'dataSearchHeld'])
+def test_only_admins_decide_about_searched_books(net, handler):
+    change(net.site, handler, 'manager', status=403, kinds='ebook')
+    ask(net.site, 'dataSearchedBooks', 'manager', status=403)
+    change(net.site, 'dataStopSearched', status=400, kinds='magazine')
 
 
 # THE PAGE #########################################################

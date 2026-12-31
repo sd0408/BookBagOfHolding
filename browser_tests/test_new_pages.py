@@ -579,6 +579,9 @@ def test_searches(server, new_page):
     page.get_by_text('of 5,000 requests').wait_for()
     page.get_by_role('button', name='Continue').click()
     page.get_by_text('The searches continue.').wait_for()
+    page.get_by_role('button', name='Stop with books that were not found').click()
+    dialog.get_by_text('These wanted books were searched for before').wait_for()
+    dialog.get_by_role('button', name='Cancel').click()
     for name in ('Waiting', 'Not being searched for', 'Searched'):
         page.get_by_role('button', name=re.compile('^' + name)).click()
         expect(page.locator('[aria-label=Loading]')).to_have_count(0)

@@ -15,10 +15,11 @@ test("how long the books in line take", () => {
 });
 
 test("when a book has its next search", () => {
-  const row = { searching: false, asked: false, due: 86_400 * 12 + 5 };
+  const row = { searching: false, asked: false, held: false, due: 86_400 * 12 + 5 };
   expect(when(row, "later", 0)).toBe("Next search in 12 days");
   expect(when(row, "next", 0)).toBe("When its turn comes");
   expect(when({ ...row, asked: true }, "next", 0)).toBe("Someone asked for it");
+  expect(when({ ...row, held: true }, "later", 0)).toBe("Waits for a decision");
   expect(when({ ...row, searching: true }, "later", 0)).toBe("Searching now");
 });
 

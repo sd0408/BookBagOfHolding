@@ -11,7 +11,10 @@ that moment is a random number of days away, so that the searches spread out by 
 doesn't change that: it only takes the books that were never searched first.
 
 A book that the indexers don't have after SEARCH_TRIES searches is stopped. It stays wanted, and an rss feed can still
-bring it, but Bookbag never searches for it by itself again. People can always search for it by hand.
+bring it, but Bookbag never searches for it by itself again. People can always search for it by hand. An admin can also
+stop all books that were searched for without a result, see stop_searched().
+
+Books with Held were searched for by an older version, without a result. They wait until an admin stops them or not.
 
 How fast this goes depends on what the indexers allow, see indexers.py. If someone asks for a few books, those don't
 wait here, see searchbook.search_now().
@@ -122,14 +125,14 @@ def search_all(library=None):
     marks = ', '.join('?' * len(chosen))
     with _lock:
         started = myDB.action(
-            'UPDATE search_queue SET Urgent=max(Urgent, ?), Due=min(Due, ?) WHERE Stopped=0 AND Library IN (%s) AND '
+            'UPDATE search_queue SET Urgent=max(Urgent, ?), Due=min(Due, ?) WHERE Stopped=0 AND Held=0 AND Library IN (%s) AND '
             '(Due<=? OR NOT EXISTS (SELECT 1 FROM book_searches AS last WHERE last.BookID=search_queue.BookID AND '
             'last.Library=search_queue.Library))' % marks, [ALL, now] + chosen + [now]).rowcount
         total = myDB.match('SELECT count(*) AS n FROM search_queue WHERE Urgent=?', (ALL,))['n']
         myDB.action('DELETE FROM search_run')
         if total:
             myDB.action('INSERT INTO search_run (Started, Total) VALUES (?, ?)', (now, total))
-    waiting = myDB.match('SELECT count(*) AS n FROM search_queue WHERE Stopped=0 AND Urgent=0 AND Due>? AND Library IN (%s)'
+    waiting = myDB.match('SELECT count(*) AS n FROM search_queue WHERE Stopped=0 AND Urgent=0 AND (Held=1 OR Due>?) AND Library IN (%s)'
                          % marks, [now] + chosen)['n']
     logger.info('Searching for %s wanted book%s. %s more were searched not long ago, and wait for their next date' %
                 (started, plural(started), waiting))
@@ -176,6 +179,49 @@ def finished(bookid, library, result, answered, missed):
                     (due, urgent, failures, stopped, bookid, library))
 
 
+# BOOKS THAT WERE SEARCHED FOR ALREADY #############################
+
+# Something found nothing suitable, and as far as we know all indexers answered. What was found since doesn't count
+_SEARCHED = (
+    "FROM search_queue AS q LEFT JOIN book_searches AS last USING (BookID, Library) JOIN books USING (BookID) "
+    "WHERE q.Library=? AND q.Stopped=0 AND CASE q.Library WHEN 'AudioBook' THEN books.AudioStatus ELSE books.Status END='Wanted'")
+_WITHOUT_RESULT = (
+    "(ifnull(last.Result, 'nothing') IN ('nothing', 'rejected') AND (q.Held=1 OR q.Failures>0 OR "
+    "(last.Result IS NOT NULL AND ifnull(last.Complete, 1)=1) OR "
+    "EXISTS (SELECT 1 FROM failedsearch AS f WHERE f.BookID=q.BookID AND f.Library=q.Library)))")
+
+
+def searched(library):
+    """ How many books of this kind stop_searched() would stop, and what we know about them """
+    sync()
+    row = DBConnection().match(
+        "SELECT ifnull(sum(hit), 0) AS count, ifnull(sum(hit AND Result='rejected'), 0) AS rejected, "
+        "ifnull(sum(hit AND old), 0) AS old, ifnull(sum(NOT hit), 0) AS others FROM (SELECT %s AS hit, last.Result AS Result, "
+        "(last.Complete IS NULL AND q.Failures=0) AS old %s)" % (_WITHOUT_RESULT, _SEARCHED), (library,))
+    return dict(row)
+
+
+def stop_searched(library):
+    """ Stops every wanted book of this kind that was searched for without a result, for good. Returns how many """
+    sync()
+    with _lock:
+        count = DBConnection().action(
+            'UPDATE search_queue SET Stopped=?, Held=0 WHERE rowid IN (SELECT q.rowid %s AND %s)' % (_SEARCHED, _WITHOUT_RESULT),
+            (int(time.time()), library)).rowcount
+    logger.info('Bookbag stops searching for %s %s%s that it searched for before' % (count, library, plural(count)))
+    return count
+
+
+def release_held():
+    """ Searches again for the books that an older version did not find, each on its own day """
+    with _lock:
+        myDB = DBConnection()
+        myDB.action('UPDATE search_queue SET Held=0 WHERE Urgent=?', (CHOSEN,))
+        count = myDB.action('DELETE FROM search_queue WHERE Held=1 AND Stopped=0').rowcount
+    sync()
+    return count
+
+
 # SEARCHING ########################################################
 
 
@@ -198,7 +244,7 @@ def _next(myDB):
         return None
     # an urgent one can be stopped, because people may search for those
     return myDB.match(
-        'SELECT * FROM search_queue WHERE Due<=? AND Library IN (%s) AND (Urgent=? OR (Stopped=0 AND (Urgent>0 OR ?))) '
+        'SELECT * FROM search_queue WHERE Due<=? AND Library IN (%s) AND (Urgent=? OR (Stopped=0 AND Held=0 AND (Urgent>0 OR ?))) '
         'ORDER BY Urgent DESC, Due LIMIT 1' % ', '.join('?' * len(ready)),
         [int(time.time())] + ready + [CHOSEN, scheduled()])
 

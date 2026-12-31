@@ -311,6 +311,7 @@ class TestDbV54SourceIDs:
         with open(str(tmp_path / 'log.txt'), 'w') as log:
             dbupgrade.db_v57(db, log)
             dbupgrade.db_v57(db, log)
+            dbupgrade.db_v60(db, log)  # adds a column
         bookbagofholding.UPDATE_MSG = ''
         assert [tuple(row) for row in db.select(query)] == new
 

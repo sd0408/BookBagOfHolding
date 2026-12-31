@@ -340,6 +340,8 @@ export type BookSearch = {
   due: number;
   asked: boolean;
   failures: number;
+  /** An older version searched for it. An admin decides whether Bookbag searches again */
+  held: boolean;
   searching: boolean;
   lastSearch: LastSearch | null;
 };
@@ -361,6 +363,15 @@ export type Indexer = {
   waits: number;
   why: string;
 };
+/** The wanted books that were searched for without a result, and how many others there are */
+export type Searched = Partial<Record<KindName, {
+  count: number;
+  /** Releases existed, but none was suitable */
+  rejected: number;
+  /** Searched by an older version, which didn't write down whether the indexers answered */
+  old: number;
+  others: number;
+}>>;
 export type SearchStatus = {
   now: (Pick<BookSearch, "bookId" | "title" | "author" | "cover" | "kind"> & { id: string })[];
   run: { started: number; total: number; done: number } | null;
@@ -371,6 +382,7 @@ export type SearchStatus = {
   foundToday: number;
   aDay: number;
   indexers: Indexer[];
+  held: number;
   pace: { share: number; assumed: number; min: number; max: number; tries: number };
 };
 
@@ -423,6 +435,8 @@ export type Maintenance = {
   started: number;
   supervised: boolean;
   processing: boolean;
+  /** Whether Bookbag looks for missing covers and portraits */
+  pictures: boolean;
   scans: Scan[];
   /** Only for admins */
   update?: { step: UpdateStep; paused: boolean; done: number; total: number };

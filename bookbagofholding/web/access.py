@@ -12,9 +12,11 @@ to list is safe, and does not work for anyone else until it is added.
 
 import base64
 import binascii
+import hmac
 import time
 
 import cherrypy
+from cherrypy.lib.auth_basic import basic_auth
 
 import bookbagofholding
 from bookbagofholding import logger
@@ -63,8 +65,8 @@ PERMISSIONS = {
     Permission.FORCE: {
         'markAuthors', 'setAuthor', 'pauseAuthor', 'wantAuthor', 'resumeAuthor', 'ignoreAuthor', 'removeAuthor',
         'refreshAuthor', 'forceUpdate', 'forceProcess', 'forceSearch', 'forceWish', 'libraryScan', 'libraryScanAuthor',
-        'dataSearchWanted', 'dataPauseSearches', 'dataSetAuthors', 'dataRefreshAuthors', 'dataScanAuthor', 'dataRemoveAuthors',
-        'maintenance', 'dataMaintenance', 'dataScan', 'dataProcessDownloads'},
+        'dataSearchWanted', 'dataPauseSearches', 'dataSetAuthors', 'dataRefreshAuthors', 'dataScanAuthor',
+        'dataRemoveAuthors', 'maintenance', 'dataMaintenance', 'dataScan', 'dataProcessDownloads', 'dataFindPictures'},
     Permission.EDIT: {'editAuthor', 'authorUpdate', 'editBook', 'bookUpdate', 'dataEditBook', 'dataSaveBook',
                       'dataCovers', 'dataSetCover', 'dataRemoveBooks', 'dataEditAuthor',
                       'dataSaveAuthor', 'dataSetPortrait'},
@@ -75,12 +77,16 @@ PERMISSIONS = {
     Permission.MANAGE_BOOKS: {'manage', 'unmatchedFiles', 'getUnmatchedFiles', 'searchBooksForMatch',
                               'dataWanted', 'bookMatches', 'dataQuestions', 'dataFiles', 'dataFileChoices',
                               'exportBooks'},
-    Permission.LOGS: {'logs', 'getLog', 'clearLog', 'saveLog', 'toggleLog'},
+    Permission.LOGS: {'logs', 'getLog', 'clearLog', 'saveLog', 'toggleLog', 'dataLogs', 'dataClearLogs', 'dataLogLevel',
+                      'downloadLog'},
     Permission.CONFIG: {
         'config', 'configUpdate', 'generateAPI', 'logHeader', 'show_Jobs', 'show_Stats', 'restart_Jobs',
         'stop_Jobs', 'showblocked', 'shutdown', 'restart', 'dataRestart', 'testprovider', 'testDeluge', 'testSABnzbd',
         'testNZBget', 'testTransmission', 'testqBittorrent', 'testuTorrent', 'testrTorrent', 'testSynology',
-        'testCalibredb', 'dataSearchPace'},
+        'testCalibredb', 'dataSettings', 'dataSaveSettings', 'dataTestApp', 'dataTestSource', 'dataCheckFolders',
+        'dataNames', 'dataTestCalibre', 'dataSchedules', 'dataRunTask', 'dataPauseTasks', 'dataProviders', 'dataSaveProvider',
+        'dataTestProvider', 'dataRemoveProvider', 'dataUnpauseProviders', 'dataStatus', 'dataResetCounters',
+        'dataSearchPace', 'dataSearchedBooks', 'dataStopSearched', 'dataSearchHeld'},
 }
 
 # These also need a second permission: the one for the page that they are on
@@ -165,6 +171,12 @@ def _refuse(status, message):
     cherrypy.request.handler = lambda *args, **kwargs: message
 
 
+def _knows_password(_, name, password):
+    config = bookbagofholding.CONFIG
+    return all(hmac.compare_digest(given.encode(), right.encode()) for given, right in (
+        (name, config['HTTP_USER']), (password, config['HTTP_PASS'])))
+
+
 def check_access():
     """ Runs before every handler. Refuses the request, or does nothing """
     request = cherrypy.request
@@ -174,6 +186,11 @@ def check_access():
             _refuse(403, 'Not allowed')
         return
     name = getattr(handler, '__name__', '')
+
+    # CherryPy only asks for this password if it was there when Bookbag started
+    if bookbagofholding.CONFIG.get('AUTH_METHOD') == 'Basic' and bookbagofholding.CONFIG.get('HTTP_PASS') and name != 'api' \
+            and not request.config.get('tools.auth_basic.on'):
+        basic_auth('Bookbag of Holding', _knows_password)
 
     if name == 'opds':
         # With "OPDS requires credentials", CherryPy has already checked those

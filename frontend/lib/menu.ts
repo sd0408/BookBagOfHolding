@@ -9,7 +9,7 @@ export const can = (session: Session, ...permissions: string[]) =>
 /** Friends and guests read, and the others look after the library */
 export const isFriend = (session: Session) => !can(session, "manage_books");
 
-/** The entries of the new menu. Each href is a handler that has an old version, a new version or both. */
+/** The entries of the menu. Each href is a handler that has an old version, a new version or both. */
 export function mainMenu(session: Session): MenuItem[] {
   const menu: (MenuItem | false)[] = [
     { name: "Home", href: "home", icon: "home" },
@@ -30,18 +30,10 @@ export function mainMenu(session: Session): MenuItem[] {
       icon: "review",
       count: session.review,
     },
+    // for the others these are a part of Settings
+    !can(session, "config") && can(session, "force") && { name: "Maintenance", href: "maintenance", icon: "refresh" },
+    !can(session, "config") && can(session, "logs") && { name: "Logs", href: "logs", icon: "log" },
     can(session, "config") && { name: "Settings", href: "config", icon: "gear" },
-  ];
-  return menu.filter((item) => item !== false);
-}
-
-/** Old pages that the new menu has no entry for yet. This becomes empty when the last page is rebuilt. */
-export function otherPages(session: Session): MenuItem[] {
-  const menu: (MenuItem | false)[] = [
-    can(session, "logs") && { name: "Logs", href: "logs", icon: "log" },
-    can(session, "force") && { name: "Maintenance", href: "maintenance", icon: "refresh" },
-    session.admin && session.accounts && { name: "Users", href: "userAdmin", icon: "users" },
-    session.admin && { name: "New pages", href: "pageVersions", icon: "grid" },
   ];
   return menu.filter((item) => item !== false);
 }

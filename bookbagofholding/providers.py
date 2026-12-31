@@ -71,87 +71,54 @@ def test_provider(name, host=None, api=None):
         if api:
             bookbagofholding.CONFIG['GEN2_SEARCH'] = api
         return GEN(book, prov='GEN2', test=True), "LibGen 2"
-    if name.startswith('rss_'):
-        try:
-            prov = name.split('_')[1]
-            for provider in bookbagofholding.RSS_PROV:
-                if provider['NAME'] == 'RSS_%s' % prov:
-                    if provider['DISPNAME']:
-                        name = provider['DISPNAME']
-                    logger.debug("Testing provider %s" % name)
-                    if not host:
-                        host = provider['HOST']
-                    if 'goodreads' in host and 'list_rss' in host:
-                        return GOODREADS(host, provider['NAME'], provider['DLPRIORITY'],
-                                         provider['DISPNAME'], test=True), provider['DISPNAME']
-                    elif 'goodreads' in host and '/list/show/' in host:
-                        # goodreads listopia
-                        return LISTOPIA(host, provider['NAME'], provider['DLPRIORITY'],
-                                        provider['DISPNAME'], test=True), provider['DISPNAME']
-                    else:
-                        return RSS(host, provider['NAME'], provider['DLPRIORITY'],
-                                   provider['DISPNAME'], test=True), provider['DISPNAME']
-        except IndexError:
-            pass
-
-    # for torznab/newznab get capabilities first, unless locked,
-    # then try book search if enabled, fall back to general search
-    book.update({'authorName': 'Agatha Christie', 'bookName': 'Poirot', 'bookSub': ''})
-    if name.startswith('torznab_'):
-        try:
-            prov = name.split('_')[1]
-            for provider in bookbagofholding.TORZNAB_PROV:
-                if provider['NAME'] == 'Torznab%s' % prov:
-                    if provider['DISPNAME']:
-                        name = provider['DISPNAME']
-                    logger.debug("Testing provider %s" % name)
-                    if provider['MANUAL']:
-                        logger.debug("Capabilities are set to manual for %s" % provider['NAME'])
-                    else:
-                        provider = get_capabilities(provider, force=True)
-                    if host:
-                        provider['HOST'] = host
-                    if api:
-                        provider['API'] = api
-                    if provider['BOOKSEARCH']:
-                        success, errorMsg = NewzNabPlus(book, provider, 'book', 'torznab', True)
-                        if not success:
-                            if cancelSearchType('book', errorMsg, provider):
-                                success, _ = NewzNabPlus(book, provider, 'general', 'torznab', True)
-                    else:
-                        success, _ = NewzNabPlus(book, provider, 'general', 'torznab', True)
-                    return success, provider['DISPNAME']
-        except IndexError:
-            pass
-    if name.startswith('newznab_'):
-        try:
-            prov = name.split('_')[1]
-            for provider in bookbagofholding.NEWZNAB_PROV:
-                if provider['NAME'] == 'Newznab%s' % prov:
-                    if provider['DISPNAME']:
-                        name = provider['DISPNAME']
-                    logger.debug("Testing provider %s" % name)
-                    if provider['MANUAL']:
-                        logger.debug("Capabilities are set to manual for %s" % provider['NAME'])
-                    else:
-                        provider = get_capabilities(provider, force=True)
-                    if host:
-                        provider['HOST'] = host
-                    if api:
-                        provider['API'] = api
-                    if provider['BOOKSEARCH']:
-                        success, errorMsg = NewzNabPlus(book, provider, 'book', 'newznab', True)
-                        if not success:
-                            if cancelSearchType('book', errorMsg, provider):
-                                success, _ = NewzNabPlus(book, provider, 'general', 'newznab', True)
-                    else:
-                        success, _ = NewzNabPlus(book, provider, 'general', 'newznab', True)
-                    return success, provider['DISPNAME']
-        except IndexError:
-            pass
+    for prefix, saved in (('rss_', bookbagofholding.RSS_PROV), ('torznab_', bookbagofholding.TORZNAB_PROV),
+                          ('newznab_', bookbagofholding.NEWZNAB_PROV)):
+        if not name.startswith(prefix):
+            continue
+        number = name[len(prefix):]
+        for provider in saved:
+            if provider['NAME'] == ('RSS_' if prefix == 'rss_' else prefix[:-1].title()) + number:
+                if prefix == 'rss_':
+                    return test_feed({**provider, 'HOST': host or provider['HOST']}), provider['DISPNAME']
+                if host:
+                    provider['HOST'] = host
+                if api:
+                    provider['API'] = api
+                return test_indexer(provider, prefix[:-1]), provider['DISPNAME']
     msg = "Unknown provider [%s]" % name
     logger.error(msg)
     return False, msg
+
+
+def test_feed(provider):
+    """ Whether we can read an RSS feed or wish list, which doesn't have to be saved """
+    host = provider['HOST']
+    logger.debug("Testing provider %s" % provider['DISPNAME'])
+    if 'goodreads' in host and 'list_rss' in host:
+        read = GOODREADS
+    elif 'goodreads' in host and '/list/show/' in host:  # goodreads listopia
+        read = LISTOPIA
+    else:
+        read = RSS
+    return read(host, provider['NAME'], provider['DLPRIORITY'], provider['DISPNAME'], test=True)
+
+
+def test_indexer(provider, kind, save=True):
+    """ Whether a newznab or torznab provider answers a search. Asks what it can do first, unless that is locked, and
+        falls back to a general search. With save=False, the provider isn't one of ours yet """
+    book = {'searchterm': 'Agatha+Christie', 'library': 'eBook', 'authorName': 'Agatha Christie', 'bookName': 'Poirot',
+            'bookSub': ''}
+    logger.debug("Testing provider %s" % provider['DISPNAME'])
+    if provider['MANUAL']:
+        logger.debug("Capabilities are set to manual for %s" % provider['NAME'])
+    else:
+        provider = get_capabilities(provider, force=True, save=save)
+    if provider['BOOKSEARCH']:
+        success, errorMsg = NewzNabPlus(book, provider, 'book', kind, True)
+        if success or (save and not cancelSearchType('book', errorMsg, provider)):
+            return success
+    success, _ = NewzNabPlus(book, provider, 'general', kind, True)
+    return success
 
 
 def get_searchterm(book, searchType):
@@ -189,7 +156,7 @@ def get_searchterm(book, searchType):
     return authorname, bookname
 
 
-def get_capabilities(provider, force=False):
+def get_capabilities(provider, force=False, save=True):
     """
     query provider for caps if none loaded yet, or if config entry is too old and not set manually.
     """
@@ -253,7 +220,7 @@ def get_capabilities(provider, force=False):
         if not success:
             logger.warn("Unable to get capabilities for %s: No data returned" % URL)
             # might be a temporary error
-            if provider['BOOKCAT'] or provider['MAGCAT'] or provider['AUDIOCAT']:
+            if provider['BOOKCAT'] or provider['AUDIOCAT']:
                 logger.debug('Using old stored capabilities for %s' % provider['HOST'])
             else:
                 # or might be provider doesn't do caps
@@ -267,7 +234,8 @@ def get_capabilities(provider, force=False):
                 provider['MAGSEARCH'] = ''
                 provider['AUDIOSEARCH'] = ''
                 provider['UPDATED'] = today()
-                bookbagofholding.config_write(provider['NAME'])
+                if save:
+                    bookbagofholding.config_write(provider['NAME'])
         elif data is not None:
             logger.debug("Parsing xml for capabilities of %s" % URL)
             #
@@ -354,7 +322,8 @@ def get_capabilities(provider, force=False):
             logger.info("Categories: Books %s : Mags %s : Audio %s : BookSearch '%s'" %
                         (provider['BOOKCAT'], provider['MAGCAT'], provider['AUDIOCAT'], provider['BOOKSEARCH']))
             provider['UPDATED'] = today()
-            bookbagofholding.config_write(provider['NAME'])
+            if save:
+                bookbagofholding.config_write(provider['NAME'])
     return provider
 
 

@@ -51,11 +51,12 @@ def titles(resultlist, mode):
     return set() if mode == 'rss' else {(res[prefix + 'prov'], res[prefix + 'title']) for res in resultlist}
 
 
-def remember(book, result, found):
+def remember(book, result, found, complete=True):
+    """ complete is whether every indexer that has this kind of book could answer """
     database.DBConnection().action(
-        'INSERT OR REPLACE INTO book_searches (BookID, Library, Time, Result, Found) '
-        'SELECT BookID, ?, ?, ?, ? FROM books WHERE BookID=?',
-        (book['library'], int(time.time()), result, found, book['bookid']))
+        'INSERT OR REPLACE INTO book_searches (BookID, Library, Time, Result, Found, Complete) '
+        'SELECT BookID, ?, ?, ?, ?, ? FROM books WHERE BookID=?',
+        (book['library'], int(time.time()), result, found, int(complete), book['bookid']))
 
 
 def claim(book):
@@ -391,12 +392,13 @@ def search_books(books, library=None, force=False, background=False):
                                 {'BookID': book['bookid'], 'Library': book['library']})
 
                 looked = asked.answered or (modelist and not asked.missed)
+                # an rss feed only has what is new, so it says little about a book
+                counts = looked and (asked.answered or modelist != ['rss'])
                 if do_search and looked:
-                    remember(book, result or (REJECTED if seen else NOTHING), len(seen))
+                    remember(book, result or (REJECTED if seen else NOTHING), len(seen), counts and not asked.missed)
                 if do_search:
-                    # an rss feed only has what is new, so it says little about a book
                     search_queue.finished(book['bookid'], book['library'], result or (REJECTED if seen else NOTHING),
-                                          looked and (asked.answered or modelist != ['rss']), asked.missed)
+                                          counts, asked.missed)
             if mine:
                 SEARCHING.discard((book['bookid'], book['library']))
 

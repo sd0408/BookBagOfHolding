@@ -95,6 +95,7 @@ class TestSettings:
     def test_page_does_not_have_the_token(self, web):
         create_user('u1', 'password1', role='admin')
         hardcover.set_token(TOKEN)
+        bookbagofholding.CONFIG['OLD_PAGES'] = 'config'
         page = web.config()
         assert 'name="hc_token" value=""' in page
         assert TOKEN not in page and 'secret' not in page and 'wxyz' in page
@@ -222,6 +223,7 @@ def test_queue_page_has_the_button_for_admins(web):
 def test_settings_page_can_show_its_buttons_and_dialogs(web):
     """ The colors were never defined, so the buttons were white on white, and the dialogs had no script """
     create_user('u1', 'password1', role='admin')
+    bookbagofholding.CONFIG['OLD_PAGES'] = 'config'
     page = web.config()
     used = set(re.findall(r'var\((--[a-z-]+)', page))
     theme = open(os.path.join(bookbagofholding.PROG_DIR, 'data', 'css', 'modern.css')).read()

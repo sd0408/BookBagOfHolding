@@ -139,7 +139,7 @@ def dbupgrade(db_current_version):
             check = myDB.match('PRAGMA integrity_check')
             if check and check[0]:
                 result = check[0]
-                logger.error('Database integrity check: %s' % result)
+                (logger.debug if result == 'ok' else logger.error)('Database integrity check: %s' % result)
                 # should probably abort now if result is not "ok"
 
             if db_version < db_current_version:
@@ -1631,6 +1631,8 @@ def db_v59(myDB, upgradelog):
 
 def create_search_queue(myDB):
     """ See search_queue.py and indexers.py """
+    if not has_column(myDB, 'book_searches', 'Complete'):  # empty for a search by an older version, which didn't know
+        myDB.action('ALTER TABLE book_searches ADD COLUMN Complete INTEGER')
     myDB.action('CREATE TABLE IF NOT EXISTS search_queue ('
                 'BookID TEXT NOT NULL REFERENCES books (BookID) ON DELETE CASCADE, '
                 'Library TEXT NOT NULL, '
@@ -1638,6 +1640,7 @@ def create_search_queue(myDB):
                 'Urgent INTEGER DEFAULT 0, '
                 'Failures INTEGER DEFAULT 0, '
                 'Stopped INTEGER DEFAULT 0, '
+                'Held INTEGER DEFAULT 0, '
                 'PRIMARY KEY (BookID, Library))')
     myDB.action('CREATE INDEX IF NOT EXISTS search_queue_due ON search_queue (Urgent, Due)')
     myDB.action('CREATE TABLE IF NOT EXISTS search_run (Started INTEGER, Total INTEGER)')
@@ -1664,4 +1667,10 @@ def db_v60(myDB, upgradelog):
     bookbagofholding.UPDATE_MSG = 'Creating tables for the search queue'
     upgradelog.write("%s v60: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
     create_search_queue(myDB)
+    # older versions searched for these without a result. An admin decides first whether we search for them again
+    for library, status in (('eBook', 'Status'), ('AudioBook', 'AudioStatus')):
+        myDB.action("INSERT OR IGNORE INTO search_queue (BookID, Library, Due, Held) SELECT BookID, ?, ?, 1 FROM books "
+                    "WHERE %s='Wanted' AND (EXISTS (SELECT 1 FROM book_searches AS last WHERE last.BookID=books.BookID "
+                    "AND last.Library=? AND Result IN ('nothing', 'rejected')) OR EXISTS (SELECT 1 FROM failedsearch AS f "
+                    "WHERE f.BookID=books.BookID AND f.Library=?))" % status, (library, int(time.time()), library, library))
     upgradelog.write("%s v60: complete\n" % time.ctime())

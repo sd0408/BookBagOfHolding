@@ -21,18 +21,18 @@ PAGE = 60
 
 # What each list has. Someone can ask for a book that is stopped, and then it is in line once more
 LISTS = {
-    'next': ('Urgent=2 OR (Stopped=0 AND Due<=:now)', 'Urgent DESC, Due, id'),
-    'later': ('Urgent<2 AND Stopped=0 AND Due>:now', 'Due, id'),
+    'next': ('Urgent=2 OR (Stopped=0 AND Held=0 AND Due<=:now)', 'Urgent DESC, Due, id'),
+    'later': ('Urgent<2 AND Stopped=0 AND (Held=1 OR Due>:now)', 'Held DESC, Due, id'),
     'stopped': ('Stopped>0', 'Stopped DESC, id'),
     'done': ('Time IS NOT NULL', 'Time DESC, id'),
 }
 _BOOK = 'SELECT books.BookID, BookName, BookSub, BookImg, AuthorName, books.Status, books.AudioStatus'
 _JOIN = ' JOIN books USING (BookID) JOIN authors ON authors.AuthorID=books.AuthorID'
 _WANTED = " WHERE CASE q.Library WHEN 'AudioBook' THEN books.AudioStatus ELSE books.Status END = 'Wanted'"
-_QUEUE = (_BOOK + ', q.rowid AS id, q.Library, Due, Urgent, Failures, Stopped, last.Time, last.Result, last.Found '
+_QUEUE = (_BOOK + ', q.rowid AS id, q.Library, Due, Urgent, Failures, Stopped, Held, last.Time, last.Result, last.Found '
           'FROM search_queue AS q LEFT JOIN book_searches AS last USING (BookID, Library)' + _JOIN + _WANTED)
-_DONE = (_BOOK + ', last.rowid AS id, last.Library, 0 AS Due, 0 AS Urgent, 0 AS Failures, 0 AS Stopped, Time, Result, Found '
-         'FROM book_searches AS last' + _JOIN + ' WHERE 1=1')
+_DONE = (_BOOK + ', last.rowid AS id, last.Library, 0 AS Due, 0 AS Urgent, 0 AS Failures, 0 AS Stopped, '
+         '0 AS Held, Time, Result, Found FROM book_searches AS last' + _JOIN + ' WHERE 1=1')
 
 
 def _query(show, q):
@@ -64,6 +64,7 @@ def list_searches(show='next', q='', offset=0):
         'total': _count(show, q),
         'searches': [{
             **_about(row), 'due': row['Due'], 'asked': row['Urgent'] == search_queue.CHOSEN, 'failures': row['Failures'],
+            'held': bool(row['Held'] and not row['Stopped']),
             'searching': (row['BookID'], row['Library']) in SEARCHING,
             'lastSearch': {'time': row['Time'], 'result': row['Result'], 'found': row['Found']} if row['Time'] else None}
             for row in rows]}
@@ -99,6 +100,25 @@ def _why_nothing(due):
     return ('' if asked or search_queue.scheduled() else 'off'), 0
 
 
+def _held():
+    return ' FROM (%s) WHERE Held=1 AND Stopped=0 AND Library IN (%s)' % (
+        _QUEUE, ', '.join("'%s'" % name for name in search_queue.libraries()))
+
+
+def searched_books():
+    """ What stop_searched() would do, for each kind of book """
+    return {kind.name: search_queue.searched(library) for library, kind in _kinds().items()}
+
+
+def _kinds():
+    return {library: _kind({'Library': library}) for library in search_queue.libraries()}
+
+
+def stop_searched(kinds):
+    """ Stops with the books of these kinds that were searched for without a result. Returns how many """
+    return sum(search_queue.stop_searched(library) for library, kind in _kinds().items() if kind.name in kinds)
+
+
 def status():
     """ How far the searches are, and what the indexers still allow """
     counts = {show: _count(show) for show in LISTS}
@@ -109,7 +129,7 @@ def status():
     return {
         'now': _now(), 'run': search_queue.progress(), 'counts': counts, 'why': why, 'until': until,
         'today': today['n'], 'foundToday': today['found'], 'aDay': search_queue.books_a_day(),
-        'indexers': indexers.report(),
+        'indexers': indexers.report(), 'held': DBConnection().match('SELECT count(*) AS n' + _held())['n'],
         'pace': {name: check_int(config[key], 0) for name, key in PACE.items()}}
 
 
