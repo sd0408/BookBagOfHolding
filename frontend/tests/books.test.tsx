@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { chips, missing, visibleColumns } from "@/components/books-page";
+import { missing } from "@/components/book-list";
+import { chips, visibleColumns } from "@/components/books-page";
 import { Providers } from "@/components/providers";
 import { ReleasesPage } from "@/components/releases-page";
 import { otherList } from "@/components/wanted-page";

@@ -181,7 +181,7 @@ export function WantedPage() {
                 <thead>
                   <tr className="border-b border-line">
                     <th scope="col" className="w-10 pl-3 text-left">
-                      <input type="checkbox" className="size-4.5" aria-label="Select every book that is shown" checked={every} onChange={() => select(books, !every)} />
+                      <input type="checkbox" className="block size-4.5" aria-label="Select every book that is shown" checked={every} onChange={() => select(books, !every)} />
                     </th>
                     <Head name="title" sorting={sorting}>Book</Head>
                     <Head sorting={sorting}>Format</Head>
@@ -195,7 +195,7 @@ export function WantedPage() {
                   {books.map((book) => (
                     <tr key={key(book)} className={`border-t border-line ${selected.has(key(book)) ? "bg-soft/30" : "hover:bg-sunk/50"}`}>
                       <td className="pl-3">
-                        <input type="checkbox" className="size-4.5" aria-label={`Select the ${KINDS[book.kind].label} of ${book.title}`} checked={selected.has(key(book))} onChange={(e) => select([book], e.target.checked)} />
+                        <input type="checkbox" className="block size-4.5" aria-label={`Select the ${KINDS[book.kind].label} of ${book.title}`} checked={selected.has(key(book))} onChange={(e) => select([book], e.target.checked)} />
                       </td>
                       <td className="min-w-56 px-3 py-2">
                         <a href={bookLink(book.id)} className="flex items-center gap-3">

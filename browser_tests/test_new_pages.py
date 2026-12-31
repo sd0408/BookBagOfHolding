@@ -223,3 +223,136 @@ def test_edit_and_remove_a_book(server, new_page):
     page.get_by_role('dialog').get_by_role('button', name='Remove', exact=True).click()
     expect(page.get_by_role('region', name='eBook')).to_contain_text('Ignored')
     assert page.problems == []
+
+
+# AUTHORS ##########################################################
+
+AUTHOR_PAGES = {'authors': 'Authors', 'authors?show=portraits&view=all': 'Authors',
+                'authorPage?AuthorID=author1': 'Author Number1', 'authorPage?AuthorID=author1&view=series': 'Author Number1',
+                'editAuthor?authorid=author1': 'Edit author details', 'bulkAddAuthors': 'Add authors',
+                'bulkAddAuthors?tab=list': 'Add authors', 'bulkAddAuthors?tab=csv': 'Add authors'}
+
+
+@pytest.mark.parametrize('size', SIZES)
+@pytest.mark.parametrize('name', AUTHOR_PAGES)
+def test_author_pages(server, new_page, name, size):
+    page = new_page
+    page.set_viewport_size(dict(zip(('width', 'height'), SIZES[size])))
+    page.goto(server + name)
+    expect(page.locator('h1')).to_have_text(AUTHOR_PAGES[name])
+    page.wait_for_load_state('networkidle')
+    assert page.locator('[aria-label=Loading]').count() == 0
+    too_wide = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+    assert too_wide <= 0, 'the page scrolls sideways'
+    assert page.problems == []
+
+
+def test_pause_an_author(server, new_page):
+    page = new_page
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.goto(server + 'authors')
+    rows = page.locator('tbody tr')
+    expect(rows).to_have_count(AUTHORS)
+    page.get_by_label('More for Author Number2').click()
+    page.get_by_role('button', name='Pause', exact=True).click()
+    expect(rows).to_have_count(AUTHORS - 1)
+    page.get_by_role('button', name=re.compile('^Paused')).click()
+    page.get_by_label('Select Author Number2').check()
+    page.get_by_role('toolbar').get_by_role('button', name='Follow').click()
+    page.get_by_text('There are no authors here.').wait_for()
+    assert page.problems == []
+
+
+def test_get_the_books_of_an_author(server, new_page):
+    """ First by ticking them, on a phone, and then everything that is missing """
+    page = new_page
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.goto(server + 'authorPage?AuthorID=author1&view=wanted&tick=1')
+    page.get_by_label('Select Story 2 of 1').check()
+    page.get_by_role('toolbar').get_by_role('button', name='Stop looking').click()
+    page.get_by_role('dialog').get_by_role('button', name='Stop looking').click()
+    page.get_by_role('button', name=re.compile(r'^Skipped ?1$')).click()
+    page.get_by_role('link', name=re.compile('Story 2 of 1')).wait_for()
+
+    page.get_by_role('button', name='Get books').click()
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_label('Start searching now').uncheck()
+    dialog.get_by_role('button', name=re.compile(r'^Get \d audiobooks$')).click()
+    page.get_by_text(re.compile(r'Added \d books to Wanted.')).wait_for()
+    page.get_by_role('button', name='Get books').click()
+    page.get_by_role('dialog').get_by_text('Only books released from now on').click()
+    page.get_by_role('dialog').get_by_role('button', name='Save').click()
+    page.get_by_text('Bookbag gets new audiobooks.').wait_for()
+    assert page.problems == []
+
+
+def test_series(server, new_page):
+    page = new_page
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    for book, number in (('book1-3', '2'), ('book1-1', '1')):
+        page.goto(server + 'editBook?bookid=' + book)
+        page.get_by_label('Series').fill('Tales')
+        page.get_by_label('Number').fill(number)
+        page.get_by_role('button', name='Save').click()
+        page.wait_for_url(server + 'book?BookID=' + book)
+    page.get_by_role('link', name='Tales').click()
+    expect(page.locator('h1')).to_have_text('Tales')
+    expect(page.locator('tbody tr').first).to_contain_text('Story 1 of 1')
+    page.goto(server + 'authorPage?AuthorID=author1')
+    page.get_by_role('button', name=re.compile(r'^Series ?1$')).click()
+    page.get_by_role('region', name='Tales').get_by_text('Story 3 of 1').wait_for()
+    assert page.problems == []
+
+
+def test_add_authors(server, new_page):
+    """ The tests can't reach the book sources, so the books of a new author have to wait """
+    page = new_page
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.goto(server + 'bulkAddAuthors')
+    page.get_by_label('Name of the author').fill('Gene Wolfe')
+    page.get_by_role('button', name='Search').click()
+    page.get_by_role('main').get_by_role('alert').wait_for(timeout=60000)
+    page.problems.clear()  # the answer 502, because no source could be reached
+
+    page.goto(server + 'bulkAddAuthors?tab=csv')
+    page.locator('input[type=file]').set_input_files({
+        'name': 'books.csv', 'mimeType': 'text/csv',
+        'buffer': b'Title,Author\nStory 1 of 0,Author Number0\nThe Knight,Gene Wolfe\nUntitled,\n'})
+    page.get_by_text('Will be looked up').wait_for()
+    page.get_by_role('button', name='Import 1 book').click()
+    page.get_by_text('1 book must be looked up first.').wait_for()
+
+    page.goto(server + 'bulkAddAuthors?tab=list')
+    page.get_by_label('Author names, one on each line').fill('Author Number0\nGene Wolfe\n')
+    page.get_by_text('Only add the authors').click()
+    page.get_by_role('button', name='Add 2 authors').click()
+    page.get_by_text('Already there').wait_for()
+    stop = page.get_by_role('button', name='Stop')
+    if stop.count():
+        stop.click()
+    page.get_by_role('button', name='Add another list').wait_for(timeout=60000)
+    assert page.problems == []
+
+
+def test_edit_and_remove_an_author(server, new_page):
+    page = new_page
+    page.goto(server + 'editAuthor?authorid=author0')
+    page.get_by_label('Name').fill('Someone Else')
+    page.get_by_label('Born').fill('1931-05-07')
+    page.get_by_label('New eBooks by this author').select_option('Get them')
+    page.get_by_role('button', name='Save').click()
+    page.wait_for_url(server + 'authorPage?AuthorID=author0')
+    page.get_by_text('Born May 7, 1931').wait_for()
+    page.get_by_text('Bookbag gets new eBooks.').wait_for()
+
+    page.get_by_label('More', exact=True).click()
+    page.get_by_role('button', name='Remove').click()
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_text('Delete the files too').click()
+    expect(dialog.get_by_role('button', name='Remove and delete files')).to_be_disabled()
+    dialog.get_by_label('Type "Someone Else" to delete the files').fill('Someone Else')
+    dialog.get_by_role('button', name='Remove and delete files').click()
+    page.wait_for_url(server + 'authors')
+    expect(page.get_by_text('Author Number1').first).to_be_visible()
+    expect(page.get_by_text('Someone Else')).to_have_count(0)
+    assert page.problems == []

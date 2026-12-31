@@ -23,6 +23,8 @@ from bookbagofholding import fuzz
 
 AUTHOR_STATUSES = ('Active', 'Wanted', 'Ignored', 'Paused')
 SCAN_PARAM = 'scan '
+# params of author_job, to get every book when the list has loaded
+WANTED_PARAMS = {'AudioBook': 'audio_wanted', 'eBook': 'ebook_wanted'}
 
 
 def addAuthorNameToDB(author=None, refresh=False, addbooks=True, priority=metadata_jobs.PRIORITY_USER,
@@ -236,8 +238,8 @@ def load_author(authorid, refresh=False, bookstatus=None, audiostatus=None):
         bookstatus = bookstatus or bookbagofholding.CONFIG['NEWAUTHOR_STATUS']
         audiostatus = audiostatus or bookbagofholding.CONFIG['NEWAUTHOR_AUDIO']
     else:
-        bookstatus = bookbagofholding.CONFIG['NEWBOOK_STATUS']
-        audiostatus = bookbagofholding.CONFIG['NEWAUDIO_STATUS']
+        bookstatus = dbauthor['NewBooks'] or bookbagofholding.CONFIG['NEWBOOK_STATUS']
+        audiostatus = dbauthor['NewAudio'] or bookbagofholding.CONFIG['NEWAUDIO_STATUS']
 
     newValueDict = {"Status": entry_status}
     myDB.upsert("authors", {"Status": "Loading"}, {"AuthorID": authorid})
@@ -266,6 +268,7 @@ def author_job(params):
     """ Metadata job to load an author's books. Params are:
             authorid, refresh, bookstatus, audiostatus   see load_author
             audio_wanted      then mark their audiobooks as Wanted
+            ebook_wanted      then mark their eBooks as Wanted
             remove_if_empty   delete the author if there are no books
             scan ...          see scan_param
     """
@@ -279,9 +282,10 @@ def author_job(params):
             logger.info('No books found for author %s, removing' % authorid)
             database.DBConnection().action('DELETE FROM authors WHERE AuthorID=?', (authorid,))
         raise
-    if params.get('audio_wanted'):
+    libraries = [library for library, param in WANTED_PARAMS.items() if params.get(param)]
+    if libraries:
         from bookbagofholding.bulkadd import author_loaded
-        author_loaded(authorid)
+        author_loaded(authorid, libraries)
     run_scans(params)
 
 
@@ -358,6 +362,7 @@ def book_job(params):
             ebook, audio   status for the new book
             wishlist       name of the wishlist it's on
             search         then search for a download, if IMP_AUTOSEARCH is on
+            search_now     then search for what is Wanted, whatever the settings are
             scan ...       see scan_param
     """
     myDB = database.DBConnection()
@@ -387,6 +392,11 @@ def book_job(params):
                 myDB.upsert('books', {column: (book[column] or '') + wishlist + ' '}, {'BookID': bookid})
     if params.get('search'):
         autosearch([bookid])
+    if params.get('search_now'):
+        from bookbagofholding.searchbook import have_providers, search_now
+        for kind, status in (('eBook', params.get('ebook')), ('AudioBook', params.get('audio'))):
+            if status == 'Wanted' and have_providers():
+                search_now([bookid], kind)
     run_scans(params)
 
 

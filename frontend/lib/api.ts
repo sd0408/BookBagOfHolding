@@ -95,6 +95,8 @@ export type Book = {
   added: string;
   /** Only the kinds that this person may see */
   states: Partial<Record<KindName, State>>;
+  /** Its place in the series that is shown */
+  number?: string;
 };
 export type BookList = { total: number; books: Book[] };
 export type SavedView = { name: string; query: string };
@@ -121,7 +123,7 @@ export type BookDetail = Omit<Book, "states" | "added" | "series"> & {
   isbn: string;
   link: string;
   description: string;
-  series: { name: string; number: string }[];
+  series: { id: number; name: string; number: string }[];
   seriesDisplay: string;
   reading: "" | "toread" | "read";
   formats: Format[];
@@ -173,3 +175,72 @@ export type BookEdit = {
   allSeries: string[];
 };
 export type OtherCover = { source: string; label: string; link: string };
+
+export type AuthorState = "following" | "paused" | "ignored";
+export type KindCount = { have: number; wanted: number; missing: number };
+export type AuthorRow = {
+  id: string;
+  name: string;
+  image: string;
+  state: AuthorState;
+  loading: boolean;
+  /** Without the ignored ones */
+  books: number;
+  kinds: Partial<Record<KindName, KindCount>>;
+};
+export type AuthorView = "following" | "paused" | "nothing" | "all" | "ignored";
+export type AuthorList = { total: number; counts: Record<AuthorView, number>; authors: AuthorRow[] };
+
+export type AuthorDetail = {
+  id: string;
+  name: string;
+  image: string;
+  state: AuthorState;
+  born: string;
+  died: string;
+  neverLoaded: boolean;
+  /** Their books are being looked up, or wait for that */
+  loading: { running: boolean; ahead: number; reason: string } | null;
+  notice: { title: string; text: string } | null;
+  counts: Record<"all" | "library" | "wanted" | "skipped" | "ignored", number>;
+  kinds: Partial<Record<KindName, KindCount & { new: { wanted: boolean; own: boolean } }>>;
+  series: number;
+};
+export type AuthorEdit = {
+  name: string;
+  born: string;
+  died: string;
+  image: string;
+  keep: boolean;
+  new: Partial<Record<KindName, "" | "wanted" | "skipped">>;
+};
+export type Series = { id: number; name: string; books: Book[] };
+
+export type Sources = { sources: { name: string; label: string }[]; first: string };
+export type FoundAuthor = { name: string; knownFor: string[]; id: string };
+export type FoundBook = Pick<Book, "id" | "title" | "subtitle" | "author" | "released" | "cover"> & { known: boolean };
+
+type ListedAuthor = { name: string; authorid: string; books?: number };
+export type ListStatus = {
+  running: boolean;
+  stopping: boolean;
+  total: number;
+  processed: number;
+  current: string;
+  added: ListedAuthor[];
+  existing: ListedAuthor[];
+  waiting: ListedAuthor[];
+  not_found: string[];
+  stopped: string[];
+  notice: string;
+  books_added: number;
+  audio_wanted: number;
+  ebook_wanted: number;
+  error: string;
+};
+export type CsvRow = {
+  title: string;
+  author: string;
+  isbn: string;
+  match: { id: string; title: string; author: string; states: Partial<Record<KindName, State>> } | null;
+};

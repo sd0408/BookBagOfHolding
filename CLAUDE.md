@@ -16,7 +16,7 @@ Bookbag of Holding is an open-source book/magazine metadata aggregation and down
 |------|---------|
 | **Entry Point** | `BookBagOfHolding.py` |
 | **Config File** | `config.ini` (INI format) |
-| **Database** | SQLite 3 with WAL mode (schema version 57) |
+| **Database** | SQLite 3 with WAL mode (schema version 58) |
 | **Web Framework** | CherryPy + Mako templates, and Next.js for the new pages (see "New Pages") |
 | **Scheduler** | APScheduler |
 | **Python Version** | Python 3.12+ |
@@ -87,11 +87,14 @@ BookBagOfHolding/
 │   ├── web/data.py               # The json that the new pages ask for
 │   ├── web/book_data.py          # The same for everything about books: the handlers
 │   ├── web/books.py              # What those handlers do. Filters, getting books, releases, editing
+│   ├── web/author_data.py        # The handlers for authors, series and adding them
+│   ├── web/authors.py            # Lists, gets, edits and removes authors, and the books of a series
+│   ├── web/adding.py             # Finds new authors and books at the sources, and reads csv files
 │   ├── web/answers.py            # How handlers answer, and @changes
 │   ├── web/auth.py               # Users, roles, passwords and sessions
 │   ├── api.py                    # REST API endpoints (100+ commands)
 │   ├── database.py               # SQLite abstraction layer
-│   ├── dbupgrade.py              # Schema versioning (v1-v57)
+│   ├── dbupgrade.py              # Schema versioning (v1-v58)
 │   ├── common.py                 # Utilities & scheduler management
 │   ├── logger.py                 # Rotating log system
 │   ├── cache.py                  # HTTP caching & requests
@@ -284,7 +287,7 @@ BookBagOfHolding.py
 
 ## Database Schema
 
-**Database Version:** 57 (stored as `PRAGMA user_version`)
+**Database Version:** 58 (stored as `PRAGMA user_version`)
 
 ### Core Tables
 
@@ -302,6 +305,8 @@ UnignoredBooks  INTEGER       -- Non-ignored count
 Manual          INTEGER       -- User edited flag
 GRfollow        INTEGER       -- Goodreads follow status
 LastBookID      TEXT          -- Most recent book ID
+NewBooks        TEXT          -- Status for new eBooks by this author, empty to use the setting
+NewAudio        TEXT          -- The same for new audiobooks
 ```
 
 #### books
@@ -527,7 +532,8 @@ under its `@cherrypy.expose`. Put its data in `web/data.py`, or in a class of it
 `web/book_data.py`, with a name that starts with `data`, and list that in `web/access.py`. Anything that changes something needs `@changes`. Add the page to `browser_tests/test_new_pages.py`, and
 to `HAVE_NEW_VERSION` in `test_pages.py`.
 
-`book` and `editBook` have no old version, because their old templates were missing. They stay out of `PAGES`.
+`book`, `editBook` and `seriesMembers` have no old version, because their old templates were missing. They stay out of
+`PAGES`. Lists of books use `components/book-list.tsx`, with `useBookRows()` for getting and selecting them.
 
 Lists use `components/list.tsx`, and keep their filters in the address with `useAddress()`. The server filters, sorts and
 sends one part at a time, because a library can have 45,000 books. A search that someone asks for goes through
@@ -927,7 +933,7 @@ See [UNITTESTING.md](UNITTESTING.md) for details.
 
 ## Version History
 
-- **Database Schema:** v57 (current)
+- **Database Schema:** v58 (current)
 - **Branch:** master
 - Auto-updates from GitLab repository
 

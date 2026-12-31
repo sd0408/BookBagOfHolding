@@ -34,7 +34,8 @@ KNOWN_PROBLEMS = {'authors': ['jQuery is not defined']}
 
 PAGES = ['home', 'authors', 'activeDownloads', 'config', 'metadataQueue', 'bookMatches', 'libraryUpdate',
          'libraryCleanup', 'bulkAddAuthors', 'profile', 'searchForAuthor', 'userAdmin']
-HAVE_NEW_VERSION = ['home', 'books', 'manage', 'interactiveSearch']
+HAVE_NEW_VERSION = ['home', 'books', 'authors', 'authorPage', 'editAuthor', 'bulkAddAuthors', 'manage',
+                    'interactiveSearch']
 
 # How many rows each table has in total
 TABLES = {'books': BOOKS, 'audio': BOOKS, 'manage': WANTED, 'authorPage?AuthorID=author1': BOOKS_PER_AUTHOR,
