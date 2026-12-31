@@ -16,11 +16,10 @@ import { activityTabs, can } from "@/lib/menu";
 import { useSession } from "@/lib/session";
 
 /** The pages of Activity have a title and tabs in common. Someone who only sees this one gets its own name as the title */
-export function ActivityShell({ tab, alone, page, actions, children }: {
+export function ActivityShell({ tab, alone, actions, children }: {
   tab: string;
   /** This page is not a part of Activity for this person */
   alone?: boolean;
-  page?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -29,7 +28,7 @@ export function ActivityShell({ tab, alone, page, actions, children }: {
   const together = !alone && (!session || tabs.length > 0);
   const title = together ? "Activity" : tab;
   return (
-    <Shell current={title} title={title} page={page} actions={actions}>
+    <Shell current={title} title={title} actions={actions}>
       {tabs.length > 0 && <PageTabs label="Activity" tabs={tabs} current={tab} />}
       {children}
     </Shell>

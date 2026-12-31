@@ -6,7 +6,7 @@ import { Cover } from "@/components/cover";
 import { RequestBadge, useRequests } from "@/components/requests-page";
 import { Shell } from "@/components/shell";
 import { Button, Card, Heading, LinkButton, Loading, Problem, TextLink } from "@/components/ui";
-import { change, read, type AllStarted, type Download, type Downloads, type Home, type Session, type ShelfBook } from "@/lib/api";
+import { change, read, type AllStarted, type Download, type Downloads, type Home, type KindName, type Session, type ShelfBook } from "@/lib/api";
 import { allStarted, bookLink, KINDS, number } from "@/lib/books";
 import { can } from "@/lib/menu";
 import { useSession } from "@/lib/session";
@@ -197,17 +197,12 @@ function Stats({ home }: { home: Home }) {
   );
 }
 
-type ScanAnswer = { success: boolean; message?: string; error?: string };
-
-/** Until there is a page for maintenance */
+/** What people do most. The rest is on the Maintenance page */
 function Tasks({ session }: { session: Session }) {
   const client = useQueryClient();
   const scan = useMutation({
-    mutationFn: async (library: "eBook" | "AudioBook") => {
-      const answer = await change<ScanAnswer>("libraryScan", { library });
-      if (!answer.success) throw new Error(answer.error ?? "The scan did not start.");
-      return answer.message;
-    },
+    mutationFn: (kind: KindName) => change("dataScan", { kind, action: "start" })
+      .then(() => `Looking for ${kind === "ebook" ? "eBooks" : "audiobooks"} in your folders.`),
     onSuccess: () => client.invalidateQueries({ queryKey: ["session"] }),
   });
   const search = useMutation({
@@ -221,11 +216,11 @@ function Tasks({ session }: { session: Session }) {
       <Button icon="search" disabled={search.isPending} onClick={() => search.mutate()}>
         Search for wanted books
       </Button>
-      <Button icon="refresh" disabled={scan.isPending} onClick={() => scan.mutate("eBook")}>
+      <Button icon="refresh" disabled={scan.isPending} onClick={() => scan.mutate("ebook")}>
         Scan eBooks
       </Button>
       {session.audio && (
-        <Button icon="refresh" disabled={scan.isPending} onClick={() => scan.mutate("AudioBook")}>
+        <Button icon="refresh" disabled={scan.isPending} onClick={() => scan.mutate("audiobook")}>
           Scan audiobooks
         </Button>
       )}
@@ -243,7 +238,7 @@ export function HomePage() {
   // friends and guests come to read, and the others to look after the library
   const keeper = !session || session.admin || session.permissions.includes("history");
   return (
-    <Shell current="Home" title={keeper ? "Home" : "What would you like to read?"} page="home"
+    <Shell current="Home" title={keeper ? "Home" : "What would you like to read?"}
       actions={session && (session.admin || session.permissions.includes("force")) && <Tasks session={session} />}
     >
       {error && !home && <Problem error={error} retry={refetch} />}

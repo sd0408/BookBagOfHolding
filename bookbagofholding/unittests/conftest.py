@@ -549,7 +549,6 @@ def api_config():
     bookbagofholding.CONFIG.setdefault('USER_ACCOUNTS', False)
     bookbagofholding.CONFIG.setdefault('SORT_SURNAME', False)
     bookbagofholding.CONFIG.setdefault('SORT_DEFINITE', False)
-    bookbagofholding.CONFIG.setdefault('DISPLAYLENGTH', 100)
 
     # Initialize LOGLIST if needed
     if not hasattr(bookbagofholding, 'LOGLIST'):

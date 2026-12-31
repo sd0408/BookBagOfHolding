@@ -1,9 +1,0 @@
-<%!
-    from bookbagofholding.metadata import sources
-%>
-<% chosen = sources.choice(context.get('searchsource', '')) %>
-<select name="source" class="ll-select ll-source-select" aria-label="Source to search" style="flex: 0 0 auto; width: auto; padding-right: 36px;">
-    %for name, label in sources.choices():
-    <option value="${name}" ${'selected' if name == chosen else ''}>${label}</option>
-    %endfor
-</select>

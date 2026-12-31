@@ -4,7 +4,7 @@
 
 
 """
-Uses the new pages of the settings: every section, providers, download apps, users, the log and the status.
+Uses the pages of the settings: every section, providers, download apps, users, the log and the status.
 """
 
 import os
@@ -20,7 +20,7 @@ SECTIONS = {'general': 'General', 'folders': 'Library folders', 'sources': 'Book
             'apps': 'Download apps', 'filters': 'Filters and quality', 'new': 'New books and authors', 'schedules': 'Schedules',
             'names': 'File names', 'calibre': 'Calibre', 'access': 'Sign-in and access', 'status': 'System status'}
 PAGES = {**{'config?section=' + name: title for name, title in SECTIONS.items()},
-         'userAdmin': 'Users', 'logs': 'Logs', 'maintenance': 'Maintenance', 'pageVersions': 'New pages'}
+         'userAdmin': 'Users', 'logs': 'Logs', 'maintenance': 'Maintenance'}
 SHOTS = os.environ.get('SCREENSHOTS')  # a folder, to look at the pages
 
 

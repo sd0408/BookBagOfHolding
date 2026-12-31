@@ -17,7 +17,6 @@ Tests cover:
 - which unmatched books are in the library folders, and which are only protected
 - refusing to work with folders that look wrong
 - deleting, not adding deleted books again, and undo
-- the page for admins
 """
 
 import os
@@ -30,7 +29,6 @@ import bookbagofholding
 from bookbagofholding.database import DBConnection
 from bookbagofholding.metadata import cleanup, identity, library, migrate, sources
 from bookbagofholding.metadata.record import Book, Result
-from bookbagofholding.webServe import WebInterface
 
 TABLES = ('authors', 'books', 'book_ids', 'member', 'library_check_books', 'failedsearch', 'author_ids')
 
@@ -282,32 +280,3 @@ def test_cannot_start(folders, monkeypatch):
     for step, text in (('update', 'busy'), ('', 'first')):
         DBConnection().action('UPDATE library_update SET Step=?', (step,))
         assert text in run('check')
-
-
-def test_page(folders):
-    import cherrypy
-    bookbagofholding.CONFIG['OLD_PAGES'] = 'libraryCleanup'
-    add('x', 'Notebook')
-    DBConnection().action('INSERT INTO users (UserID, UserName) VALUES ("u1", "u1")')
-    web = WebInterface()
-    with patch('cherrypy.request') as request, patch('cherrypy.response'), \
-            patch.object(WebInterface, 'is_admin', return_value=True) as admin:
-        request.cookie = {}
-        request.method = 'POST'
-        assert 'cleanupActions' in web.libraryCleanup()
-        with patch.object(cleanup, 'start', return_value='') as start:
-            assert web.libraryCleanupAction('delete', groups='missing')['success']
-            start.assert_called_once_with('delete', 'missing')
-        run('check')
-        answer = web.getLibraryCleanup(search='note')
-        assert (answer['total'], answer['rows'][0]['BookID'], answer['step']) == (1, 'x', '')
-        assert web.libraryCleanupAction('keep', bookid='x')['success']
-        assert not web.libraryCleanupAction('nonsense')['success']
-        request.method = 'GET'
-        assert not web.libraryCleanupAction('delete', groups='missing')['success']
-        request.method = 'POST'
-        admin.return_value = False
-        assert web.getLibraryCleanup() == {} and not web.libraryCleanupAction('delete', groups='missing')['success']
-        with pytest.raises(cherrypy.HTTPRedirect):
-            web.libraryCleanup()
-    assert 'x' in there()

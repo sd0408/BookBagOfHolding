@@ -4,7 +4,7 @@
 
 
 """
-What the new pages ask for, as json. WebInterface inherits these handlers.
+What the pages ask for, as json. WebInterface inherits these handlers.
 
 web/access.py decides who may call each one, and a handler that isn't listed there needs an admin. A handler that
 returns less to some people checks the permission itself. Everything that changes something needs @changes. The books
@@ -12,7 +12,6 @@ have their own file, web/book_data.py.
 """
 
 import time
-from urllib.parse import urlencode
 
 import cherrypy
 
@@ -22,7 +21,7 @@ from bookbagofholding.formatter import check_int
 from bookbagofholding.metadata import hardcover, sources
 from bookbagofholding.postprocess import getDownloadProgress
 from bookbagofholding.web import asked, entry, pages
-from bookbagofholding.web.answers import changes, no_store, perms_of, refuse
+from bookbagofholding.web.answers import no_store, perms_of
 from bookbagofholding.web.auth import Permission, get_current_user
 
 HAVE = "('Open', 'Have')"
@@ -75,12 +74,6 @@ def _formats(perms):
         found['audiobooks'] = 'AudioStatus'
     return {name: {'have': _count('books WHERE %s IN %s' % (status, HAVE)),
                    'wanted': _count("books WHERE %s='Wanted'" % status)} for name, status in found.items()}
-
-
-def _switches():
-    on = pages.switched_on()
-    return [{'name': name, 'title': title, 'new': name in on, 'ready': pages.built(name)}
-            for name, title in pages.PAGES.items()]
 
 
 def _notices(user):
@@ -182,41 +175,6 @@ class DataHandlers:
                           'kind': 'Audiobook' if row['AuxInfo'] == 'AudioBook' else 'eBook',
                           'app': row['Source'] or '', 'progress': progress if 0 <= progress <= 100 else None})
         return {'downloads': found, 'total': _count("wanted WHERE Status='Snatched'")}
-
-    @cherrypy.expose
-    @cherrypy.tools.json_out()
-    def dataPages(self):
-        """ The switch of every page. Only for admins """
-        no_store()
-        return {'pages': _switches()}
-
-    @cherrypy.expose
-    @cherrypy.tools.json_out()
-    @changes
-    def dataSetPage(self, name='', version=''):
-        """ Changes the version of a page for everyone. Only for admins """
-        if name not in pages.PAGES or version not in (pages.OLD, pages.NEW):
-            return refuse(400, 'There is no such page or version.')
-        if version == pages.NEW and not pages.built(name):
-            return refuse(409, 'The files of the new page are missing, so it can not be switched on.')
-        pages.set_default(name, version)
-        return {'pages': _switches()}
-
-    @cherrypy.expose
-    def switchPage(self, page='', version='', **query):
-        """ Shows the other version of a page, and remembers that for this person """
-        if page not in pages.PAGES or version not in (pages.OLD, pages.NEW):
-            raise cherrypy.NotFound()
-        pages.choose(page, version)
-        raise cherrypy.HTTPRedirect('%s/%s%s' % (cherrypy.request.script_name, page,
-                                                 '?' + urlencode(query, doseq=True) if query else ''))
-
-    @cherrypy.expose
-    def pageVersions(self):
-        """ Where admins switch pages. It only has a new version """
-        if not pages.built('pageVersions'):
-            raise cherrypy.HTTPRedirect('config')
-        return pages.page_file('pageVersions')
 
     @cherrypy.expose
     def frontend(self, *parts):

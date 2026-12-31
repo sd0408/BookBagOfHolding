@@ -75,13 +75,7 @@ SECTIONS = [
           F('LOGLEVEL', 'Level', '1 is normal, 2 adds details, and higher numbers add more for developers.')),
         G('Storage and startup',
           F('CACHE_AGE', 'Keep answers of the book sources for', 'Bookbag also updates every author once in this time.', unit='days'),
-          F('LAUNCH_BROWSER', 'Open a browser when Bookbag starts'), advanced=True),
-        G('Only for the old pages',
-          F('AUTHOR_IMG', 'Show portraits of authors'), F('BOOK_IMG', 'Show covers'),
-          F('TOGGLES', 'Show buttons to hide columns'),
-          F('MAX_WALL', 'Covers on the cover wall', '0 means no limit.'),
-          F('DATE_FORMAT', 'Dates', 'Uses $Y, $m, $d, $b and $B.'),
-          text='The new pages do not use these.', advanced=True)]),
+          F('LAUNCH_BROWSER', 'Open a browser when Bookbag starts'), advanced=True)]),
 
     ('folders', 'Library folders', 'Where Bookbag finds and puts files.', [
         G('Folders',

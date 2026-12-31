@@ -56,7 +56,7 @@ export function LogsPage() {
   });
   const filtered = !!(query?.q || query?.from || query?.level);
   return (
-    <SettingsShell section="Logs" page="logs" text={data && `The last ${number(data.kept)} messages. Older ones are in ${data.folder}.`} actions={
+    <SettingsShell section="Logs" text={data && `The last ${number(data.kept)} messages. Older ones are in ${data.folder}.`} actions={
       <>
         <LinkButton href="downloadLog">Save a copy</LinkButton>
         <Button kind="danger" onClick={() => setClearing(true)}>Clear</Button>

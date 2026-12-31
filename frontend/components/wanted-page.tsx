@@ -17,7 +17,7 @@ import { useSession } from "@/lib/session";
 
 const key = (book: WantedBook) => `${book.kind} ${book.id}`;
 
-/** The old page also showed the other states, which are filters of the Books page now */
+/** Before the rewrite, this page also showed the other states. Those are filters of the Books page now */
 export function otherList(status = "", library = "") {
   const kind = library === "AudioBook" ? "audiobook" : "ebook";
   const state = { Skipped: "skipped", Ignored: "ignored", Have: "have", Open: "have", Snatched: "downloading" }[status];
@@ -130,7 +130,7 @@ export function WantedPage() {
   );
   const canForce = session && (session.admin || session.permissions.includes("force"));
   return (
-    <Shell current="Wanted" title="Wanted" page="manage"
+    <Shell current="Wanted" title="Wanted"
       actions={canForce && (
         <Button kind="primary" icon="search" disabled={searchAll.isPending} onClick={() => searchAll.mutate()}>Search for all now</Button>
       )}

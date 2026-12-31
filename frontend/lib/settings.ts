@@ -67,7 +67,7 @@ export type Person = {
   email: string;
   role: Role;
   lastLogin: string;
-  /** Someone gave this person other permissions on the old page */
+  /** An earlier version could give someone other permissions than their role has */
   custom: boolean;
   you: boolean;
 };
@@ -105,7 +105,6 @@ const SECTIONS: { name: string; href?: string; permission?: string }[] = [
   { name: "Logs", href: "logs", permission: "logs" },
   { name: "System status" },
   { name: "Maintenance", href: "maintenance", permission: "force" },
-  { name: "New pages", href: "pageVersions", permission: "admin" },
 ];
 /** The names that web/settings.py has for the sections, in the same order */
 const NAMES: Record<string, string> = {

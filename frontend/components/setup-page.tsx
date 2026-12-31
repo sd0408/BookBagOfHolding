@@ -9,7 +9,6 @@ import { partOf, useTest } from "@/components/settings-apps";
 import { FieldGrid, Secret, SettingField, TestResult } from "@/components/settings-fields";
 import { Choose, EditProvider } from "@/components/settings-providers";
 import { useSettings } from "@/components/settings-shell";
-import { OldVersion } from "@/components/shell";
 import { Button, Field, FIELD, LinkButton, Loading, Problem, TextLink } from "@/components/ui";
 import { change, read } from "@/lib/api";
 import { foundText, passwordProblem } from "@/lib/entry";
@@ -68,7 +67,6 @@ function Account({ onNext }: { onNext: () => void }) {
         {send.error && <Wrong>{send.error.message}</Wrong>}
         <Button type="submit" kind="primary" className="ml-auto" disabled={send.isPending}>Continue</Button>
       </form>
-      <p className="text-sm"><OldVersion page="setup" /></p>
     </Step>
   );
 }

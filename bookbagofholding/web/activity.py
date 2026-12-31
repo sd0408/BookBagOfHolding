@@ -4,7 +4,7 @@
 
 
 """
-Lists downloads, the history, blocked releases and lookups, and changes them, for the new pages. The handlers that use
+Lists downloads, the history, blocked releases and lookups, and changes them, for the pages. The handlers that use
 this are in web/activity_data.py.
 
 A row of the table wanted is a download: Snatched while it runs, then Processed or Failed. Aborted means that the

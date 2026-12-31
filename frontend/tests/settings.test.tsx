@@ -33,7 +33,7 @@ test("find a setting by its name, hint or section", () => {
 
 test("the list of sections only has what opens for someone", () => {
   const session = (admin: boolean, ...permissions: string[]) => settingsMenu({ admin, permissions } as Session).map((item) => item.name);
-  expect(session(true)).toHaveLength(16);
+  expect(session(true)).toHaveLength(15);
   expect(session(false, "config")).not.toContain("Users");
   expect(session(false, "config", "logs")).toContain("Logs");
   expect(session(false, "logs")).toEqual([]);

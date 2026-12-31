@@ -24,7 +24,6 @@ import json
 import pytest
 from unittest.mock import Mock, patch
 
-import bookbagofholding
 from bookbagofholding.database import DBConnection
 from bookbagofholding.api import Api
 
@@ -141,59 +140,6 @@ class TestBookStatusWorkflow:
         api4.checkParams(apikey='a' * 32, cmd='getWanted')
         wanted = json.loads(api4.fetchData)
         assert not any(b['BookID'] == sample_book_data['BookID'] for b in wanted)
-
-
-# ============================================================================
-# Magazine Workflow Integration Tests
-# ============================================================================
-# User Authentication Workflow Integration Tests
-# ============================================================================
-
-@pytest.mark.integration
-class TestUserAuthenticationWorkflow:
-    """Integration tests for user authentication."""
-
-    @patch('cherrypy.request')
-    @patch('cherrypy.response')
-    def test_login_logout_workflow(self, mock_response, mock_request, api_config, temp_db):
-        """User should be able to login and logout (config-based auth)."""
-        import hashlib
-        from unittest.mock import MagicMock
-        from bookbagofholding.webServe import WebInterface
-        from bookbagofholding.database import DBConnection
-
-        mock_request.cookie = {}
-        mock_request.remote = Mock(ip='127.0.0.1')
-        mock_request.headers = {'User-Agent': 'test'}
-        mock_response.cookie = MagicMock()
-
-        bookbagofholding.USER_BLOCKLIST = []
-        bookbagofholding.SHOWLOGOUT = 0
-        bookbagofholding.CONFIG['AUTH_METHOD'] = 'Forms'
-
-        # Create user in database (database-backed auth)
-        pwd_hash = hashlib.md5('integrationpass'.encode()).hexdigest()
-        db = DBConnection()
-        db.action(
-            "INSERT OR REPLACE INTO users (UserID, UserName, Password, PasswordAlgorithm, Perms, Role) VALUES (?, ?, ?, ?, ?, ?)",
-            ['integration-user-1', 'integrationuser', pwd_hash, 'md5', 65535, 'admin']
-        )
-
-        wi = WebInterface()
-
-        # Login (successful login raises HTTPRedirect to home page)
-        import cherrypy
-        with pytest.raises(cherrypy.HTTPRedirect) as exc_info:
-            wi.user_login(username='integrationuser', password='integrationpass')
-        assert exc_info.value.urls[0] == 'home'
-        assert bookbagofholding.SHOWLOGOUT == 1
-
-        # Logout (should raise HTTPRedirect)
-        with pytest.raises(cherrypy.HTTPRedirect):
-            wi.logout()
-
-        bookbagofholding.USER_BLOCKLIST = []
-        bookbagofholding.SHOWLOGOUT = 0
 
 
 # ============================================================================

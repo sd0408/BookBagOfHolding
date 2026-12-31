@@ -19,7 +19,7 @@ import pytest
 import bookbagofholding
 from bookbagofholding import importer, librarysync, metadata_jobs
 from bookbagofholding.database import DBConnection, add_unmatched_file
-from bookbagofholding.metadata import identity, migrate
+from bookbagofholding.metadata import cleanup, identity, migrate
 from bookbagofholding.metadata.record import Book
 from bookbagofholding.unittests.test_web_access import AJAX
 from bookbagofholding.unittests.test_web_books import ask, book, change, site  # noqa: F401
@@ -212,15 +212,6 @@ def test_only_files_that_someone_may_see(files, monkeypatch):
     change(files, 'dataMatchFile', id=fileid, BookID='b3', status=404)
 
 
-def test_the_old_page_still_matches(files):
-    answer = ask(files, 'matchUnmatchedFile', fileid=file_id(files, 'zz9'), bookid='b2')
-    assert answer['success'] and book('b2')['Status'] == 'Open'
-    answer = ask(files, 'retryMatchUnmatchedFile', fileid=file_id(files, 'wolf'))
-    assert (answer['matched'], answer['bookid']) == (True, 'b3')
-    answer = ask(files, 'retryMatchUnmatchedFile', fileid=file_id(files, 'Warbreakr'))
-    assert (answer['success'], answer['matched']) == (True, False)
-
-
 # SCANS ############################################################
 
 
@@ -378,5 +369,8 @@ def test_update_and_cleanup_are_for_admins(library):
     change(library, 'dataChangeCleanup', action='x', status=400)
     change(library, 'dataChangeCleanup', action='delete', status=409)
     change(library, 'dataChangeCleanup', action='keep', BookID='b2', status=409)
+    with patch.object(cleanup, 'start', return_value='') as start:
+        change(library, 'dataChangeCleanup', action='delete', groups='missing')
+    start.assert_called_once_with('delete', 'missing')
     for name in ('dataLibraryUpdate', 'dataCleanup', 'dataChangeUpdate', 'dataChangeCleanup'):
         ask(library, name, 'manager', status=403)

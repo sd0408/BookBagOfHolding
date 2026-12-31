@@ -146,7 +146,7 @@ export function HistoryPage() {
   );
   const filtered = !!(q || result || provider);
   return (
-    <ActivityShell tab="History" page="history">
+    <ActivityShell tab="History">
       <div className="flex flex-wrap items-center gap-2">
         <FilterBox label="Filter history" text={q} onChange={(text) => setAddress({ q: text })} />
         <select aria-label="Result" value={result} onChange={(e) => setAddress({ result: e.target.value })} className={SELECT}>

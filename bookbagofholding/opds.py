@@ -22,10 +22,10 @@ from bookbagofholding import logger, database
 import cherrypy
 import os
 import datetime
+import re
 from cherrypy.lib.static import serve_file
 from bookbagofholding.formatter import makeUnicode, check_int, plural, getList
 from bookbagofholding.common import mimeType, zipAudio
-from bookbagofholding.cache import cache_img
 from urllib.parse import quote_plus
 
 
@@ -95,7 +95,7 @@ class OPDS(object):
             if not remote_ip:
                 remote_ip = cherrypy.request.remote.ip
 
-            self.user_agent = cherrypy.request.headers.get('User-Agent')
+            self.user_agent = cherrypy.request.headers.get('User-Agent', '')
             if bookbagofholding.LOGLEVEL & bookbagofholding.log_dlcomms:
                 logger.debug(self.user_agent)
 
@@ -124,11 +124,16 @@ class OPDS(object):
             if isinstance(self.data, str):
                 return self.data
             else:
-                cherrypy.response.headers['Content-Type'] = "text/xml"
-                return bookbagofholding.webServe.serve_template(templatename="opds.html",
-                                                             title=self.data['title'], opds=self.data)
+                cherrypy.response.headers['Content-Type'] = "application/atom+xml;charset=utf-8"
+                return feed_xml(self.data)
         else:
             return self.data
+
+    def _picture(self, address):
+        """ The address of a cover or portrait, for in the feed """
+        if not address:
+            return ''
+        return escape(address if address.startswith('http') else '%s/%s' % (self.searchroot, address)).replace('"', '&quot;')
 
     def multiLink(self, bookfile, bookid):
         types = []
@@ -147,7 +152,7 @@ class OPDS(object):
 
     @staticmethod
     def _error_with_message(message):
-        error = '<feed><error>%s</error></feed>' % message
+        error = '<feed><error>%s</error></feed>' % escape(message)
         cherrypy.response.headers['Content-Type'] = "text/xml"
         return error
 
@@ -159,7 +164,7 @@ class OPDS(object):
 
         userid = ''
         if 'user' in kwargs:
-            userid = '&amp;user=%s' % kwargs['user']
+            userid = '&amp;user=%s' % quote_plus(kwargs['user'])
 
         links.append(getLink(href=self.opdsroot, ftype='application/atom+xml; profile=opds-catalog; kind=navigation',
                              rel='start', title='Home'))
@@ -308,7 +313,7 @@ class OPDS(object):
             index = check_int(kwargs['index'], 0)
         userid = ''
         if 'user' in kwargs:
-            userid = '&amp;user=%s' % kwargs['user']
+            userid = '&amp;user=%s' % quote_plus(kwargs['user'])
 
         myDB = database.DBConnection()
         feed = {'title': 'Bookbag of Holding OPDS - Genres', 'id': 'Genres', 'updated': now()}
@@ -321,10 +326,12 @@ class OPDS(object):
         links.append(getLink(href='%s/opensearchgenres.xml' % self.searchroot,
                              ftype='application/opensearchdescription+xml', rel='search', title='Search Genre'))
         cmd = "SELECT distinct BookGenre from books WHERE Status='Open' AND "
+        args = []
         if 'query' in kwargs:
-            cmd += "BookGenre LIKE '%" + kwargs['query'] + "%' AND "
+            cmd += "BookGenre LIKE ? AND "
+            args.append('%%%s%%' % kwargs['query'])
         cmd += "BookGenre !='' order by BookGenre"
-        results = myDB.select(cmd)
+        results = myDB.select(cmd, args)
         if limit:
             page = results[index:(index + limit)]
         else:
@@ -374,7 +381,7 @@ class OPDS(object):
             index = check_int(kwargs['index'], 0)
         userid = ''
         if 'user' in kwargs:
-            userid = '&amp;user=%s' % kwargs['user']
+            userid = '&amp;user=%s' % quote_plus(kwargs['user'])
 
         myDB = database.DBConnection()
         if 'genre' not in kwargs:
@@ -415,14 +422,14 @@ class OPDS(object):
                 entry = {'title': escape('%s' % book['BookName']),
                          'id': escape('book:%s' % book['BookID']),
                          'updated': opdstime(book['BookAdded']),
-                         'href': '%s?cmd=Serve&amp;bookid=%s%s' % (self.opdsroot, book['BookID'], userid),
+                         'href': '%s?cmd=Serve&amp;bookid=%s%s' % (self.opdsroot, quote_plus(book['BookID']), userid),
                          'kind': 'acquisition',
                          'rel': rel,
                          'author': escape("%s" % author),
                          'type': mime_type}
 
                 if bookbagofholding.CONFIG['OPDS_METAINFO']:
-                    entry['image'] = self.searchroot + '/' + book['BookImg']
+                    entry['image'] = self._picture(book['BookImg'])
                     entry['thumbnail'] = entry['image']
                     entry['content'] = escape('%s %s' % (book['BookName'], book['BookDesc']))
                 else:
@@ -469,7 +476,7 @@ class OPDS(object):
             index = check_int(kwargs['index'], 0)
         userid = ''
         if 'user' in kwargs:
-            userid = '&amp;user=%s' % kwargs['user']
+            userid = '&amp;user=%s' % quote_plus(kwargs['user'])
 
         myDB = database.DBConnection()
         feed = {'title': 'Bookbag of Holding OPDS - Authors', 'id': 'Authors', 'updated': now()}
@@ -482,10 +489,12 @@ class OPDS(object):
         links.append(getLink(href='%s/opensearchauthors.xml' % self.searchroot,
                              ftype='application/opensearchdescription+xml', rel='search', title='Search Authors'))
         cmd = "SELECT AuthorName,AuthorID,HaveBooks,TotalBooks,DateAdded,AuthorImg from Authors WHERE "
+        args = []
         if 'query' in kwargs:
-            cmd += "AuthorName LIKE '%" + kwargs['query'] + "%' AND "
+            cmd += "AuthorName LIKE ? AND "
+            args.append('%%%s%%' % kwargs['query'])
         cmd += "CAST(HaveBooks AS INTEGER) > 0 order by AuthorName"
-        results = myDB.select(cmd)
+        results = myDB.select(cmd, args)
         if limit:
             page = results[index:(index + limit)]
         else:
@@ -501,14 +510,14 @@ class OPDS(object):
                     'id': escape('author:%s' % author['AuthorID']),
                     'updated': opdstime(lastupdated),
                     'content': escape('%s (%s)' % (name, havebooks)),
-                    'href': '%s?cmd=Author&amp;authorid=%s%s' % (self.opdsroot, author['AuthorID'], userid),
+                    'href': '%s?cmd=Author&amp;authorid=%s%s' % (self.opdsroot, quote_plus(author['AuthorID']), userid),
                     'author': escape('%s' % name),
                     'kind': 'navigation',
                     'rel': 'subsection',
                 }
 
             if bookbagofholding.CONFIG['OPDS_METAINFO']:
-                entry['thumbnail'] = '/' + author['AuthorImg']
+                entry['thumbnail'] = self._picture(author['AuthorImg'])
             entries.append(entry)
 
         if len(results) > (index + limit):
@@ -537,7 +546,7 @@ class OPDS(object):
             index = check_int(kwargs['index'], 0)
         userid = ''
         if 'user' in kwargs:
-            userid = '&amp;user=%s' % kwargs['user']
+            userid = '&amp;user=%s' % quote_plus(kwargs['user'])
 
         myDB = database.DBConnection()
         if 'authorid' not in kwargs:
@@ -548,12 +557,17 @@ class OPDS(object):
         links.append(getLink(href='%s/opensearchbooks.xml' % self.searchroot,
                              ftype='application/opensearchdescription+xml', rel='search', title='Search Books'))
         author = myDB.match("SELECT AuthorName from authors WHERE AuthorID=?", (kwargs['authorid'],))
+        if not author:
+            self.data = self._error_with_message('No such author')
+            return
         author = makeUnicode(author['AuthorName'])
         cmd = "SELECT BookName,BookDate,BookID,BookAdded,BookDesc,BookImg,BookFile,AudioFile from books WHERE "
+        args = []
         if 'query' in kwargs:
-            cmd += "BookName LIKE '%" + kwargs['query'] + "%' AND "
+            cmd += "BookName LIKE ? AND "
+            args.append('%%%s%%' % kwargs['query'])
         cmd += "(Status='Open' or AudioStatus='Open') and AuthorID=? order by BookDate DESC"
-        results = myDB.select(cmd, (kwargs['authorid'],))
+        results = myDB.select(cmd, args + [kwargs['authorid']])
         if limit:
             page = results[index:(index + limit)]
         else:
@@ -576,12 +590,12 @@ class OPDS(object):
                 entry = {'title': escape('%s (%s)' % (book['BookName'], book['BookDate'])),
                          'id': escape('book:%s' % book['BookID']),
                          'updated': opdstime(book['BookAdded']),
-                         'href': '%s?cmd=Serve&amp;bookid=%s%s' % (self.opdsroot, book['BookID'], userid),
+                         'href': '%s?cmd=Serve&amp;bookid=%s%s' % (self.opdsroot, quote_plus(book['BookID']), userid),
                          'kind': 'acquisition',
                          'rel': rel,
                          'type': mime_type}
                 if bookbagofholding.CONFIG['OPDS_METAINFO']:
-                    entry['image'] = self.searchroot + '/' + book['BookImg']
+                    entry['image'] = self._picture(book['BookImg'])
                     entry['thumbnail'] = entry['image']
                     entry['content'] = escape('%s - %s' % (book['BookName'], book['BookDesc']))
                     entry['author'] = escape('%s' % author)
@@ -642,7 +656,7 @@ class OPDS(object):
             index = check_int(kwargs['index'], 0)
         userid = ''
         if 'user' in kwargs:
-            userid = '&amp;user=%s' % kwargs['user']
+            userid = '&amp;user=%s' % quote_plus(kwargs['user'])
 
         myDB = database.DBConnection()
         feed = {'title': 'Bookbag of Holding OPDS - %s Books' % sorder, 'id': '%s Books' % sorder, 'updated': now()}
@@ -656,14 +670,16 @@ class OPDS(object):
                              ftype='application/opensearchdescription+xml', rel='search', title='Search Books'))
         cmd = "select BookName,BookID,BookLibrary,BookDate,BookImg,BookDesc,BookRate,BookAdded,BookFile,AuthorID "
         cmd += "from books where Status='Open' "
+        args = []
         if 'query' in kwargs:
-            cmd += "AND BookName LIKE '%" + kwargs['query'] + "%' "
+            cmd += "AND BookName LIKE ? "
+            args.append('%%%s%%' % kwargs['query'])
         if sorder == 'Recent':
             cmd += "order by BookLibrary DESC, BookName ASC"
         if sorder == 'Rated':
             cmd += "and CAST(BookRate AS INTEGER) > 0 order by BookRate DESC, BookDate DESC"
 
-        results = myDB.select(cmd)
+        results = myDB.select(cmd, args)
 
         readfilter = None
         if sorder == 'Read' and 'user' in kwargs:
@@ -721,7 +737,7 @@ class OPDS(object):
                     auth = myDB.match("SELECT AuthorName from authors WHERE AuthorID=?", (book['AuthorID'],))
                     if auth:
                         author = makeUnicode(auth['AuthorName'])
-                        entry['image'] = self.searchroot + '/' + book['BookImg']
+                        entry['image'] = self._picture(book['BookImg'])
                         entry['thumbnail'] = entry['image']
                         entry['content'] = escape('%s - %s' % (title, book['BookDesc']))
                         entry['author'] = escape('%s' % author)
@@ -768,7 +784,7 @@ class OPDS(object):
             index = check_int(kwargs['index'], 0)
         userid = ''
         if 'user' in kwargs:
-            userid = '&amp;user=%s' % kwargs['user']
+            userid = '&amp;user=%s' % quote_plus(kwargs['user'])
 
         myDB = database.DBConnection()
         feed = {'title': 'Bookbag of Holding OPDS - %s AudioBooks' % sorder, 'id': '%s AudioBooks' % sorder,
@@ -784,14 +800,16 @@ class OPDS(object):
 
         cmd = "select BookName,BookID,AudioLibrary,BookDate,BookImg,BookDesc,BookRate,BookAdded,AuthorID"
         cmd += " from books WHERE "
+        args = []
         if 'query' in kwargs:
-            cmd += "BookName LIKE '%" + kwargs['query'] + "%' AND "
+            cmd += "BookName LIKE ? AND "
+            args.append('%%%s%%' % kwargs['query'])
         cmd += "AudioStatus='Open'"
         if sorder == 'Recent':
             cmd += " order by AudioLibrary DESC, BookName ASC"
         if sorder == 'Rated':
             cmd += " order by BookRate DESC, BookDate DESC"
-        results = myDB.select(cmd)
+        results = myDB.select(cmd, args)
 
         if limit:
             page = results[index:(index + limit)]
@@ -815,7 +833,7 @@ class OPDS(object):
                 auth = myDB.match("SELECT AuthorName from authors WHERE AuthorID=?", (book['AuthorID'],))
                 if auth:
                     author = makeUnicode(auth['AuthorName'])
-                    entry['image'] = self.searchroot + '/' + book['BookImg']
+                    entry['image'] = self._picture(book['BookImg'])
                     entry['thumbnail'] = entry['image']
                     entry['content'] = escape('%s - %s' % (title, book['BookDesc']))
                     entry['author'] = escape('%s' % author)
@@ -888,6 +906,36 @@ def getLink(href=None, ftype=None, rel=None, title=None):
     if title:
         link['title'] = title
     return link
+
+
+def feed_xml(feed):
+    """ The feed as Atom, with the additions of OPDS. The texts in it are escaped already """
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opds="http://opds-spec.org/2010/catalog">',
+             '<title>%(title)s</title><id>%(id)s</id><updated>%(updated)s</updated>' % feed,
+             '<author><name>Bookbag of Holding</name></author>']
+    for link in feed['links']:
+        title = ' title="%s"' % link['title'] if 'title' in link else ''
+        lines.append('<link rel="%s" href="%s" type="%s"%s/>' % (link['rel'], link['href'], link['type'], title))
+    for entry in feed['entries']:
+        lines.append('<entry><title>%(title)s</title><id>%(id)s</id><updated>%(updated)s</updated>' % entry)
+        if entry.get('author'):
+            lines.append('<author><name>%s</name></author>' % entry['author'])
+        lines.append('<content type="text">%s</content>' % entry.get('content', ''))
+        if entry['rel'] == 'multi':  # a link for each format, from multiLink
+            lines.append(entry['type'])
+        elif entry['rel'] == 'file':
+            lines.append('<link href="%s" rel="http://opds-spec.org/acquisition" type="%s"/>' % (entry['href'], entry['type']))
+        else:
+            lines.append('<link href="%s" rel="%s" type="application/atom+xml; profile=opds-catalog; kind=%s"/>'
+                         % (entry['href'], entry['rel'], entry['kind']))
+        for name, rel in (('thumbnail', 'image/thumbnail'), ('image', 'image')):
+            if entry.get(name):
+                lines.append('<link href="%s" type="image/jpeg" rel="http://opds-spec.org/%s"/>' % (entry[name], rel))
+        lines.append('</entry>')
+    lines.append('</feed>')
+    # descriptions can have characters that xml doesn't allow
+    return re.sub('[^\t\n\r -\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]', '', '\n'.join(lines)).encode('utf-8')
 
 
 def escape(data):

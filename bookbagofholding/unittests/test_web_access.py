@@ -79,7 +79,7 @@ def stubs(api_config, temp_db, monkeypatch):
     api_config['AUTH_METHOD'] = 'Forms'
     monkeypatch.setattr(bookbagofholding, 'USER_BLOCKLIST', [])
     monkeypatch.setattr(bookbagofholding, 'UPDATE_MSG', '')
-    monkeypatch.setattr(access.pages, 'built', lambda page: False)
+    monkeypatch.setattr(access.pages, 'folder', lambda: 'nowhere')
     return Site(Stubs())
 
 
@@ -94,7 +94,7 @@ def test_nothing_runs_for_someone_who_is_not_signed_in(stubs):
     for name in PRIVATE:
         for method in ('GET', 'POST'):
             answer = stubs.get('/' + name, method=method)
-            assert (answer['status'], answer['headers']['Location']) == (303, 'http://books/home'), name
+            assert answer['status'] == 303 and answer['headers']['Location'].startswith('http://books/home'), name
             assert 'REACHED' not in answer['body']
         answer = stubs.get('/' + name, **AJAX)
         assert answer['status'] == 401 and 'REACHED' not in answer['body'], name
@@ -113,16 +113,16 @@ def test_every_name_in_the_lists_exists():
 
 
 @pytest.mark.parametrize('role, can, cannot', [
-    ('readonly', ['authors', 'books', 'metadataQueue'],
-     ['manage', 'addBook', 'markBooks', 'search', 'config']),
-    ('guest', ['authors', 'getBooks', 'openBook', 'requestBook', 'profile', 'user_update'],
-     ['search', 'addAuthor', 'addBook', 'markBooks', 'manage', 'getHistory', 'getLog', 'config', 'configUpdate']),
-    ('friend', ['search', 'addAuthor', 'addBook', 'markBooks', 'snatchBook', 'bulkAddAuthors'],
-     ['removeAuthor', 'libraryScan', 'editBook', 'getHistory', 'getLog', 'configUpdate', 'shutdown', 'generateAPI',
-      'markAuthors', 'cancelAllDownloads', 'clearhistory', 'clearBlocklist', 'markUnmatchedFiles']),
-    ('manager', ['removeAuthor', 'libraryScan', 'editBook', 'getHistory', 'manage', 'matchUnmatchedFile',
-                 'markAuthors', 'cancelAllDownloads', 'clearhistory'],
-     ['getLog', 'configUpdate', 'shutdown', 'generateAPI', 'admin_users', 'libraryCleanupAction', 'loadUsers']),
+    ('readonly', ['authors', 'books', 'metadataQueue', 'dataBooks'],
+     ['manage', 'dataAddBook', 'dataGetBooks', 'search', 'config', 'downloadBook']),
+    ('guest', ['authors', 'dataBooks', 'downloadBook', 'profile', 'dataProfile'],
+     ['search', 'dataAddAuthor', 'dataGetBooks', 'manage', 'dataHistory', 'dataLogs', 'config', 'dataSaveSettings']),
+    ('friend', ['search', 'dataAddAuthor', 'dataAddBook', 'dataGetBooks', 'dataDownloadRelease', 'bulkAddAuthors'],
+     ['dataRemoveAuthors', 'dataRemoveBooks', 'dataScan', 'editBook', 'dataHistory', 'dataLogs', 'dataSaveSettings',
+      'dataRestart', 'dataCancelDownload', 'dataClearHistory', 'dataChangeFile']),
+    ('manager', ['dataRemoveAuthors', 'dataScan', 'editBook', 'dataHistory', 'manage', 'dataMatchFile',
+                 'dataCancelDownload', 'dataClearHistory'],
+     ['dataLogs', 'dataSaveSettings', 'dataRestart', 'dataSaveUser', 'dataChangeCleanup', 'dataPasswordLink']),
 ])
 def test_roles(stubs, role, can, cannot):
     for name in can:
@@ -130,38 +130,6 @@ def test_roles(stubs, role, can, cannot):
     for name in cannot:
         assert stubs.get('/' + name, role, **AJAX)['status'] == 403, name
         assert stubs.get('/' + name, role)['status'] == 303, name
-
-
-def test_reading_list(stubs):
-    """ Guests can't change the status of a book, but they can mark it as read """
-    assert 'REACHED' in stubs.get('/markBooks?action=Read&b1=on', 'guest')['body']
-    for query in ('?action=Remove&b1=on', '?action=Remove&action=Read&b1=on', ''):
-        assert 'REACHED' not in stubs.get('/markBooks' + query, 'guest')['body']
-
-
-def test_friends_can_not_delete(site, tmp_path):
-    """ Also not with the action in the path instead of the query """
-    file = tmp_path / 'Author' / 'Book' / 'book.epub'
-    file.parent.mkdir(parents=True)
-    file.write_text('x')
-    myDB = DBConnection()
-    myDB.action("INSERT INTO authors (AuthorID, AuthorName, Status) VALUES ('a1', 'Author', 'Active')")
-    myDB.action("INSERT INTO books (BookID, AuthorID, BookName, Status, BookFile) VALUES ('b1', 'a1', 'Book', 'Open', ?)",
-                (str(file),))
-
-    def status(table):
-        return myDB.match('SELECT Status FROM %s' % table)['Status']
-    for address in ('/markBooks?action=Delete&b1=on', '/markBooks?action=Remove&b1=on', '/markBooks/a1/Delete?b1=on',
-                    '/markAuthors?action=Delete&a1=on', '/markAuthors/Delete?a1=on', '/markAuthors?action=Paused&a1=on'):
-        site.get(address, 'friend')
-        assert (file.exists(), status('books'), status('authors')) == (True, 'Open', 'Active'), address
-    assert site.get('/markBooks?action=Delete&b1=on', 'friend')['status'] == 403
-    site.get('/markBooks?action=Skipped&b1=on', 'friend')
-    assert status('books') == 'Skipped'
-    for role in ('friend', 'guest'):
-        assert 'value="Delete"' not in site.get('/authors', role)['body']
-    site.get('/markAuthors?action=Delete&a1=on', 'manager')
-    assert not file.exists() and not myDB.match('SELECT AuthorID FROM authors')
 
 
 def test_new_handlers_need_an_admin():
@@ -173,7 +141,7 @@ def test_new_handlers_need_an_admin():
 def test_no_sign_in(stubs, api_config):
     """ With authentication off, everyone is an admin """
     api_config['AUTH_METHOD'] = 'None'
-    assert 'REACHED' in stubs.get('/configUpdate')['body']
+    assert 'REACHED' in stubs.get('/dataSaveSettings')['body']
 
 
 def test_static_files_and_wrong_addresses(tmp_path, stubs):
@@ -184,12 +152,11 @@ def test_static_files_and_wrong_addresses(tmp_path, stubs):
 
 
 def test_pages(site):
-    """ The real ones """
-    assert 'Please log in' in site.get('/home')['body']
-    assert '--reset-password' in site.get('/forgotPassword')['body']
-    assert 'class="login-title"' in site.get('/resetPassword?token=x')['body']
-    assert site.get('/getLog', **AJAX)['body'] == '"Please sign in first."'
-    assert 'Bookbag' in site.get('/authors', 'guest')['body']
+    """ The real ones, for someone who did not build them """
+    assert site.get('/home')['headers']['Location'].endswith('/signIn')
+    assert site.get('/dataLogs', **AJAX)['body'] == '"Please sign in first."'
+    answer = site.get('/authors', 'guest')
+    assert answer['status'] == 503 and 'npm run build' in answer['body']
 
 
 @pytest.mark.parametrize('query, role, status', [

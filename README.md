@@ -179,16 +179,23 @@ sudo dnf install file-libs unrar
    pip install -e .
    ```
 
-   The new pages are optional here. Without them Bookbag shows the old version of every page. To build them, install
-   [Node.js](https://nodejs.org/) 22 or newer and run `npm ci && npm run build` in the `frontend` folder. The Docker
-   image already has them.
+4. **Build the web interface**
 
-4. **Run the application**
+   Install [Node.js](https://nodejs.org/) 22 or newer. Do this again after every update. The Docker image already has the
+   result, and Node.js isn't needed to run Bookbag.
+   ```bash
+   cd frontend
+   npm ci
+   npm run build
+   cd ..
+   ```
+
+5. **Run the application**
    ```bash
    python BookBagOfHolding.py
    ```
 
-5. **Access the web interface**
+6. **Access the web interface**
 
    Open your browser to `http://localhost:5299`
 
@@ -385,17 +392,10 @@ The web interface provides full control over BookBagOfHolding:
 | **Maintenance** | Scans, library update and cleanup, import and export, and restarting. A part of **Settings**, and an entry of its own for managers |
 | **Settings** | All settings, with a search box, and the users, the logs and the system status |
 
-#### New and Old Pages
+The pages have a light and a dark look. By default they do the same as your device, and you can choose one in the menu under
+the first letter of your name.
 
-The web interface was rebuilt, and everyone sees the new pages. The old ones stay for a while, in case something is
-missing or does not work for you.
-
-- To see the old version of a page, use the link at the bottom of it. This only changes that page, in that browser.
-  The old page has a link back to the new one.
-- To set a page back to the old version for everyone, sign in as an admin and open **Settings → New pages**. The same
-  page switches it on again.
-- The new pages have a light and a dark look. By default they do the same as your device, and you can choose one in the
-  menu under the first letter of your name.
+Bookmarks of pages from before the web interface was rebuilt still work, and lead to the page that replaced them.
 
 #### Adding an Author
 1. Navigate to **Authors** → **Add an author**
@@ -461,8 +461,6 @@ finds one by its name. A saved password or key is never shown again. Leave its f
 - **Logs** can show only problems, or the messages about searches, downloads, scans or lookups. **Save a copy** makes a zip file
   without your passwords, for a bug report
 - **System status** shows the versions, the free disk space, and how many books came from each provider
-
-Exporting and importing users as a CSV file is only possible on the old version of **Users**.
 
 #### Reading List
 Every book has the buttons **Add to reading list** and **Mark as read**. Your own list is under **Reading list**, in the
@@ -752,7 +750,7 @@ We welcome contributions! Here's how to get started.
    python -m pytest bookbagofholding/unittests/
    ```
 
-5. **Work on the new pages (optional)**
+5. **Work on the web interface (optional)**
 
    They are in `frontend/`, and use Next.js, React and Tailwind CSS. Start Bookbag, and then:
    ```bash
@@ -803,7 +801,7 @@ Every pull request also runs two larger tests. The browser tests open every page
 Docker test builds the image, starts it and converts a book:
 
 ```bash
-# Browser tests. Build the new pages first, or the tests for them are skipped
+# Browser tests. Build the pages first, or the tests are skipped
 (cd frontend && npm ci && npm run build)
 pip install -e ".[browser]" && playwright install chromium-headless-shell
 python -m pytest browser_tests/
@@ -877,12 +875,10 @@ BookBagOfHolding/
 │   └── unittests/               # Test suite
 │
 ├── data/
-│   ├── interfaces/modern/       # Web UI templates
-│   ├── css/                     # Stylesheets
-│   ├── js/                      # JavaScript
-│   └── images/                  # UI assets
+│   ├── frontend/                # The built pages, which are not in git
+│   └── images/                  # Icons and placeholders for covers
 │
-├── frontend/                    # The new pages (Next.js, React, Tailwind CSS)
+├── frontend/                    # The web interface (Next.js, React, Tailwind CSS)
 ├── docker/                      # Docker configuration
 ├── init/                        # Service init scripts
 └── examples/                    # Example scripts
@@ -976,9 +972,7 @@ This fork aims to modernize the codebase while preserving the core functionality
 BookBagOfHolding also builds on the work of many other open-source projects:
 
 - [CherryPy](https://cherrypy.dev/) - Web framework
-- [Mako](https://www.makotemplates.org/) - Template engine
-- [Next.js](https://nextjs.org/), [React](https://react.dev/), [Tailwind CSS](https://tailwindcss.com/) and [TanStack Query](https://tanstack.com/query) - The new pages
-- [Bootstrap](https://getbootstrap.com/) - UI framework
+- [Next.js](https://nextjs.org/), [React](https://react.dev/), [Tailwind CSS](https://tailwindcss.com/) and [TanStack Query](https://tanstack.com/query) - The web interface
 - [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) - Fuzzy string matching
 - [APScheduler](https://apscheduler.readthedocs.io/) - Job scheduling
 

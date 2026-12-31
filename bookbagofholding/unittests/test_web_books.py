@@ -4,12 +4,11 @@
 
 
 """
-Tests what the new pages about books ask for, through the real handlers.
+Tests what the pages about books ask for, through the real handlers.
 """
 
 import io
 import json
-import time
 from unittest.mock import patch
 from urllib.parse import quote, urlencode
 
@@ -35,7 +34,7 @@ BOOKS = [
 @pytest.fixture
 def site(google, tmp_path, monkeypatch):
     bookbagofholding.CONFIG.update({
-        'AUTH_METHOD': 'Forms', 'OLD_PAGES': '', 'SORT_SURNAME': 0, 'SORT_DEFINITE': 1, 'MATCH_RATIO': 80,
+        'AUTH_METHOD': 'Forms', 'SORT_SURNAME': 0, 'SORT_DEFINITE': 1, 'MATCH_RATIO': 80,
         'EBOOK_TYPE': 'epub, mobi, pdf', 'AUDIOBOOK_TYPE': 'mp3', 'REJECT_WORDS': 'sample', 'REJECT_AUDIO': '',
         'REJECT_MAXSIZE': 100, 'REJECT_MINSIZE': 0, 'REJECT_MAXAUDIO': 0, 'REJECT_MINAUDIO': 0,
         'BLACKLIST_FAILED': 1, 'BLACKLIST_PROCESSED': 0, 'IMP_CALIBREDB': '', 'USER_ACCOUNTS': 1})
@@ -213,15 +212,8 @@ def test_downloads(site):
     for query in ('kind=ebook&file=mobi', 'kind=audiobook&file=9', 'kind=x', 'kind=ebook&file=../x'):
         assert site.get('/downloadBook?BookID=b1&' + query, 'guest')['status'] == 404
     assert site.get('/downloadBook?BookID=b1&kind=ebook', 'readonly')['status'] == 303
-    # the old links work for friends too, and lead to the new page when there is something to choose
-    assert site.get('/openBook?bookid=b1&library=eBook&booktype=pdf', 'guest')['body'] == 'PDF'
+    # an old link leads to the page with the buttons
     assert site.get('/openBook?bookid=b1&library=eBook', 'guest')['headers']['Location'].endswith('/book?BookID=b1')
-
-
-def test_the_page_of_a_book(site):
-    assert site.get('/book?BookID=b1', 'guest')['headers']['Location'].endswith('/authorPage?AuthorID=a1')
-    (site.tmp / 'frontend' / 'book.html').write_text('NEW')
-    assert site.get('/book?BookID=b1', 'guest')['body'] == 'NEW'
 
 
 # GET, SKIP AND REMOVE #############################################
@@ -437,11 +429,11 @@ def test_releases_look_in_every_category_when_there_are_none(site, monkeypatch):
 
 def test_download_a_release(site):
     values = {'BookID': 'b2', 'kind': 'ebook', 'url': 'http://nzb/1', 'provider': 'Indexer', 'mode': 'nzb', 'size': '5'}
-    with patch('bookbagofholding.webServe.NZBDownloadMethod', return_value=(True, '')) as method, \
-            patch('bookbagofholding.webServe.scheduleJob'):
+    with patch('bookbagofholding.web.books.NZBDownloadMethod', return_value=(True, '')) as method, \
+            patch('bookbagofholding.web.books.scheduleJob'):
         change(site, 'dataDownloadRelease', 'friend', **values)
         method.assert_called_once_with('b2', 'Warbreaker', 'http://nzb/1', 'eBook')
-    with patch('bookbagofholding.webServe.NZBDownloadMethod', return_value=(False, 'SABnzbd is away.')):
+    with patch('bookbagofholding.web.books.NZBDownloadMethod', return_value=(False, 'SABnzbd is away.')):
         assert 'SABnzbd is away.' in change(site, 'dataDownloadRelease', status=502, **values)['message']
     assert DBConnection().match("SELECT Status FROM wanted WHERE BookID='b2'")['Status'] == 'Failed'
     change(site, 'dataDownloadRelease', status=400, **{**values, 'url': 'file:///etc/passwd'})

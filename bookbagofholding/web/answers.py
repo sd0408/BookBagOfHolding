@@ -4,7 +4,7 @@
 
 
 """
-What the handlers for the new pages have in common.
+What the handlers for the pages have in common.
 """
 
 import functools

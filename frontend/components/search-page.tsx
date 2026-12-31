@@ -142,7 +142,7 @@ export function SearchPage({ page }: { page: "search" | "searchForAuthor" }) {
   const source = address?.source ?? "";
   const ask = (name: string, from: string) => setAddress({ name, source: from }, "push");
   return (
-    <Shell current="Books" title={rights(session).friend ? "Request a book" : page === "search" ? "Search" : "Add books and authors"} page={page}>
+    <Shell current="Books" title={rights(session).friend ? "Request a book" : page === "search" ? "Search" : "Add books and authors"}>
       <AddTabs now="book" session={session} open={(tab) => window.location.assign(tab === "author" ? "bulkAddAuthors" : `bulkAddAuthors?tab=${tab}`)} />
       {(!session || !address) && <Loading className="h-72" />}
       {session && address && (

@@ -9,7 +9,6 @@ dependencies = [
     # Web framework
     "cherrypy>=18.0.0",
     "cherrypy-cors>=1.7.0",
-    "mako>=1.2.0",
     # HTTP & parsing
     "requests>=2.28.0",
     "urllib3>=2.0.0",

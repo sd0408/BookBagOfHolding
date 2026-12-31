@@ -4,21 +4,22 @@
 
 
 """
-What people see instead of a page when an address is wrong, or when something fails. It doesn't need the files of the
-new pages, a template or the database, because any of those can be what failed.
+What people see instead of a page when an address is wrong, when something fails, or during an upgrade of the database.
+It doesn't need the files of the pages or the database, because either can be what is missing.
 """
 
 import html
 
 import cherrypy
 
+import bookbagofholding
 from bookbagofholding import logger
 
 PAGE = '''<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1">%(head)s
     <title>%(title)s - Bookbag of Holding</title>
     <link rel="icon" href="%(root)s/images/ll32.png">
     <style>
@@ -40,12 +41,34 @@ PAGE = '''<!DOCTYPE html>
     <main>
         <img src="%(root)s/images/ll128.png" alt="" width="72" height="72">
         <h1>%(title)s</h1>
-        <p>%(text)s</p>
-        <a href="%(root)s/home">Go to Home</a>
+        %(content)s
     </main>
 </body>
 </html>
 '''
+
+
+HOME = '<p>%s</p>\n        <a href="%s/home">Go to Home</a>'
+
+
+def _page(title, content, head=''):
+    return PAGE % {'title': title, 'content': content, 'head': head, 'root': cherrypy.request.script_name}
+
+
+def upgrading():
+    """ The web server starts before the upgrade of the database is done """
+    return _page('Bookbag is getting ready',
+                 '<p role="status">Database upgrade in progress, please wait...</p>\n'
+                 '        <p>%s</p>\n        <p>This page loads again by itself.</p>' % html.escape(bookbagofholding.UPDATE_MSG),
+                 '\n    <meta http-equiv="refresh" content="5">')
+
+
+def not_built():
+    """ For someone who runs a copy of the source code """
+    cherrypy.response.status = 503
+    return _page('The pages are missing',
+                 '<p>Install Node.js, run <code>npm ci &amp;&amp; npm run build</code> in the <code>frontend</code> folder of '
+                 'Bookbag, and load this page again. The Docker image already has the pages.</p>')
 
 
 def page(status, message, traceback, version):
@@ -70,4 +93,4 @@ def page(status, message, traceback, version):
     else:
         title = 'Bookbag can not do this'
     cherrypy.response.headers['Content-Type'] = 'text/html;charset=utf-8'
-    return PAGE % {'title': title, 'text': message, 'root': cherrypy.request.script_name}
+    return _page(title, HOME % (message, cherrypy.request.script_name))

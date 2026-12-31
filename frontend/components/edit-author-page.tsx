@@ -99,7 +99,7 @@ export function EditAuthorPage() {
     gcTime: 0,
   });
   return (
-    <Shell current="Authors" title="Edit author details" page="editAuthor" back={{ href: id ? authorLink(id) : "authors", label: author?.name ?? "Author" }}>
+    <Shell current="Authors" title="Edit author details" back={{ href: id ? authorLink(id) : "authors", label: author?.name ?? "Author" }}>
       {error && !author && <Problem error={error} retry={refetch} />}
       {!author && !error && <Loading className="h-96" />}
       {author && (

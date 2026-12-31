@@ -4,7 +4,7 @@
 
 
 """
-Uses the new pages of Review and Maintenance. The order matters: each test changes the library, and the last one
+Uses the pages of Review and Maintenance. The order matters: each test changes the library, and the last one
 restarts the application.
 """
 

@@ -54,7 +54,7 @@ export function DownloadingPage() {
     }
   }, [now, total, client]);
   return (
-    <ActivityShell tab="Downloading" page="activeDownloads">
+    <ActivityShell tab="Downloading">
       {list.error && !list.data && <Problem error={list.error} retry={list.refetch} />}
       {!list.data && !list.error && <LoadingRows />}
       {total === 0 && (

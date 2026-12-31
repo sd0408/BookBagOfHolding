@@ -75,10 +75,6 @@ def initialize(options=None):
         '/api': {
             'cors.expose.on': True,
         },
-        '/interfaces': {
-            'tools.staticdir.on': True,
-            'tools.staticdir.dir': os.path.join(bookbagofholding.PROG_DIR, 'data', 'interfaces')
-        },
         '/images': {
             'tools.staticdir.on': True,
             'tools.staticdir.dir': os.path.join(bookbagofholding.PROG_DIR, 'data', 'images')
@@ -86,14 +82,6 @@ def initialize(options=None):
         '/cache': {
             'tools.staticdir.on': True,
             'tools.staticdir.dir': bookbagofholding.CACHEDIR
-        },
-        '/css': {
-            'tools.staticdir.on': True,
-            'tools.staticdir.dir': os.path.join(bookbagofholding.PROG_DIR, 'data', 'css')
-        },
-        '/js': {
-            'tools.staticdir.on': True,
-            'tools.staticdir.dir': os.path.join(bookbagofholding.PROG_DIR, 'data', 'js')
         },
         '/favicon.ico': {
             'tools.staticfile.on': True,

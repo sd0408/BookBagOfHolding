@@ -4,7 +4,7 @@
 
 
 """
-Tests what the new pages about authors and series ask for, through the real handlers.
+Tests what the pages about authors and series ask for, through the real handlers.
 """
 
 import io
@@ -17,11 +17,11 @@ from unittest.mock import patch
 import pytest
 
 import bookbagofholding
-from bookbagofholding import bulkadd, importer, metadata_jobs, webServe
+from bookbagofholding import bulkadd, importer, metadata_jobs
 from bookbagofholding.database import DBConnection
 from bookbagofholding.unittests.test_web_access import AJAX
 from bookbagofholding.unittests.test_web_books import ask, book, change, site  # noqa: F401
-from bookbagofholding.web import adding, authors, books
+from bookbagofholding.web import adding, authors, books, care
 
 PNG = b'\x89PNG\r\n\x1a\n picture'
 
@@ -165,7 +165,7 @@ def test_remove_keeps_the_files_unless_someone_says_so(library):
 def test_scan_needs_a_folder(library):
     change(library, 'dataScanAuthor', AuthorID='a1', kind='ebook', status=409)
     (library.tmp / 'eBook' / 'Brandon Sanderson').mkdir()
-    with patch.object(webServe, 'LibraryScan') as scan:
+    with patch.object(care, 'LibraryScan') as scan:
         change(library, 'dataScanAuthor', AuthorID='a1', kind='ebook')
         time.sleep(0.1)
     assert scan.call_args[0][1:3] == ('eBook', 'a1')
@@ -214,10 +214,6 @@ def test_get_the_rest_of_a_series(library):
     assert found['count'] == 2  # one is there, and one is ignored
     assert book('b2')['Status'] == 'Wanted' and book('b4')['Status'] == 'Ignored'
     change(library, 'dataGetSeries', SeriesID='8', kinds='ebook', status=404)
-
-
-def test_series_page_only_has_a_new_version(library):
-    assert library.get('/seriesMembers?seriesid=7', 'friend')['headers']['Location'].endswith('/books')
 
 
 # ADD ##############################################################

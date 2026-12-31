@@ -34,7 +34,6 @@ from bookbagofholding import metadata_jobs
 from bookbagofholding.database import DBConnection
 from bookbagofholding.metadata import identity, migrate, sources
 from bookbagofholding.metadata.record import Book, Result, State
-from bookbagofholding.webServe import WebInterface
 
 STATUSES = ('Open', 'Wanted', 'Skipped', 'Ignored', 'Have')
 
@@ -289,34 +288,3 @@ def test_cannot_start(source):
 @pytest.mark.parametrize('authors, text', [(10, '1 minute.'), (300, '15 minutes'), (2000, '2 hours'), (6000, '3 days')])
 def test_estimate(source, authors, text):
     assert text in migrate._estimate(authors)
-
-
-def test_page(source):
-    import cherrypy
-    bookbagofholding.CONFIG['OLD_PAGES'] = 'libraryUpdate'
-    DBConnection().action('INSERT INTO users (UserID, UserName) VALUES ("u1", "u1")')
-    web = WebInterface()
-    with patch('cherrypy.request') as request, patch('cherrypy.response'), \
-            patch.object(WebInterface, 'is_admin', return_value=True) as admin:
-        request.cookie = {}
-        request.method = 'POST'
-        assert 'updateActions' in web.libraryUpdate()
-        assert web.libraryUpdateAction('check')['success']
-        run()
-        answer = web.getLibraryUpdate(show='uncertain', search='Author 3')
-        assert (answer['step'], answer['total'], answer['rows'][0]['SourceTitle']) == ('checked', 1, 'Third: A New Start')
-        question = answer['rows'][0]
-        assert question['Reason'] and web.bookMatchAction('same', question['ReviewID'])['success']
-        assert web.getLibraryUpdate(show='uncertain', search='Author 3')['total'] == 0
-        assert web.getLibraryUpdate(show='matched', search='Author 3')['total'] == 3
-        assert 'ReviewID' not in web.getLibraryUpdate(show='matched')['rows'][0]
-        assert not web.libraryUpdateAction('pause')['success']
-        assert not web.libraryUpdateAction('nonsense')['success']
-        request.method = 'GET'
-        assert not web.libraryUpdateAction('update')['success']
-        request.method = 'POST'
-        admin.return_value = False
-        assert web.getLibraryUpdate() == {} and not web.libraryUpdateAction('update')['success']
-        with pytest.raises(cherrypy.HTTPRedirect):
-            web.libraryUpdate()
-    assert migrate.status()['step'] == 'checked'

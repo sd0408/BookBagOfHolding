@@ -17,7 +17,7 @@ Bookbag of Holding is an open-source book/magazine metadata aggregation and down
 | **Entry Point** | `BookBagOfHolding.py` |
 | **Config File** | `config.ini` (INI format) |
 | **Database** | SQLite 3 with WAL mode (schema version 61) |
-| **Web Framework** | CherryPy + Mako templates, and Next.js for the new pages (see "New Pages") |
+| **Web Framework** | CherryPy for the handlers, and Next.js for the pages (see "Pages") |
 | **Scheduler** | APScheduler |
 | **Python Version** | Python 3.12+ |
 | **Default Port** | 5299 |
@@ -81,10 +81,10 @@ BookBagOfHolding/
 ├── bookbagofholding/                # Core application package
 │   ├── __init__.py               # Global config, constants, initialization (68KB)
 │   ├── webStart.py               # CherryPy server initialization
-│   ├── webServe.py               # Web interface routes (226KB, 154+ handlers)
+│   ├── webServe.py               # Puts all handlers together, old addresses, and what apps and feed readers ask for
 │   ├── web/access.py             # Who may call which handler and API command. Read before adding one
-│   ├── web/pages.py              # Shows the old or the new version of a page, and sends the new files
-│   ├── web/data.py               # The json that the new pages ask for
+│   ├── web/pages.py              # The list of pages, which page someone gets, and sends their files
+│   ├── web/data.py               # The json that the pages ask for
 │   ├── web/book_data.py          # The same for everything about books: the handlers
 │   ├── web/books.py              # What those handlers do. Filters, getting books, releases, editing
 │   ├── web/author_data.py        # The handlers for authors, series and adding them
@@ -103,7 +103,7 @@ BookBagOfHolding/
 │   ├── web/entry.py              # What the first three do. Everyone can reach it without signing in
 │   ├── web/profile.py            # What people change about their own account
 │   ├── web/settings_data.py      # The handlers for the settings, providers, users, logs, schedules and status
-│   ├── web/settings.py           # Every setting that the new pages show, and how a section is checked and saved
+│   ├── web/settings.py           # Every setting that the pages show, and how a section is checked and saved
 │   ├── web/search_providers.py   # Lists, saves, tests and removes search providers
 │   ├── web/users.py              # Adds and changes users, and always keeps an admin
 │   ├── web/system.py             # Schedules, the log and the system status
@@ -181,26 +181,11 @@ BookBagOfHolding/
 │   ├── magnet2torrent.py         # Magnet link conversion
 │   └── unittests/                # Unit tests
 │
-├── cherrypy/                     # Bundled CherryPy framework
-├── mako/                         # Bundled Mako template engine
-├── lib/                          # Bundled Python 2 libraries
-│   ├── apscheduler/              # Job scheduler
-│   ├── requests/                 # HTTP library
-│   ├── bencode/                  # Torrent encoding
-│   ├── deluge_client/            # Deluge RPC
-│   ├── cherrypy_cors.py          # CORS support
-│   └── six/                      # Python 2/3 compatibility
-├── lib3/                         # Bundled Python 3 libraries
-│
 ├── data/
-│   ├── interfaces/
-│   │   ├── bookstrap/            # Modern Bootstrap UI (Mako templates)
-│   │   └── legacy/               # Legacy UI template
-│   ├── css/                      # Stylesheets
-│   ├── js/                       # JavaScript assets
-│   └── images/                   # UI images
+│   ├── frontend/                 # The built pages, which are not in git
+│   └── images/                   # Icons, and placeholders for covers and portraits
 │
-├── frontend/                     # The new pages. Built into data/frontend, which is not in git
+├── frontend/                     # The pages. Built into data/frontend
 │   ├── app/                      # One folder for each page, with the name of its handler
 │   ├── components/               # The menu, the pages and their parts
 │   ├── lib/                      # Requests, the menu entries, the theme
@@ -211,11 +196,7 @@ BookBagOfHolding/
 │   ├── bookbagofholding.init        # init.d script
 │   └── ...
 │
-└── # Example Files
-    ├── example_custom_notification.py
-    ├── example_ebook_convert.py
-    ├── example_preprocessor.py
-    └── example.monthnames.json
+└── examples/                     # Example scripts
 ```
 
 ---
@@ -223,13 +204,13 @@ BookBagOfHolding/
 ## Tech Stack
 
 ### Core Framework
-| Component | Technology | Version/Notes |
-|-----------|------------|---------------|
-| Web Server | CherryPy | v18+ bundled |
-| Templates | Mako | Bundled |
+| Component | Technology | Notes |
+|-----------|------------|-------|
+| Web Server | CherryPy | |
+| Pages | Next.js, React, Tailwind CSS | Built into plain files |
 | Database | SQLite 3 | WAL mode, FK enforced |
-| Scheduler | APScheduler | Bundled in lib/ |
-| HTTP Client | Requests | Bundled in lib/ |
+| Scheduler | APScheduler | |
+| HTTP Client | Requests | |
 
 ### Python Compatibility
 - Python 3.12+ required
@@ -453,7 +434,6 @@ HTTP_PORT = 5299
 HTTP_HOST = 0.0.0.0
 HTTP_ROOT = /
 HTTPS_ENABLED = 0
-HTTP_LOOK = bookstrap          # UI theme: bookstrap/legacy
 LAUNCH_BROWSER = 1
 API_ENABLED = 1
 USER_ACCOUNTS = 0
@@ -515,61 +495,39 @@ bookbagofholding.config_write('General')
 
 ## Web Interface
 
-### URL Routes (WebInterface class in webServe.py)
+### URL Routes
 
-| Route | Handler | Purpose |
-|-------|---------|---------|
-| `/` | index() | Dashboard |
-| `/config` | config() | Settings page |
-| `/authors` | authors() | Author list |
-| `/author/<id>` | authorPage() | Author details |
-| `/books` | books() | Book list |
-| `/book/<id>` | bookPage() | Book details |
-| `/magazines` | magazines() | Magazine list |
-| `/issues/<title>` | issues() | Magazine issues |
-| `/series` | series() | Series list |
-| `/members/<id>` | members() | Series members |
-| `/audio` | audio() | Audiobooks |
-| `/logs` | logs() | Log viewer |
-| `/history` | history() | Download history |
-| `/search/<type>` | search() | Manual search |
-| `/api` | api() | REST API endpoint |
-| `/opds/*` | OPDS class | OPDS catalog |
+`WebInterface` in webServe.py inherits all handlers:
 
-### Template System
-- **Engine:** Mako
-- **Location:** `data/interfaces/modern/`
-- **Features:** Permission checking, caching, auto-reload in debug mode
+| Where | Handlers |
+|-------|----------|
+| `web/pages.py` | One for each page, such as `/books` and `/authorPage?AuthorID=...` |
+| `web/*_data.py` | The json that the pages ask for, such as `/dataBooks` |
+| `webServe.py` | `/api`, `/opds`, `/rssFeed`, `/serveBook`, `/logout`, and old addresses that people may have saved |
 
-### New Pages
+### Pages
 
-The frontend is being rewritten with Next.js, React and Tailwind CSS, on the branch `epic/new-frontend`. That branch is
-merged into master after each phase, so every phase must be ready for production.
+The pages use Next.js, React and Tailwind CSS. They are in `frontend/`.
 
 - Next.js only runs during the build. `output: "export"` writes plain files, which `web/pages.py` sends. There is no
   Node.js in the Docker image, so server actions, middleware and dynamic routes don't work.
-- A page keeps the address of the old one. Its handler has `@switchable`, which sends the new page or continues with the
-  old template. IDs stay in the query, like `authorPage?AuthorID=...`.
-- The new version is the default. `OLD_PAGES` in config.ini has the pages that an admin set back, and the cookie
-  `bookbag_pages` what someone chose for themselves. Without the built files everyone gets the old page.
+- The address of a page is the name of its handler. IDs stay in the query, like `authorPage?AuthorID=...`, and a page that
+  replaces another keeps its address or leads there from `webServe.py`, because people have bookmarks.
+- Without the built files, `web/errors.py` says how to build them.
 - All links and requests are relative, because Bookbag can run under `HTTP_ROOT`. Use `<a>` and not `next/link`, because
-  the server decides which version to show.
-- The new pages must work next to the old ones: link to the handler, whether it has a new version or not. An old page
-  about the settings belongs in the list in `lib/settings.ts`, and anything else in `mainMenu()` in `lib/menu.ts`.
+  the server decides who may open a page.
 
-To add a page: make `frontend/app/<handler>/page.tsx`, add the handler to `PAGES` in `web/pages.py` and put `@switchable`
-under its `@cherrypy.expose`. Put its data in `web/data.py`, or in a class of its own like `BookHandlers` in
-`web/book_data.py`, with a name that starts with `data`, and list that in `web/access.py`. Anything that changes something needs `@changes`. Add the page to `browser_tests/test_new_pages.py` or another file there, and
-to `HAVE_NEW_VERSION` in `test_pages.py`.
+To add a page: make `frontend/app/<handler>/page.tsx`, add its name to `PAGES` in `web/pages.py`, and list it in `web/access.py` and in
+`mainMenu()` in `lib/menu.ts` or the list in `lib/settings.ts`. Put its data in `web/data.py`, or in a class of its own like `BookHandlers` in
+`web/book_data.py`, with a name that starts with `data`, and list that in `web/access.py`. Anything that changes something needs `@changes`. Add the page to `browser_tests/test_new_pages.py` or another file there.
 
-`book`, `editBook`, `seriesMembers`, `bookSearches`, `bookRequests`, `readingList`, `maintenance` and `askAccess` have no old version, so they stay out of `PAGES`.
-`search` and `searchForAuthor` are the same new page. Lists of books use `components/book-list.tsx`, with `useBookRows()` for getting and selecting them.
+`search` and `searchForAuthor` are the same page. Lists of books use `components/book-list.tsx`, with `useBookRows()` for getting and selecting them.
 
 The tabs of Activity are pages of their own, each in `ActivityShell`. A list there is a `Grid`, which is a table on a
 wide screen and cards on a phone, with `useParts()` for getting its rows and `selection` for ticking them. `UserBlacklisted` is the only reason in the table
 `blacklist` that always blocks a release, and only for one book. The settings can switch off the others.
 
-`shutdown` and `restart` open Maintenance, which asks first. The Docker image sets `BOOKBAG_SUPERVISED=1`, because s6 starts
+`/shutdown` and `/restart` open Maintenance, which asks first. The Docker image sets `BOOKBAG_SUPERVISED=1`, because s6 starts
 Bookbag again when it ends. Without it, a restart starts the next copy itself. A lookup can start later with
 `enqueue(delay=...)`, so that a click by mistake can be undone.
 
@@ -583,7 +541,7 @@ The pages in `ENTRY` in `web/pages.py` open before someone signs in. `home` lead
 users, and `to` is the page that someone wanted. Their handlers are in `PUBLIC` in `web/access.py`, so they must not say
 whether an account exists, and anything that someone can guess needs a limit. The later steps of the setup use the handlers of
 the settings. A page shows a form only after it runs, because what a password manager fills in before that gets lost.
-`dbupdate.html` is what everyone sees during an upgrade, and stays when the old pages go.
+`upgrading()` in `web/errors.py` is what everyone sees during an upgrade.
 
 Lists use `components/list.tsx`, and keep their filters in the address with `useAddress()`. The server filters, sorts and
 sends one part at a time, because a library can have 45,000 books. A search that someone asks for goes through
@@ -624,10 +582,10 @@ perm_admin  = 65535      # Full access
 
 `web/access.py` checks every request before the handler runs. A handler in `WebInterface` that is not listed there needs
 an admin. When you add one that others may use, add it to the list for its permission, and use the permission that the
-button or page has in the templates. API commands work the same way: a command that is not in `API_PERMISSIONS` needs
+button or page has in `frontend/`. API commands work the same way: a command that is not in `API_PERMISSIONS` needs
 the key of an admin.
 
-`ALSO` there names handlers that need a second permission, and `need()` is for one where only some actions do.
+`ALSO` there names handlers that need a second permission.
 
 Handlers that manage accounts also have `@admin_only`. Never log a password reset token, or show it to
 anyone but an admin.
@@ -951,7 +909,7 @@ and `importer.addAuthorToDB()` or `importer.import_book()` to add something thro
 1. Create parser in `torrentparser.py` or `directparser.py`
 2. Add provider config in `__init__.py` CONFIG_DEFINITIONS
 3. Add toggle in `providers.py` test_provider()
-4. Add UI controls in `data/interfaces/bookstrap/config.html`
+4. Add it to the sites in `web/search_providers.py`, which the page for search providers shows
 
 ### Adding a Notification Service
 1. Create module in `bookbagofholding/notifiers/`
@@ -970,10 +928,10 @@ Unit tests are located in `bookbagofholding/unittests/`
 python -m pytest bookbagofholding/unittests/
 ```
 
-`npm test` in `frontend/` tests parts of the new pages, and `npm run build` checks their types.
+`npm test` in `frontend/` tests parts of the pages, and `npm run build` checks their types.
 
 Browser tests are in `browser_tests/`. They start the application without internet access, add a few books, and open
-every page. Add new pages to the lists in `test_pages.py`. Set `BROWSER_PATH` to use a browser that is already installed.
+every page. Set `BROWSER_PATH` to use a browser that is already installed.
 `scripts/test_docker_image.sh` checks that a Docker image starts. Pull requests, and pushes to master and to
 `epic/**` branches, run all of these. Only master and version tags publish a Docker image.
 

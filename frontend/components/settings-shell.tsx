@@ -74,11 +74,10 @@ function Sections({ current, large }: { current: string; large?: boolean }) {
 }
 
 /** The list of sections and the search around every page of the settings. On a phone the list is a page of its own */
-export function SettingsShell({ section, text, page, actions, children }: {
+export function SettingsShell({ section, text, actions, children }: {
   /** Its name in the list, or empty for the list itself */
   section: string;
   text?: ReactNode;
-  page?: string;
   actions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -115,7 +114,7 @@ export function SettingsShell({ section, text, page, actions, children }: {
     </>
   );
   return (
-    <Shell current={current} title={together ? "Settings" : section} page={page}
+    <Shell current={current} title={together ? "Settings" : section}
       back={!together && inside ? { href: "config", label: "Settings" } : undefined}
       actions={together ? mayChange && <FilterBox label="Find a setting" text={search} onChange={setSearch} /> : actions && <div className="flex flex-wrap gap-2">{actions}</div>}>
       {together && search.trim() ? <Results text={search} />
