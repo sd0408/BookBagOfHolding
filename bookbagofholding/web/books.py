@@ -124,7 +124,7 @@ def _reading(user):
     return {'toread': getList(row['ToRead']), 'read': getList(row['HaveRead'])} if row else {'toread': [], 'read': []}
 
 
-def _like(word):
+def like(word):
     return '%' + re.sub(r'([\\%_])', r'\\\1', word) + '%'
 
 
@@ -133,7 +133,7 @@ def _words(q):
     for word in q.split()[:10]:
         where.append("(ifnull(BookName, '') || ' ' || ifnull(BookSub, '') || ' ' || AuthorName || ' ' || "
                      "ifnull(SeriesDisplay, '') || ' ' || ifnull(BookIsbn, '')) LIKE ? ESCAPE '\\'")
-        args.append(_like(word))
+        args.append(like(word))
     return where, args
 
 
@@ -143,7 +143,7 @@ def find_in_library(user, q):
     myDB = connect()
     source, args = _filters(kinds, user, q=q)
     have = ' OR '.join("ifnull(books.%s, '') IN ('Open', 'Have')" % kind.status for kind in kinds)
-    start = _like(q)[1:]
+    start = like(q)[1:]
     rows = myDB.select('SELECT ' + COLUMNS % _added(kinds) + source + " ORDER BY ifnull(BookName, '') LIKE ? ESCAPE '\\' "
                        'DESC, (%s) DESC, title_key(BookName), BookID LIMIT %s' % (have, SUGGESTED_BOOKS), args + [start])
     names = q.split()[:10]
@@ -151,7 +151,7 @@ def find_in_library(user, q):
         "SELECT AuthorID, AuthorName, AuthorImg, UnignoredBooks FROM authors WHERE Status != 'Ignored' AND %s "
         "ORDER BY AuthorName LIKE ? ESCAPE '\\' DESC, HaveBooks DESC, AuthorName LIMIT %s"
         % (' AND '.join(["AuthorName LIKE ? ESCAPE '\\'"] * len(names)), SUGGESTED_AUTHORS),
-        [_like(name) for name in names] + [start])
+        [like(name) for name in names] + [start])
     return {'books': [_summary(row, kinds) for row in rows],
             'total': myDB.match('SELECT count(*) AS n' + source, args)['n'],
             'authors': [{'id': row['AuthorID'], 'name': row['AuthorName'], 'image': portrait(row['AuthorImg']),
@@ -388,7 +388,7 @@ def _rows(bookids):
     return [row for row in rows if row]
 
 
-def _on_its_way(myDB, row, kind):
+def on_its_way(myDB, row, kind):
     """ The status can still be Snatched after a download went away """
     return row[kind.status] == 'Snatched' and bool(myDB.match(
         "SELECT BookID FROM wanted WHERE BookID=? AND AuxInfo=? AND Status='Snatched'", (row['BookID'], kind.library)))
@@ -405,7 +405,7 @@ def set_state(user, bookids, kinds, state):
     for row in _rows(bookids):
         for kind in kinds:
             old = STATE_OF.get(row[kind.status], 'skipped')
-            if old in ('have', state) or _on_its_way(myDB, row, kind):
+            if old in ('have', state) or on_its_way(myDB, row, kind):
                 continue
             values = {kind.status: status}
             if state == 'wanted' and user['UserName'] not in (row[kind.requester] or ''):
@@ -418,15 +418,21 @@ def set_state(user, bookids, kinds, state):
     return changed
 
 
+def cancel_download(download):
+    """ Stops one download and forgets it. Returns whether the download app did it too """
+    worked = True
+    if download['Source'] and download['DownloadID']:
+        worked = delete_task(download['Source'], download['DownloadID'], True)
+    DBConnection().action('DELETE FROM wanted WHERE rowid=?', (download['id'],))
+    logger.info('Cancelled the download of %s' % download['NZBtitle'])
+    return worked
+
+
 def cancel_downloads(row, kind):
     """ Stops the downloads of a book, so that set_state can change it """
-    myDB = DBConnection()
-    for download in myDB.select("SELECT rowid AS id, NZBtitle, Source, DownloadID FROM wanted WHERE BookID=? AND AuxInfo=? "
-                                "AND Status='Snatched'", (row['BookID'], kind.library)):
-        if download['Source'] and download['DownloadID']:
-            delete_task(download['Source'], download['DownloadID'], True)
-        myDB.action('DELETE FROM wanted WHERE rowid=?', (download['id'],))
-        logger.info('Cancelled the download of %s' % download['NZBtitle'])
+    for download in DBConnection().select("SELECT rowid AS id, * FROM wanted WHERE BookID=? AND AuxInfo=? AND "
+                                          "Status='Snatched'", (row['BookID'], kind.library)):
+        cancel_download(download)
 
 
 def get_books(user, bookids, kinds, search):
@@ -453,7 +459,7 @@ def _folder_is_only_for(path, kind, bookid):
         return False
     others = DBConnection().select('SELECT BookFile, AudioFile FROM books WHERE BookID != ? AND '
                                    "(BookFile LIKE ? ESCAPE '\\' OR AudioFile LIKE ? ESCAPE '\\')",
-                                   [bookid] + [_like(os.path.basename(folder))] * 2)
+                                   [bookid] + [like(os.path.basename(folder))] * 2)
     return not any(name and os.path.realpath(os.path.dirname(name)) == folder for row in others for name in row)
 
 

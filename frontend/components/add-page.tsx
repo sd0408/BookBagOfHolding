@@ -301,7 +301,7 @@ function CsvFile({ session }: { session: Session }) {
       load.reset();
       toast({
         text: [wanted && `${plural(wanted, "book")} went on the Wanted list.`, waiting && `${plural(waiting, "book")} must be looked up first.`].filter(Boolean).join(" ") || "There was nothing to do.",
-        link: waiting ? { href: "metadataQueue", label: "See the lookups" } : undefined,
+        link: waiting ? { href: "metadataQueue", label: "See the queue" } : undefined,
       });
     },
   });

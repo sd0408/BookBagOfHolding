@@ -95,6 +95,10 @@ def add_library(dbfile):
                            "VALUES (?, ?, ?, 'en', '2020', '2026-01-01', 4, 'images/nocover.png', ?, ?, "
                            "'', '', '', '', '')",
                            ('book%s-%s' % (a, b), 'author%s' % a, 'Story %s of %s' % (b, a), status, status))
+        for bookid, status, result in (('book1-4', 'Failed', 'The files did not unpack'), ('book2-1', 'Processed', '/x.epub')):
+            db.execute("INSERT INTO wanted (BookID, NZBurl, NZBtitle, NZBdate, NZBprov, Status, NZBsize, AuxInfo, NZBmode, "
+                       "Source, DownloadID, DLResult) VALUES (?, ?, 'An older release', '2026-12-28 21:14:00', 'An indexer', "
+                       "?, '6.5', 'eBook', 'nzb', 'BLACKHOLE', 'x', ?)", (bookid, 'http://x/' + bookid, status, result))
     db.close()
 
 

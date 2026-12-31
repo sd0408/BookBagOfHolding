@@ -101,7 +101,7 @@ def _notices(user):
         found.append({'title': 'The Hardcover token needs a look', 'link': 'config', 'action': 'Open settings',
                       'text': reminder})
     else:
-        found += [{'title': 'A book source is paused', 'link': 'metadataQueue', 'action': 'See lookups', 'text': text}
+        found += [{'title': 'A book source is paused', 'link': 'metadataQueue', 'action': 'See the queue', 'text': text}
                   for text in sources.notices()]
     now = time.time()
     # Google Books is in this list too, but sources.notices() already has it
@@ -136,6 +136,7 @@ class DataHandlers:
             'review': sum(_waiting_counts(user).values()),
             'requests': asked.count_open(user) if perms & (Permission.STATUS | Permission.MANAGE_BOOKS) else 0,
             'downloads': _count("wanted WHERE Status='Snatched'") if perms & Permission.HISTORY else 0,
+            'lookups': metadata_jobs.count_unfinished(),
         }
 
     @cherrypy.expose

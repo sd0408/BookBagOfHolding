@@ -43,7 +43,7 @@ FORM = {'username': 'admin', 'password': 'password1', 'password2': 'password1', 
 @pytest.fixture
 def web(google):
     self = WebInterface()
-    bookbagofholding.CONFIG['AUTH_METHOD'] = 'Forms'
+    bookbagofholding.CONFIG.update({'AUTH_METHOD': 'Forms', 'OLD_PAGES': 'metadataQueue'})
     user = {'UserID': 'u1', 'UserName': 'u1', 'Name': 'u1', 'Perms': 65535, 'Role': 'admin'}
     with patch('cherrypy.request') as request, patch('cherrypy.response') as response, \
             patch('bookbagofholding.web.auth.get_session_from_cookie', return_value='s1'), \

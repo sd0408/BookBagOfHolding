@@ -1298,7 +1298,7 @@ class TestMetadataQueuePages:
         from bookbagofholding import dbupgrade
         from bookbagofholding.webServe import WebInterface
         api_config.update({'AUTH_METHOD': 'Forms', 'GB_API': 'test-key', 'AUTHOR_IMG': 1, 'BOOK_IMG': 1,
-                           'OLD_PAGES': 'authors, authorPage, bulkAddAuthors, search, searchForAuthor'})
+                           'OLD_PAGES': 'authors, authorPage, bulkAddAuthors, search, searchForAuthor, metadataQueue'})
         dbupgrade.create_metadata_jobs(DBConnection())
         self.user = {'UserID': 'u1', 'UserName': 'u1', 'Name': 'u1', 'Perms': 65535, 'Role': 'admin'}
         with patch('cherrypy.request') as request, patch('cherrypy.response'), \

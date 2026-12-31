@@ -317,12 +317,12 @@ Authors with a book from the last two years are updated every 30 days, and the o
 this with **Cache expire after** in Settings. An update asks Hardcover for one list, and only saves the books that
 changed.
 
-**Activity → Metadata Queue** shows every lookup that is waiting, who asked for it, why it is waiting and
+**Metadata queue** in the menu shows every lookup that is waiting, who asked for it, why it is waiting and
 when it will be tried next. Everyone who is signed in can see it, and admins can retry, cancel or move
 lookups to the front. The add-author, bulk-add and search pages say so when Google Books is paused, the
 bulk-add page estimates how long a list will take, and author pages say if their books haven't loaded.
 
-Admins can end a hold early with **Try again now**, on the Metadata Queue and Library Update pages. Use it after you
+Admins can end a hold early with **Try again now**, on the Metadata queue and Library Update pages. Use it after you
 change to a plan with a higher limit, for example. If the source still refuses, the hold comes back. The
 **Blocked Providers** button at the bottom of the Providers tab in Settings does the same, and also covers the
 download providers.
@@ -385,14 +385,15 @@ The web interface provides full control over BookBagOfHolding:
 | **Magazines** | Manage magazine subscriptions |
 | **Series** | The books of a series in their order. The page of an author and of a book link to it |
 | **Wanted** | Books that Bookbag searches for, with the result of the last search |
-| **History** | Download history |
+| **Activity** | Running downloads, what friends asked for, the download history and blocked releases |
+| **Metadata queue** | Authors and books that wait for the book sources |
 | **Config** | All settings |
 
 #### New and Old Pages
 
 The web interface is being rebuilt, a few pages at a time. A page changes to its new version for everyone when you
-install the release that has it. So far those are **Home**, **Books**, **Authors**
-**Wanted**, **Search**, **Requests** and **Reading list**, with the pages of a single book, author and series.
+install the release that has it. So far those are **Home**, **Books**, **Authors**,
+**Wanted**, **Search**, **Activity**, **Metadata queue** and **Reading list**, with the pages of a single book, author and series.
 The menu leads to the old pages for everything else.
 
 - To see the old version of a page, use the link at the bottom of it. This only changes that page, in that browser.
@@ -426,9 +427,20 @@ Friends have a **Request** button where others have **Get**. A request needs no 
 starts looking at once.
 
 - **My requests** shows a friend what happened to each book, and can cancel a request until the download starts
-- **Requests** shows admins and managers what friends asked for. **Stop** ends a request for everyone who asked for that
+- **Activity → Requests** shows admins and managers what friends asked for. **Stop** ends a request for everyone who asked for that
   book, and cancels its download. The friend sees that it was stopped, and can ask again
 - If a friend cancels a request, the book stays on the Wanted list when somebody else wants it too
+
+#### Downloads and Their History
+**Activity** has a tab for each of these. Admins and managers can use them:
+
+- **Downloading** shows how far each download is. When you cancel one, choose if Bookbag looks for another release, keeps
+  the book on the Wanted list, or stops looking for it
+- **History** shows what was downloaded and why something failed. **Try another** blocks the release for that book and looks
+  for a different one, in one step. A finished download has **This is the wrong book** under **Details**, which does the same
+  and leaves the files where they are
+- **Clear history** can keep the finished, the failed or the unfinished downloads. Unfinished ones are cancelled
+- **Blocked** shows the releases that Bookbag doesn't take again, and for which book. **Allow again** removes one
 
 #### Reading List
 Every book has the buttons **Add to reading list** and **Mark as read**. Your own list is under **Reading list**, in the

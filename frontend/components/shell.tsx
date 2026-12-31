@@ -35,7 +35,7 @@ function Rail({ session, current }: { session?: Session; current: string }) {
   return (
     <nav
       aria-label="Main"
-      className="sticky top-0 hidden h-dvh w-52 flex-none flex-col gap-1 overflow-y-auto bg-rail px-3 py-5 lg:flex"
+      className="sticky top-0 hidden h-dvh w-64 flex-none flex-col gap-1 overflow-y-auto bg-rail px-3 py-5 lg:flex"
     >
       <a href="home" className="flex items-center gap-2.5 px-2 pb-4 font-display text-[17px] leading-tight font-bold text-white">
         <img src="images/ll128.png" alt="" width={36} height={36} />

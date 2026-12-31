@@ -35,7 +35,7 @@ PUBLIC = {
 SIGNED_IN = {
     'profile', 'user_update', 'generateUserApiKey', 'revokeUserApiKey', 'revokeSession', 'revokeAllSessions',
     'metadataQueue', 'getMetadataQueue', 'user_contact',
-    'dataSession', 'dataHome', 'switchPage',
+    'dataSession', 'dataHome', 'switchPage', 'dataLookups',
 }
 
 # Users who have at least one of these permissions
@@ -58,7 +58,8 @@ PERMISSIONS = {
         'deletehistory', 'clearhistory', 'cleardownloads', 'deleteBlocklistItem', 'clearBlocklist',
         'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile', 'dataGetBooks',
         'dataSetBooks', 'dataGetAuthors', 'dataGetSeries', 'dataAddBook', 'dataImportCsv',
-        'dataStopRequest'},
+        'dataStopRequest', 'dataCancelDownload', 'dataRetryDownload', 'dataDeleteHistory', 'dataClearHistory',
+        'dataUnblock'},
     Permission.FORCE: {
         'markAuthors', 'setAuthor', 'pauseAuthor', 'wantAuthor', 'resumeAuthor', 'ignoreAuthor', 'removeAuthor',
         'refreshAuthor', 'forceUpdate', 'forceProcess', 'forceSearch', 'forceWish', 'libraryScan', 'libraryScanAuthor',
@@ -68,7 +69,7 @@ PERMISSIONS = {
                       'dataSaveAuthor', 'dataSetPortrait'},
     Permission.HISTORY: {
         'history', 'getHistory', 'dlinfo', 'showdownloads', 'activeDownloads', 'getActiveDownloads', 'blocklist',
-        'getBlocklist', 'dataDownloads'},
+        'getBlocklist', 'dataDownloads', 'dataRunning', 'dataProgress', 'dataHistory', 'dataBlocked'},
     Permission.MANAGE_BOOKS: {'manage', 'unmatchedFiles', 'getUnmatchedFiles', 'searchBooksForMatch',
                               'dataWanted'},
     Permission.LOGS: {'logs', 'getLog', 'clearLog', 'saveLog', 'toggleLog'},
@@ -83,7 +84,8 @@ PERMISSIONS = {
 ALSO = {
     Permission.HISTORY: {
         'cancelDownload', 'cancelAllDownloads', 'markhistory', 'deletehistory', 'clearhistory', 'cleardownloads',
-        'deleteBlocklistItem', 'clearBlocklist'},
+        'deleteBlocklistItem', 'clearBlocklist', 'dataCancelDownload', 'dataRetryDownload', 'dataDeleteHistory',
+        'dataClearHistory', 'dataUnblock'},
     Permission.MANAGE_BOOKS: {'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile', 'dataSetBooks'},
 }
 

@@ -360,7 +360,7 @@ def test_edit_and_remove_an_author(server, new_page):
 
 # SEARCH AND REQUESTS ##############################################
 
-SEARCH_PAGES = {'searchForAuthor': 'Add books and authors', 'search?name=Story 1': 'Search', 'bookRequests': 'Requests',
+SEARCH_PAGES = {'searchForAuthor': 'Add books and authors', 'search?name=Story 1': 'Search', 'bookRequests': 'Activity',
                 'readingList': 'Reading list'}
 FOUND = [{'id': 'hc:1', 'known': False, 'title': 'Sabriel', 'subtitle': '', 'author': 'Garth Nix', 'authorId': '',
           'released': '1995', 'cover': '', 'states': {}},
@@ -485,3 +485,94 @@ def test_reading_list(server, friend):
     page.get_by_role('button', name=re.compile('^Read ?1$')).click()
     page.get_by_role('button', name='Read again: Story 1 of 1').wait_for()
     assert page.problems == []
+
+
+# ACTIVITY #########################################################
+
+ACTIVITY_PAGES = ('activeDownloads', 'history', 'blocklist')
+
+
+@pytest.mark.parametrize('size', SIZES)
+@pytest.mark.parametrize('name', ACTIVITY_PAGES)
+def test_activity_pages(server, new_page, name, size):
+    page = new_page
+    page.set_viewport_size(dict(zip(('width', 'height'), SIZES[size])))
+    page.goto(server + name)
+    expect(page.locator('h1')).to_have_text('Activity')
+    tabs = page.get_by_role('navigation', name='Activity')
+    expect(tabs.get_by_role('link')).to_have_count(4)
+    expect(tabs.locator('[aria-current]')).to_be_in_viewport(ratio=0.9)
+    expect(page.locator('[aria-label=Loading]')).to_have_count(0)
+    too_wide = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+    assert too_wide <= 0, 'the page scrolls sideways'
+    assert page.problems == []
+
+
+def test_try_another_release(server, new_page):
+    """ From a failed download to another one that runs, which is then cancelled """
+    page = new_page
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.goto(server + 'history?result=failed')
+    page.get_by_role('button', name='Details of Story 4 of 1').click()
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_text('The files did not unpack').wait_for()
+    dialog.get_by_role('button', name='Try another release').click()
+    page.get_by_text('Looking for another release of Story 4 of 1.').wait_for()
+
+    tabs = page.get_by_role('navigation', name='Activity')
+    tabs.get_by_role('link', name='Blocked').click()
+    row = page.locator('tr', has_text='An older release')
+    row.get_by_text('Only the eBook of').wait_for()
+    row.get_by_role('button', name='Allow An older release again').click()
+    expect(row).to_have_count(0)
+
+    tabs.get_by_role('link', name='Downloading').click()
+    row = page.locator('tr', has_text='Story 4 of 1')
+    expect(row).to_contain_text('Blackhole folder', timeout=30000)
+    row.get_by_role('button', name='Cancel').click()
+    dialog.get_by_text('Stop looking for the book').click()
+    dialog.get_by_role('button', name='Cancel download').click()
+    expect(row).to_have_count(0)
+    page.goto(server + 'book?BookID=book1-4')
+    expect(page.get_by_role('region', name='eBook')).to_contain_text('Skipped')
+    assert page.problems == []
+
+
+def test_the_wrong_book_and_clear(server, new_page):
+    page = new_page
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.goto(server + 'history')
+    page.get_by_role('button', name='Details of Story 1 of 2').click()
+    page.get_by_role('dialog').get_by_role('button', name='This is the wrong book').click()
+    page.get_by_text('Looking for another release of Story 1 of 2.').wait_for()
+    page.goto(server + 'book?BookID=book2-1')
+    expect(page.get_by_role('region', name='eBook')).to_contain_text(re.compile('Wanted|Downloading'))
+    page.goto(server + 'history?result=failed')
+    page.get_by_role('button', name='Clear history').click()
+    page.get_by_role('dialog').get_by_role('button', name='Clear history').click()
+    page.get_by_text('No download matches.').wait_for()
+    assert page.problems == []
+
+
+def test_lookups(server, new_page, friend):
+    """ Everyone can look, and only an admin can change something """
+    page = new_page
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.goto(server + 'metadataQueue?show=all')
+    page.locator('tbody tr', has_text='Sabriel').first.wait_for()
+    row = page.locator('tbody tr', has_text='Sabriel').first
+    if row.get_by_role('button', name='Cancel').count():
+        row.get_by_role('button', name='Cancel').click()
+        row.get_by_text('Cancelled').wait_for()
+    row.get_by_role('button', name='Try again').click()
+    page.get_by_text('Bookbag tries it again.').wait_for()
+
+    friend.set_viewport_size({'width': 1360, 'height': 900})
+    friend.goto(server + 'home')
+    friend.get_by_role('link', name='Metadata queue').click()
+    expect(friend.locator('h1')).to_have_text('Metadata queue')
+    expect(friend.locator('[aria-label=Loading]')).to_have_count(0)
+    friend.get_by_label('Show', exact=True).select_option('all')
+    friend.get_by_text('Sabriel').first.wait_for()
+    expect(friend.get_by_role('button', name=re.compile('Try again|Cancel'))).to_have_count(0)
+    assert page.problems == [] and friend.problems == []

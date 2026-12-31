@@ -61,7 +61,7 @@ def list_authors(user, view='following', q='', letter='', sort='name', direction
     where, args = [VIEWS.get(view, VIEWS['all'])], []
     for word in q.split()[:10]:
         where.append("AuthorName LIKE ? ESCAPE '\\'")
-        args.append(books._like(word))
+        args.append(books.like(word))
     if letter == '#':
         where.append("NOT substr(Name, 1, 1) BETWEEN 'a' AND 'z'")
     elif letter:

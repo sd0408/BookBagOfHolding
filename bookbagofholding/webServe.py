@@ -44,8 +44,7 @@ from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, 
 from bookbagofholding.images import getBookCover, createMagCover
 from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, \
     search_with_error, import_book, job_message, author_notice
-from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, UNFINISHED, held, list_jobs, release, \
-    count_held
+from bookbagofholding.metadata_jobs import ACTIONS, FILTERS, PRIORITY_USER, UNFINISHED, held, list_jobs, release
 from bookbagofholding.librarysync import LibraryScan
 from bookbagofholding.metadata import cleanup, google, hardcover, identity, migrate, openlibrary, sources
 from bookbagofholding.manualbook import searchItem
@@ -57,7 +56,9 @@ from bookbagofholding.rssfeed import genFeed
 from bookbagofholding.opds import OPDS
 from bookbagofholding.bookrename import nameVars
 from bookbagofholding.deluge_client import DelugeRPCClient
+from bookbagofholding.web import activity
 from bookbagofholding.web.access import failed_logins, need
+from bookbagofholding.web.activity_data import ActivityHandlers
 from bookbagofholding.web.auth import Permission
 from bookbagofholding.web.author_data import AuthorHandlers
 from bookbagofholding.web.book_data import BookHandlers
@@ -218,7 +219,7 @@ def admin_only(handler):
 
 
 # noinspection PyProtectedMember
-class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers):
+class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, ActivityHandlers):
     # Checks who is calling before any handler runs. See web/access.py for who may use what
     _cp_config = {'tools.access.on': True}
 
@@ -1660,6 +1661,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers):
     # METADATA QUEUE ####################################################
 
     @cherrypy.expose
+    @switchable
     def metadataQueue(self):
         """Serve the page that shows what is waiting for Google Books."""
         return serve_template(templatename="metadataqueue.html", title="Metadata Queue",
@@ -1674,12 +1676,8 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers):
             return {'jobs': [], 'total': 0, 'held': ''}
         jobs, total = list_jobs(show if show in FILTERS else 'unfinished', search, max(0, check_int(start, 0)),
                                 self.QUEUE_PAGE)
-        notices = ' '.join(sources.notices())
-        later = count_held()
-        message = notices or held()
-        if later and not message:  # the source is available again, but these don't know that
-            message = '%s lookup%s waiting until later.' % (later, ' is' if later == 1 else 's are')
-        return {'jobs': jobs, 'total': total, 'held': message, 'can_retry': bool(notices or later),
+        message, can_retry = activity.hold()
+        return {'jobs': jobs, 'total': total, 'held': message, 'can_retry': can_retry,
                 'page': self.QUEUE_PAGE}
 
     QUEUE_PAGE = 50
@@ -3482,6 +3480,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers):
     # HISTORY ###########################################################
 
     @cherrypy.expose
+    @switchable
     def history(self):
         return serve_template(templatename="history.html", title="History", history=[])
 
@@ -3689,6 +3688,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers):
 
     # ACTIVE DOWNLOADS PAGE
     @cherrypy.expose
+    @switchable
     def activeDownloads(self):
         return serve_template(templatename="activedownloads.html", title="Active Downloads")
 
@@ -3874,6 +3874,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers):
 
     # noinspection PyUnusedLocal
     @cherrypy.expose
+    @switchable
     def blocklist(self):
         return serve_template(templatename="blocklist.html", title="Blocklist", blocklist=[])
 
