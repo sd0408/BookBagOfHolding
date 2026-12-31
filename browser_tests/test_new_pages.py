@@ -489,7 +489,7 @@ def test_reading_list(server, friend):
 
 # ACTIVITY #########################################################
 
-ACTIVITY_PAGES = ('activeDownloads', 'history', 'blocklist', 'metadataQueue')
+ACTIVITY_PAGES = ('activeDownloads', 'history', 'blocklist')
 
 
 @pytest.mark.parametrize('size', SIZES)
@@ -500,7 +500,7 @@ def test_activity_pages(server, new_page, name, size):
     page.goto(server + name)
     expect(page.locator('h1')).to_have_text('Activity')
     tabs = page.get_by_role('navigation', name='Activity')
-    expect(tabs.get_by_role('link')).to_have_count(5)
+    expect(tabs.get_by_role('link')).to_have_count(4)
     expect(tabs.locator('[aria-current]')).to_be_in_viewport(ratio=0.9)
     expect(page.locator('[aria-label=Loading]')).to_have_count(0)
     too_wide = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
@@ -567,8 +567,12 @@ def test_lookups(server, new_page, friend):
     row.get_by_role('button', name='Try again').click()
     page.get_by_text('Bookbag tries it again.').wait_for()
 
-    friend.goto(server + 'metadataQueue?show=all')
-    expect(friend.locator('h1')).to_have_text('Lookups')
+    friend.set_viewport_size({'width': 1360, 'height': 900})
+    friend.goto(server + 'home')
+    friend.get_by_role('link', name='Metadata queue').click()
+    expect(friend.locator('h1')).to_have_text('Metadata queue')
+    expect(friend.locator('[aria-label=Loading]')).to_have_count(0)
+    friend.get_by_label('Show', exact=True).select_option('all')
     friend.get_by_text('Sabriel').first.wait_for()
     expect(friend.get_by_role('button', name=re.compile('Try again|Cancel'))).to_have_count(0)
     assert page.problems == [] and friend.problems == []

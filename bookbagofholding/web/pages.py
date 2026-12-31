@@ -38,7 +38,7 @@ PAGES = {
     'activeDownloads': 'Activity, downloading',
     'history': 'Activity, history',
     'blocklist': 'Activity, blocked releases',
-    'metadataQueue': 'Activity, lookups',
+    'metadataQueue': 'Metadata queue',
 }
 
 OLD, NEW = 'old', 'new'

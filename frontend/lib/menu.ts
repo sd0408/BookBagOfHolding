@@ -21,6 +21,8 @@ export function mainMenu(session: Session): MenuItem[] {
     session.accounts && can(session, "status") && (isFriend(session) || !can(session, "history")) && {
       name: isFriend(session) ? "My requests" : "Requests", href: "bookRequests", icon: "users", count: session.requests },
     session.accounts && isFriend(session) && { name: "Reading list", href: "readingList", icon: "check" },
+    // what waits for the book sources, which everyone may see
+    { name: "Metadata queue", href: "metadataQueue", icon: "rows", count: session.lookups },
     can(session, "manage_books") && {
       name: "Review",
       href: session.admin ? "bookMatches" : "unmatchedFiles",
@@ -36,7 +38,6 @@ export function mainMenu(session: Session): MenuItem[] {
 export function otherPages(session: Session): MenuItem[] {
   const menu: (MenuItem | false)[] = [
     can(session, "manage_books") && session.admin && { name: "Unmatched files", href: "unmatchedFiles", icon: "folder" },
-    !can(session, "history") && { name: "Lookups", href: "metadataQueue", icon: "rows" },
     can(session, "logs") && { name: "Logs", href: "logs", icon: "log" },
     session.admin && { name: "Library update", href: "libraryUpdate", icon: "refresh" },
     session.admin && session.accounts && { name: "Users", href: "userAdmin", icon: "users" },
@@ -53,6 +54,5 @@ export function activityTabs(session: Session): { name: string; href: string; co
     ...(session.accounts && can(session, "status") && !isFriend(session) ? [{ name: "Requests", href: "bookRequests", count: session.requests }] : []),
     { name: "History", href: "history" },
     { name: "Blocked", href: "blocklist" },
-    { name: "Lookups", href: "metadataQueue", count: session.lookups },
   ];
 }

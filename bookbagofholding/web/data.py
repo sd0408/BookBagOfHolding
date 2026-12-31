@@ -101,7 +101,7 @@ def _notices(user):
         found.append({'title': 'The Hardcover token needs a look', 'link': 'config', 'action': 'Open settings',
                       'text': reminder})
     else:
-        found += [{'title': 'A book source is paused', 'link': 'metadataQueue', 'action': 'See lookups', 'text': text}
+        found += [{'title': 'A book source is paused', 'link': 'metadataQueue', 'action': 'See the queue', 'text': text}
                   for text in sources.notices()]
     now = time.time()
     # Google Books is in this list too, but sources.notices() already has it

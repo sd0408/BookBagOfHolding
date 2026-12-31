@@ -21,16 +21,16 @@ const names = (items: { name: string }[]) => items.map((item) => item.name);
 
 test("an admin sees every entry", () => {
   const admin = session({ admin: true, review: 5 });
-  expect(names(mainMenu(admin))).toEqual(["Home", "Books", "Authors", "Wanted", "Activity", "Review", "Settings"]);
+  expect(names(mainMenu(admin))).toEqual(["Home", "Books", "Authors", "Wanted", "Activity", "Metadata queue", "Review", "Settings"]);
   expect(mainMenu(admin).find((item) => item.name === "Review")?.count).toBe(5);
   expect(names(otherPages(admin))).toContain("New pages");
 });
 
 test("a friend only sees pages that open for them", () => {
   const friend = session({ permissions: ["audio", "ebook", "search", "status"] });
-  expect(names(mainMenu(friend))).toEqual(["Home", "Books", "Authors", "My requests", "Reading list"]);
-  expect(names(otherPages(friend))).toEqual(["Lookups"]);
-  expect(names(mainMenu(session({ permissions: ["ebook"] })))).toEqual(["Home", "Books", "Authors", "Reading list"]);
+  expect(names(mainMenu(friend))).toEqual(["Home", "Books", "Authors", "My requests", "Reading list", "Metadata queue"]);
+  expect(otherPages(friend)).toEqual([]);
+  expect(names(mainMenu(session({ permissions: ["ebook"] })))).toEqual(["Home", "Books", "Authors", "Reading list", "Metadata queue"]);
 });
 
 test("a manager gets the review page that managers may open", () => {
@@ -41,8 +41,8 @@ test("a manager gets the review page that managers may open", () => {
 
 test("the parts of Activity", () => {
   const admin = session({ admin: true, lookups: 7 });
-  expect(names(activityTabs(admin))).toEqual(["Downloading", "Requests", "History", "Blocked", "Lookups"]);
-  expect(activityTabs(admin).find((tab) => tab.name === "Lookups")?.count).toBe(7);
+  expect(names(activityTabs(admin))).toEqual(["Downloading", "Requests", "History", "Blocked"]);
+  expect(mainMenu(admin).find((item) => item.name === "Metadata queue")?.count).toBe(7);
   expect(names(activityTabs(session({ admin: true, accounts: false })))).not.toContain("Requests");
   expect(activityTabs(session({ permissions: ["ebook", "status"] }))).toEqual([]);
   // without the downloads, a manager still needs a way to the requests

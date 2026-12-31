@@ -317,12 +317,12 @@ Authors with a book from the last two years are updated every 30 days, and the o
 this with **Cache expire after** in Settings. An update asks Hardcover for one list, and only saves the books that
 changed.
 
-**Activity → Lookups** shows every lookup that is waiting, who asked for it, why it is waiting and
+**Metadata queue** in the menu shows every lookup that is waiting, who asked for it, why it is waiting and
 when it will be tried next. Everyone who is signed in can see it, and admins can retry, cancel or move
 lookups to the front. The add-author, bulk-add and search pages say so when Google Books is paused, the
 bulk-add page estimates how long a list will take, and author pages say if their books haven't loaded.
 
-Admins can end a hold early with **Try again now**, on the Lookups and Library Update pages. Use it after you
+Admins can end a hold early with **Try again now**, on the Metadata queue and Library Update pages. Use it after you
 change to a plan with a higher limit, for example. If the source still refuses, the hold comes back. The
 **Blocked Providers** button at the bottom of the Providers tab in Settings does the same, and also covers the
 download providers.
@@ -385,14 +385,15 @@ The web interface provides full control over BookBagOfHolding:
 | **Magazines** | Manage magazine subscriptions |
 | **Series** | The books of a series in their order. The page of an author and of a book link to it |
 | **Wanted** | Books that Bookbag searches for, with the result of the last search |
-| **Activity** | Running downloads, what friends asked for, the download history, blocked releases and lookups |
+| **Activity** | Running downloads, what friends asked for, the download history and blocked releases |
+| **Metadata queue** | Authors and books that wait for the book sources |
 | **Config** | All settings |
 
 #### New and Old Pages
 
 The web interface is being rebuilt, a few pages at a time. A page changes to its new version for everyone when you
 install the release that has it. So far those are **Home**, **Books**, **Authors**,
-**Wanted**, **Search**, **Activity** and **Reading list**, with the pages of a single book, author and series.
+**Wanted**, **Search**, **Activity**, **Metadata queue** and **Reading list**, with the pages of a single book, author and series.
 The menu leads to the old pages for everything else.
 
 - To see the old version of a page, use the link at the bottom of it. This only changes that page, in that browser.
@@ -440,7 +441,6 @@ starts looking at once.
   and leaves the files where they are
 - **Clear history** can keep the finished, the failed or the unfinished downloads. Unfinished ones are cancelled
 - **Blocked** shows the releases that Bookbag doesn't take again, and for which book. **Allow again** removes one
-- **Lookups** shows what waits for the book sources. Friends and guests have it in the menu too
 
 #### Reading List
 Every book has the buttons **Add to reading list** and **Mark as read**. Your own list is under **Reading list**, in the
