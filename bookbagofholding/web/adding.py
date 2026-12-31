@@ -10,6 +10,7 @@ authors is in bulkadd.py. The handlers that use this are in web/author_data.py.
 
 import csv
 import io
+import re
 
 from bookbagofholding import bookrequests, csvfile, metadata_jobs
 from bookbagofholding.database import DBConnection
@@ -144,7 +145,7 @@ def read_csv(content):
     rows = []
     for line in lines[1:]:
         # Goodreads writes an isbn as ="0123456789"
-        values = {name: value.strip().strip('="').strip() for name, value in zip(headers, line)}
+        values = {name: re.sub(r'^="(.*)"$', r'\1', value.strip()).strip() for name, value in zip(headers, line)}
         if any(values.values()):
             rows.append({'title': values.get('title', ''), 'author': values.get('author', ''),
                          'isbn': values.get('isbn13') or values.get('isbn', ''), 'bookid': values.get('bookid', '')})

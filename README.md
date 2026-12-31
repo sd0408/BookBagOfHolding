@@ -249,7 +249,7 @@ files, language, ISBN and any changes that you made by hand, and gets a better d
 series. Older books that only the new source knows are added as **Skipped**, so they are never downloaded by surprise.
 
 ##### Moving an existing library to Hardcover
-**Activity → Library Update** does this for the whole library, and turns on that setting when it is finished:
+**Maintenance → Library update** does this for the whole library, and turns on that setting when it is finished:
 
 1. **Check my library** looks up all your authors, and shows which books it matched, which ones need your answer and
    which ones it didn't find. It changes nothing in your library.
@@ -263,7 +263,7 @@ more than a day for the check. The backup contains your user accounts, so keep i
 you no longer need to undo.
 
 ##### Deleting the books that were not found
-After the check or the update, the **Library Update** page links to **Library Cleanup** (admins only). It deletes the
+After the check or the update, open **Maintenance → Library cleanup** (admins only). It deletes the
 entries of books that the new source doesn't know and that you have no file of. It never deletes files.
 
 1. **Check my folders** looks in your eBook and AudioBook folders, and lists the books that were not found:
@@ -285,10 +285,10 @@ entries of books that the new source doesn't know and that you have no file of. 
 Nothing is checked or deleted if a folder is missing or can't be read, or if most of the files that BookBagOfHolding
 knows are not on the disk, for example because a drive isn't connected.
 
-If BookBagOfHolding isn't sure that a book is one you have, it doesn't add it. Admins can answer
-**Same book** or **Different book** under **Activity → Book Matches**, or in the report of the Library Update page under
-**Books to review**. The books that you have are first. **Same book** links the two, and the details are updated with the next
-update of the author. **Different book** keeps your book as it is, and adds the other one as Skipped.
+If BookBagOfHolding isn't sure that a book is one you have, it doesn't add it. Admins and managers can answer
+**Same book** or **Different books** under **Review → Possible duplicates**. The books that you have are first. **Same book**
+links the two, and the details are updated with the next update of the author. **Different books** keeps your book as it is,
+and adds the other one as Skipped. **Undo** asks the last question again, for a minute after **Different books**.
 
 #### Google Books API (Optional)
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
@@ -387,13 +387,15 @@ The web interface provides full control over BookBagOfHolding:
 | **Wanted** | Books that Bookbag searches for, with the result of the last search |
 | **Activity** | Running downloads, what friends asked for, the download history and blocked releases |
 | **Metadata queue** | Authors and books that wait for the book sources |
+| **Review** | Books that may be the same, and files that Bookbag couldn't match to a book |
+| **Maintenance** | Scans, library update and cleanup, import and export, and restarting. In the menu under **More pages** |
 | **Config** | All settings |
 
 #### New and Old Pages
 
 The web interface is being rebuilt, a few pages at a time. A page changes to its new version for everyone when you
 install the release that has it. So far those are **Home**, **Books**, **Authors**,
-**Wanted**, **Search**, **Activity**, **Metadata queue** and **Reading list**, with the pages of a single book, author and series.
+**Wanted**, **Search**, **Activity**, **Metadata queue**, **Review**, **Maintenance** and **Reading list**, with the pages of a single book, author and series.
 The menu leads to the old pages for everything else.
 
 - To see the old version of a page, use the link at the bottom of it. This only changes that page, in that browser.
@@ -441,6 +443,18 @@ starts looking at once.
   and leaves the files where they are
 - **Clear history** can keep the finished, the failed or the unfinished downloads. Unfinished ones are cancelled
 - **Blocked** shows the releases that Bookbag doesn't take again, and for which book. **Allow again** removes one
+
+#### Files Without a Book
+**Review → Files without a book** lists what a library scan found but couldn't match. **Choose the book** suggests books with a
+similar name, and searches your library. **Try all again** helps after you added authors or books. You can also ignore a
+file, or remove it from the list until the next scan. None of this changes or deletes the file.
+
+#### Maintenance
+- **Scan now** looks for new and missing files, shows how many folders are done, and can be stopped. It refuses to start if
+  the folder is missing or empty, for example because a drive isn't connected
+- **Finished downloads → Do it now** moves downloads that are ready into the library
+- **Export** makes a CSV file of the books that you have or want, which Bookbag can import again
+- **Restart or shut down** is for admins. In Docker there is only **Restart**, because the container starts Bookbag again
 
 #### Reading List
 Every book has the buttons **Add to reading list** and **Mark as read**. Your own list is under **Reading list**, in the

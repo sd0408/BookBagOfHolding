@@ -18,7 +18,9 @@
 Starts Bookbag of Holding with an empty data folder, adds a few books, and signs in with a browser.
 """
 
+import contextlib
 import os
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -70,6 +72,8 @@ class Indexer(BaseHTTPRequestHandler):
 # The titles of the test books have digits, which lowers the score of a release
 CONFIG = """[General]
 match_ratio = 60
+ebook_dir = %s
+audio_dir = %s
 [USENET]
 nzb_downloader_blackhole = 1
 nzb_blackholedir = %s
@@ -81,7 +85,7 @@ api = x
 """
 
 
-def add_library(dbfile):
+def add_library(dbfile, folder):
     """ The books have both kinds of status, so that every table has something to show """
     with sqlite3.connect(dbfile) as db:
         for a in range(AUTHORS):
@@ -99,6 +103,26 @@ def add_library(dbfile):
             db.execute("INSERT INTO wanted (BookID, NZBurl, NZBtitle, NZBdate, NZBprov, Status, NZBsize, AuxInfo, NZBmode, "
                        "Source, DownloadID, DLResult) VALUES (?, ?, 'An older release', '2026-12-28 21:14:00', 'An indexer', "
                        "?, '6.5', 'eBook', 'nzb', 'BLACKHOLE', 'x', ?)", (bookid, 'http://x/' + bookid, status, result))
+        # what the pages of Review and Maintenance are about
+        db.execute("INSERT INTO book_reviews (SourceID, BookID, AuthorID, Title, Subtitle, BookDate, Reason, Link) VALUES "
+                   "('hc:71', 'book2-3', 'author2', 'Story 3 of 2 (Restored Text)', '', '2012', 'The titles are the same.', "
+                   "'https://example.com/71'), ('hc:72', 'book2-4', 'author2', 'Story 4 of 2. A Novel', '', '2013', "
+                   "'The titles are the same up to the subtitle.', '')")
+        for number, title in ((1, 'Stry 2 of 1'), (2, 'zz9')):
+            path = os.path.join(folder, 'unsorted', '%s.epub' % title)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w') as file:
+                file.write('x' * 1500)
+            db.execute("INSERT INTO unmatchedfiles (FileID, FilePath, FileName, FileSize, LibraryType, ExtractedAuthor, "
+                       "ExtractedTitle, Status, DateAdded, ScanCount) VALUES (?, ?, ?, 1500, 'eBook', ?, ?, 'Unmatched', "
+                       "'2026-12-28 10:00:00', 1)", ('file%s' % number, path, title + '.epub',
+                                                     'Number1' if number == 1 else '', title if number == 1 else ''))
+        db.execute("INSERT OR REPLACE INTO library_update (ID, Step, Paused, Source, Backup, Started, Finished) "
+                   "VALUES (1, 'checked', 0, 'hardcover', '', 1, 2)")
+        for bookid, outcome, title in (('book0-0', 'matched', 'Story 0 of 0'), ('book0-2', 'unmatched', ''),
+                                       ('book0-4', 'unmatched', ''), ('book0-3', 'unmatched', '')):
+            db.execute("INSERT INTO library_check_books (BookID, AuthorID, Outcome, SourceID, SourceTitle) VALUES "
+                       "(?, 'author0', ?, '', ?)", (bookid, outcome, title))
     db.close()
 
 
@@ -115,12 +139,15 @@ def server(tmp_path_factory):
     indexer = ThreadingHTTPServer(('127.0.0.1', 0), Indexer)
     threading.Thread(target=indexer.serve_forever, daemon=True).start()
     (datadir / 'nzb').mkdir()
-    (datadir / 'config.ini').write_text(CONFIG % (datadir / 'nzb', indexer.server_port))
+    (datadir / 'ebooks').mkdir()
+    (datadir / 'audiobooks').mkdir()
+    (datadir / 'config.ini').write_text(CONFIG % (
+        datadir / 'ebooks', datadir / 'audiobooks', datadir / 'nzb', indexer.server_port))
     output = datadir / 'output.txt'
     with open(output, 'w') as log:
         process = subprocess.Popen([sys.executable, 'BookBagOfHolding.py', '--nolaunch', '--port', str(port),
                                     '--datadir', str(datadir), '--config', str(datadir / 'config.ini')],
-                                   cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+                                   cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         for _ in range(60):
@@ -139,7 +166,7 @@ def server(tmp_path_factory):
             process.wait()
         if process.poll() is not None:
             pytest.fail('The application did not start:\n' + output.read_text())
-        add_library(str(datadir / 'bookbagofholding.db'))
+        add_library(str(datadir / 'bookbagofholding.db'), str(datadir / 'ebooks'))
         yield address
     finally:
         indexer.shutdown()
@@ -148,6 +175,9 @@ def server(tmp_path_factory):
             process.wait(10)
         except subprocess.TimeoutExpired:
             process.kill()
+        # a restart from the web interface starts another process, in the same group
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
 
 
 @pytest.fixture(scope='module')

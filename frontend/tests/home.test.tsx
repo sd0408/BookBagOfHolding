@@ -15,7 +15,7 @@ const home: Home = {
 };
 const session = {
   name: "Jane", role: "admin", admin: true, permissions: [], audio: true, accounts: true, signOut: true,
-  scanning: false, review: 40, downloads: 0,
+  scanning: false, review: 40, downloads: 0, waiting: {},
 };
 
 const answer = (answers: Record<string, unknown>) =>

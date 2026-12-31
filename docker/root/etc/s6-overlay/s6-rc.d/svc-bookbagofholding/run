@@ -3,6 +3,9 @@
 
 echo "Starting BookBagOfHolding..."
 
+# s6 starts Bookbag again when it stops, so a restart only has to stop it
+export BOOKBAG_SUPERVISED=1
+
 exec \
     s6-setuidgid abc /lsiopy/bin/python3 /app/bookbagofholding/BookBagOfHolding.py \
     --datadir /config --nolaunch

@@ -174,7 +174,8 @@ def test_every_page_with_a_switch_has_a_handler():
     for page in pages.PAGES:
         handler = getattr(WebInterface, page)
         assert handler.exposed and handler.__wrapped__, page  # from @switchable
-        assert page in access.PUBLIC | access.SIGNED_IN | set().union(*access.PERMISSIONS.values()), page
+        listed = access.PUBLIC | access.SIGNED_IN | set().union(*access.PERMISSIONS.values())
+        assert page in listed or page in ('libraryUpdate', 'libraryCleanup'), page  # those are only for admins
 
 
 def test_the_switch_is_saved(tmp_path, monkeypatch):
@@ -254,7 +255,7 @@ def test_home_hides_what_someone_may_not_see(site):
     database.DBConnection().action("INSERT INTO unmatchedfiles (FileID, FilePath, FileName, Status) "
                                    "VALUES ('f1', '/x.epub', 'x.epub', 'Unmatched')")
     bookbagofholding.PROVIDER_BLOCKLIST = [{'name': 'Indexer', 'resume': time.time() + 60, 'reason': 'error'}]
-    assert ask(site, '/dataHome', 'manager')['waiting'] == {'files': 1}
+    assert ask(site, '/dataHome', 'manager')['waiting'] == {'duplicates': 0, 'files': 1}
     assert ask(site, '/dataSession', 'manager')['review'] == 1
     friend = ask(site, '/dataHome', 'friend')
     assert friend['waiting'] == {} and friend['notices'] == []

@@ -286,6 +286,7 @@ def test_cannot_start(folders, monkeypatch):
 
 def test_page(folders):
     import cherrypy
+    bookbagofholding.CONFIG['OLD_PAGES'] = 'libraryCleanup'
     add('x', 'Notebook')
     DBConnection().action('INSERT INTO users (UserID, UserName) VALUES ("u1", "u1")')
     web = WebInterface()

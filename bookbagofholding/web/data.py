@@ -38,10 +38,9 @@ def _waiting_counts(user):
     """ How many decisions wait for this user on the Review page """
     perms = perms_of(user)
     found = {}
-    if pages.is_admin(user):
+    if perms & Permission.MANAGE_BOOKS:
         found['duplicates'] = _count('book_reviews, books, authors WHERE Decision IS NULL AND '
                                      'books.BookID=book_reviews.BookID AND authors.AuthorID=book_reviews.AuthorID')
-    if perms & Permission.MANAGE_BOOKS:
         found['files'] = _count("unmatchedfiles WHERE Status='Unmatched'")
     return found
 
@@ -124,6 +123,7 @@ class DataHandlers:
         no_store()
         user = get_current_user()
         perms = perms_of(user)
+        waiting = _waiting_counts(user)
         return {
             'name': user['Name'] or user['UserName'],
             'role': user['Role'] or 'guest',
@@ -133,7 +133,8 @@ class DataHandlers:
             'accounts': bookbagofholding.CONFIG.get('AUTH_METHOD', 'Forms') != 'None',
             'signOut': bookbagofholding.CONFIG.get('AUTH_METHOD', 'Forms') == 'Forms',
             'scanning': bool(bookbagofholding.AUTHORS_UPDATE),
-            'review': sum(_waiting_counts(user).values()),
+            'review': sum(waiting.values()),
+            'waiting': waiting,
             'requests': asked.count_open(user) if perms & (Permission.STATUS | Permission.MANAGE_BOOKS) else 0,
             'downloads': _count("wanted WHERE Status='Snatched'") if perms & Permission.HISTORY else 0,
             'lookups': metadata_jobs.count_unfinished(),

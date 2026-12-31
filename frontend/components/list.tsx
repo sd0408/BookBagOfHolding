@@ -130,7 +130,7 @@ type Column<T> = {
 };
 
 /** A table on a wide screen, and on a small one a card for each row. The first column says what the row is about */
-export function Grid<T extends { id: number }>({ rows, columns, actions, sorting, wide }: {
+export function Grid<T extends { id: number | string }>({ rows, columns, actions, sorting, wide }: {
   rows: T[];
   columns: Column<T>[];
   actions?: (row: T) => ReactNode;

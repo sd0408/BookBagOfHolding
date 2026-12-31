@@ -277,6 +277,7 @@ def test_answers(web, decision, status, added):
 
 def test_only_admins(web):
     import cherrypy
+    bookbagofholding.CONFIG['OLD_PAGES'] = 'bookMatches'
     review = web.getBookMatches()['books'][0]['ReviewID']
     web.db.action('INSERT INTO users (UserID, UserName) VALUES ("u1", "u1")')  # or it shows the setup page
     assert 'matchRows' in web.bookMatches()
