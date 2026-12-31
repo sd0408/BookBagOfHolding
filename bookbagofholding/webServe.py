@@ -765,7 +765,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         if not username or not password:
             return serve_template(templatename="login.html", message="Please enter username and password")
 
-        user = entry.check_password(username, password)
+        user = entry.find_user(username, password)
         if not user:
             remaining = entry.TRIES - cnt - 1
             if remaining > 0:

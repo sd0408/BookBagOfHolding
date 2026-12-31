@@ -7,7 +7,6 @@
 Tests how people get in, and their profile, through the real handlers.
 """
 
-import hashlib
 import json
 import time
 from datetime import datetime
@@ -149,7 +148,7 @@ def test_sign_in_needs_accounts(door):
 
 def test_an_old_password_gets_a_strong_hash(door):
     DBConnection().action("UPDATE users SET Password=?, PasswordAlgorithm='md5' WHERE UserName='friend'",
-                          (hashlib.md5(PASSWORD.encode()).hexdigest(),))
+                          ('1c1d227ff040a011a273cb1ae0dc4ad9',))  # what an old version saved for PASSWORD
     assert sign_in(door)[0] == 200
     assert user('friend')['PasswordAlgorithm'] == 'bcrypt' and sign_in(door)[0] == 200
 

@@ -57,8 +57,8 @@ def failed(about):
     logger.warn('Wrong password for %s from %s' % (about, remote_ip))
 
 
-def check_password(username, password):
-    """ The user, or None if the name or the password is wrong """
+def find_user(username, password):
+    """ The user, or None if the name or the password is wrong. The log gets the name of the user, and never the password """
     user = get_user_by_username(username)
     if not user:
         # takes as long as for a user who exists, so that the time doesn't tell which names do
@@ -98,7 +98,7 @@ def sign_in(username, password, stay):
         raise Wrong('Too many wrong passwords. Try again in an hour.')
     if not username.strip() or not password:
         raise Wrong('Enter your user name and password.')
-    user = check_password(username.strip(), password)
+    user = find_user(username.strip(), password)
     if not user:
         raise Wrong('The user name or password is not right.')
     open_session(user, STAY if stay else None, until_closed=not stay)
