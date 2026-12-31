@@ -36,7 +36,7 @@ PAGES = ['home', 'authors', 'activeDownloads', 'config', 'metadataQueue', 'bookM
          'libraryCleanup', 'bulkAddAuthors', 'profile', 'searchForAuthor', 'userAdmin']
 HAVE_NEW_VERSION = ['home', 'search', 'searchForAuthor', 'books', 'authors', 'authorPage', 'editAuthor', 'bulkAddAuthors', 'manage',
                     'interactiveSearch', 'activeDownloads', 'history', 'blocklist', 'metadataQueue',
-                    'bookMatches', 'unmatchedFiles', 'libraryUpdate', 'libraryCleanup']
+                    'bookMatches', 'unmatchedFiles', 'libraryUpdate', 'libraryCleanup', 'config', 'userAdmin', 'logs']
 
 # How many rows each table has in total
 TABLES = {'books': BOOKS, 'audio': BOOKS, 'manage': WANTED, 'authorPage?AuthorID=author1': BOOKS_PER_AUTHOR,

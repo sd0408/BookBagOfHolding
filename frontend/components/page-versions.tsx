@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Shell } from "@/components/shell";
+import { SettingsShell } from "@/components/settings-shell";
 import { Button, Card, Loading, Problem } from "@/components/ui";
 import { change, read, type PageSwitch, type PageSwitches } from "@/lib/api";
 
@@ -45,7 +45,7 @@ function Row({ page }: { page: PageSwitch }) {
 export function PageVersions() {
   const { data, error, refetch } = useQuery({ queryKey: ["pages"], queryFn: () => read<PageSwitches>("dataPages") });
   return (
-    <Shell current="New pages" title="New pages">
+    <SettingsShell section="New pages">
       <p className="max-w-2xl text-muted">
         Everyone sees the new version of a page as soon as it is ready. If something is wrong with one, you can set it back
         to the old version here. People can also do that for themselves, with the link at the bottom of each page.
@@ -61,6 +61,6 @@ export function PageVersions() {
           </ul>
         </Card>
       )}
-    </Shell>
+    </SettingsShell>
   );
 }

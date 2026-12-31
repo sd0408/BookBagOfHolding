@@ -91,13 +91,13 @@ def _notices(user):
     problem = hardcover.token_problem()
     _, reminder = hardcover.reminder()
     if problem == hardcover.UNSET:
-        found.append({'title': 'Hardcover has no token', 'link': 'config', 'action': 'Open settings',
+        found.append({'title': 'Hardcover has no token', 'link': 'config?section=sources', 'action': 'Open settings',
                       'text': 'Lookups use the other sources until you add one. It is free.'})
     elif problem:
-        found.append({'title': 'Hardcover rejected the token', 'link': 'config', 'action': 'Open settings',
+        found.append({'title': 'Hardcover rejected the token', 'link': 'config?section=sources', 'action': 'Open settings',
                       'text': 'Lookups use the other sources until you add a new one.'})
     elif reminder:
-        found.append({'title': 'The Hardcover token needs a look', 'link': 'config', 'action': 'Open settings',
+        found.append({'title': 'The Hardcover token needs a look', 'link': 'config?section=sources', 'action': 'Open settings',
                       'text': reminder})
     else:
         found += [{'title': 'A book source is paused', 'link': 'metadataQueue', 'action': 'See the queue', 'text': text}
@@ -108,7 +108,7 @@ def _notices(user):
                if entry['resume'] > now and entry['name'] != 'googleapis']
     if blocked:
         found.append({'title': 'A search provider is paused' if len(blocked) == 1 else 'Search providers are paused',
-                      'link': 'config', 'action': 'Check settings',
+                      'link': 'config?section=providers', 'action': 'Check settings',
                       'text': '%s gave an error or no answer.' % ', '.join(blocked)})
     return found
 
