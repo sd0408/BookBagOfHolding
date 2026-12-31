@@ -375,6 +375,8 @@ export type Maintenance = {
   started: number;
   supervised: boolean;
   processing: boolean;
+  /** Whether Bookbag looks for missing covers and portraits */
+  pictures: boolean;
   scans: Scan[];
   /** Only for admins */
   update?: { step: UpdateStep; paused: boolean; done: number; total: number };

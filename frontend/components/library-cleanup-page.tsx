@@ -8,6 +8,7 @@ import { Dialog } from "@/components/dialog";
 import { OurBook } from "@/components/library-update-page";
 import { Empty, FilterBox, Grid, LoadingRows, More, Tabs } from "@/components/list";
 import { Bar } from "@/components/maintenance-page";
+import { useMenuName } from "@/components/settings-shell";
 import { Shell } from "@/components/shell";
 import { useToast } from "@/components/toast";
 import { Button, Card, Heading, Problem, TextLink } from "@/components/ui";
@@ -31,6 +32,7 @@ export const chosenCount = (cleanup: Pick<Cleanup, "groups" | "kept">, groups: C
 const RUNNING = { check: "Looking through your folders", delete: "Deleting books", undo: "Putting the books back" };
 
 export function LibraryCleanupPage() {
+  const menu = useMenuName("Maintenance");
   const [address, setAddress] = useAddress();
   const wide = useWide(800);
   const client = useQueryClient();
@@ -52,7 +54,7 @@ export function LibraryCleanupPage() {
   const groupTotal = first ? first.groups[show] : 0;
   const ready = !!first && !first.step && !first.problem;
   return (
-    <Shell current="Maintenance" title="Library cleanup" back={{ href: "maintenance", label: "Maintenance" }} page="libraryCleanup">
+    <Shell current={menu} title="Library cleanup" back={{ href: "maintenance", label: "Maintenance" }} page="libraryCleanup">
       <p className="text-muted">{first?.source || "The new book source"} does not know these books. Tick the groups that you want to delete. Bookbag never deletes a file here.</p>
       {list.error && !list.data && <Problem error={list.error} retry={list.refetch} />}
       {!list.data && !list.error && <LoadingRows />}

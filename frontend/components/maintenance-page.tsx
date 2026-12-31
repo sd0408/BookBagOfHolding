@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Dialog } from "@/components/dialog";
 import { Icon, type IconName } from "@/components/icon";
 import { kindsFor } from "@/components/add-page";
-import { Shell } from "@/components/shell";
+import { SettingsShell } from "@/components/settings-shell";
 import { useToast } from "@/components/toast";
 import { Button, Card, Choice, LinkButton, Loading, Problem } from "@/components/ui";
 import { change, read, type KindName, type Maintenance, type Scan } from "@/lib/api";
@@ -182,7 +182,7 @@ export function MaintenancePage() {
   const { data, error, refetch } = useQuery({
     queryKey: ["maintenance"],
     queryFn: () => read<Maintenance>("dataMaintenance"),
-    refetchInterval: ({ state }) => (state.data?.processing || state.data?.scans.some((scan) => scan.running) ? 2000 : 15_000),
+    refetchInterval: ({ state }) => (state.data?.processing || state.data?.pictures || state.data?.scans.some((scan) => scan.running) ? 2000 : 15_000),
     enabled: !stopping,
   });
   useEffect(() => {
@@ -190,22 +190,24 @@ export function MaintenancePage() {
     const ask = new URLSearchParams(window.location.search).get("ask");
     if (ask === "restart" || ask === "shutdown") setOpen(ask);
   }, []);
-  const process = useMutation({
-    mutationFn: () => change("dataProcessDownloads", {}),
+  const start = useMutation({
+    mutationFn: (name: "dataProcessDownloads" | "dataFindPictures") => change(name, {}),
     onError: (error) => toast({ text: error.message, bad: true }),
     onSettled: () => client.invalidateQueries({ queryKey: ["maintenance"] }),
   });
   const kinds = kindsFor(session);
   const mayRestart = !!session && can(session, "config");
   return (
-    <Shell current="Maintenance" title="Maintenance">
+    <SettingsShell section="Maintenance">
       {error && !data && !stopping && <Problem error={error} retry={refetch} />}
       {!data && !error && <Loading className="h-96" />}
       {data && session && (
-        <div className="flex max-w-4xl flex-col gap-4">
+        <div className="flex flex-col gap-4">
           <Scans scans={data.scans} />
           <Job icon="activity" title="Finished downloads" text="Moves downloads that are ready into your library. Bookbag also does this by itself."
-            buttons={<Button icon="refresh" disabled={data.processing || process.isPending} onClick={() => process.mutate()}>{data.processing ? "Working on it" : "Do it now"}</Button>} />
+            buttons={<Button icon="refresh" disabled={data.processing || start.isPending} onClick={() => start.mutate("dataProcessDownloads")}>{data.processing ? "Working on it" : "Do it now"}</Button>} />
+          <Job icon="grid" title="Missing covers and portraits" text="Looks for the covers of books and the portraits of authors that have none."
+            buttons={<Button icon="search" disabled={data.pictures || start.isPending} onClick={() => start.mutate("dataFindPictures")}>{data.pictures ? "Looking for them" : "Look for them"}</Button>} />
           {data.update && (
             <Job icon="refresh" title="Library update" text="Gets better details for the books that you already have. You can undo it."
               buttons={<LinkButton href="libraryUpdate" label="Open the library update">Open</LinkButton>}>
@@ -237,6 +239,6 @@ export function MaintenancePage() {
           onStop={(next) => { setOpen(null); setStopping(next); }} onClose={() => setOpen(null)} />
       )}
       {stopping && <Stopped stopping={stopping} />}
-    </Shell>
+    </SettingsShell>
   );
 }

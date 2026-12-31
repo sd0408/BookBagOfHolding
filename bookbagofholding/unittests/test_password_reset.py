@@ -79,6 +79,7 @@ def test_only_admins_manage_accounts(web, who, action, args):
 
 
 def test_only_admins_see_the_users_page(web):
+    bookbagofholding.CONFIG['OLD_PAGES'] = 'userAdmin'
     for who in (None, 'reader'):
         web.session = web.sessions.get(who)
         with pytest.raises(cherrypy.HTTPRedirect):

@@ -29,6 +29,7 @@ from bookbagofholding.cache import fetchURL
 from bookbagofholding.common import restartJobs, logHeader, scheduleJob
 from bookbagofholding.formatter import getList, plural, unaccented, check_int, unaccented_str, makeUnicode
 from bookbagofholding.dbupgrade import check_db
+from apscheduler.events import EVENT_JOB_EXECUTED
 from apscheduler.schedulers.background import BackgroundScheduler
 import configparser
 
@@ -53,6 +54,7 @@ CHERRYPYLOG = 0
 
 # These are only used in startup
 SCHED = None
+JOB_TIMES = {}  # when each scheduled job last ran, since we started
 INIT_LOCK = threading.Lock()
 __INITIALIZED__ = False
 started = False
@@ -154,7 +156,7 @@ isbn_978_dict = {
 # CONFIG_GIT was used for version checking - now empty since auto-update was removed
 CONFIG_GIT = []
 CONFIG_NONWEB = ['NAME_POSTFIX', 'DIR_PERM', 'FILE_PERM', 'BLOCKLIST_TIMER', 'DISPLAYLENGTH', 'ISBN_LOOKUP',
-                 'WALL_COLUMNS', 'ADMIN_EMAIL', 'HTTP_TIMEOUT', 'PROXY_LOCAL', 'SKIPPED_EXT', 'CHERRYPYLOG',
+                 'WALL_COLUMNS', 'HTTP_TIMEOUT', 'PROXY_LOCAL', 'SKIPPED_EXT', 'CHERRYPYLOG',
                  'SYS_ENCODING', 'HIST_REFRESH', 'HTTP_EXT_TIMEOUT', 'CALIBRE_RENAME',
                  'NAME_RATIO', 'NAME_PARTIAL', 'NAME_PARTNAME', 'USER_AGENT', 'OLD_PAGES']
 # default interface does not know about these items, so leaves them unchanged
@@ -501,6 +503,7 @@ def initialize():
             return False
 
         SCHED = BackgroundScheduler(misfire_grace_time=30)
+        SCHED.add_listener(lambda event: JOB_TIMES.update({event.job_id: time.time()}), EVENT_JOB_EXECUTED)
 
         check_section('General')
         # False to silence logging until logger initialised
@@ -808,6 +811,12 @@ def config_read(reloaded=False):
         logger.info('Config file loaded')
 
 
+def saved_setting(section, item):
+    """ What the file says about a provider. A switch is the text "False" there, which counts as true in an if """
+    value = CFG.get(section, item.lower())
+    return str(value).lower() in ('1', 'true', 'yes', 'on') if item in ('ENABLED', 'MANUAL') else value
+
+
 # noinspection PyUnresolvedReferences
 def config_write(part=None):
     global SHOW_AUDIO, CONFIG_NONWEB, CONFIG_NONDEFAULT, LOGLEVEL, NEWZNAB_PROV, \
@@ -857,7 +866,7 @@ def config_write(part=None):
         if key in ['SEARCH_BOOKINTERVAL', 'SCAN_INTERVAL',
                    'SEARCHRSS_INTERVAL', 'WISHLIST_INTERVAL']:
             oldvalue = CFG.get(section, key.lower())
-            if value != oldvalue:
+            if str(value) != str(oldvalue):
                 if key == 'SEARCH_BOOKINTERVAL':
                     scheduleJob('Restart', 'search_book')
                 elif key == 'SEARCHRSS_INTERVAL':
@@ -906,7 +915,7 @@ def config_write(part=None):
                         if CONFIG['LOGLEVEL'] > 2:
                             logger.debug("Keep %s" % provider['NAME'])
                         for item in NAB_ITEMS:
-                            provider[item] = CFG.get(provider['NAME'], item.lower())
+                            provider[item] = saved_setting(provider['NAME'], item)
 
             # renumber the items
             for index, item in enumerate(new_list):
@@ -967,7 +976,7 @@ def config_write(part=None):
                     if CONFIG['LOGLEVEL'] > 2:
                         logger.debug("Keep %s" % provider['NAME'])
                     for item in RSS_ITEMS:
-                        provider[item] = CFG.get(provider['NAME'], item.lower())
+                        provider[item] = saved_setting(provider['NAME'], item)
 
         # renumber the items
         for index, item in enumerate(new_list):

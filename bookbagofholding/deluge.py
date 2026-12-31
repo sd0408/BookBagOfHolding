@@ -29,7 +29,8 @@ import requests
 
 import bookbagofholding
 from bookbagofholding import logger
-from bookbagofholding.formatter import check_int
+from bookbagofholding.deluge_client import DelugeRPCClient
+from bookbagofholding.formatter import check_int, makeUnicode
 from bookbagofholding.common import mymakedirs
 
 delugeweb_auth = {}
@@ -717,3 +718,36 @@ def checkLink():
         msg = "Deluge: Connection FAILED\nCheck debug log"
     logger.debug(msg)
     return msg
+
+
+def check_connection():
+    """ Tests the web interface, or the daemon if there's a user name. Returns a message, with FAILED if it didn't work """
+    config = bookbagofholding.CONFIG
+    if not config['DELUGE_USER']:
+        return checkLink()
+    # for the daemon there is no certificate, and http:// doesn't belong in the host
+    host = config['DELUGE_HOST'].replace('https://', '').replace('http://', '')
+    try:
+        client = DelugeRPCClient(host, check_int(config['DELUGE_PORT'], 0), config['DELUGE_USER'], config['DELUGE_PASS'])
+        client.connect()
+        msg = "Deluge: Daemon connection Successful\n"
+        label = config['DELUGE_LABEL'].lower()
+        if label:
+            labels = [makeUnicode(s) for s in client.call('label.get_labels') or []]
+            if not labels:
+                msg += "Deluge daemon seems to have no labels set\n"
+            if label in labels:
+                msg += 'Label [%s] is valid' % label
+            else:
+                res = client.call('label.add', label)
+                if res:
+                    return 'Deluge: Unable to add the label, FAILED: %s' % res
+                msg += "Label [%s] was added" % label
+        return msg
+    except Exception as e:
+        msg = "Deluge: Daemon connection FAILED\n"
+        if 'Connection refused' in str(e):
+            return msg + "%s Check Deluge daemon HOST and PORT settings" % e
+        if 'need more than 1 value' in str(e):
+            return msg + "Invalid USERNAME or PASSWORD"
+        return msg + type(e).__name__ + ' ' + str(e)

@@ -113,7 +113,7 @@ def test_another_website_cannot_switch_a_page(site):
 
 
 def test_wrong_names_are_refused(site):
-    for query in ('name=config&version=new', 'name=home&version=newer', ''):
+    for query in ('name=profile&version=new', 'name=home&version=newer', ''):
         assert site.get('/dataSetPage?' + query, 'admin', **POST)['status'] == 400
     assert site.get('/switchPage?page=//evil.example&version=new', 'admin')['status'] == 404
 
@@ -175,7 +175,7 @@ def test_every_page_with_a_switch_has_a_handler():
         handler = getattr(WebInterface, page)
         assert handler.exposed and handler.__wrapped__, page  # from @switchable
         listed = access.PUBLIC | access.SIGNED_IN | set().union(*access.PERMISSIONS.values())
-        assert page in listed or page in ('libraryUpdate', 'libraryCleanup'), page  # those are only for admins
+        assert page in listed or page in ('libraryUpdate', 'libraryCleanup', 'userAdmin'), page  # those are only for admins
 
 
 def test_the_switch_is_saved(tmp_path, monkeypatch):

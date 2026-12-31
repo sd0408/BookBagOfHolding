@@ -43,6 +43,9 @@ PAGES = {
     'unmatchedFiles': 'Review, files without a book',
     'libraryUpdate': 'Library update',
     'libraryCleanup': 'Library cleanup',
+    'config': 'Settings',
+    'userAdmin': 'Users',
+    'logs': 'Logs',
 }
 
 OLD, NEW = 'old', 'new'

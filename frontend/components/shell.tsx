@@ -5,7 +5,7 @@ import { Icon } from "@/components/icon";
 import { SearchBox } from "@/components/search-box";
 import { LinkButton, Problem } from "@/components/ui";
 import type { Session } from "@/lib/api";
-import { can, isFriend, mainMenu, otherPages, type MenuItem } from "@/lib/menu";
+import { can, isFriend, mainMenu, type MenuItem } from "@/lib/menu";
 import { useSession } from "@/lib/session";
 import { savedTheme, setTheme, THEMES, type Theme } from "@/lib/theme";
 
@@ -42,14 +42,6 @@ function Rail({ session, current }: { session?: Session; current: string }) {
         Bookbag of Holding
       </a>
       {session && mainMenu(session).map((item) => <RailLink key={item.name} item={item} current={item.name === current} />)}
-      {session && otherPages(session).length > 0 && (
-        <details className="mt-3 border-t border-rail-on pt-3" open={current === "New pages"}>
-          <summary className="min-h-11 content-center px-3 text-sm font-semibold text-rail-ink">More pages</summary>
-          {otherPages(session).map((item) => (
-            <RailLink key={item.name} item={item} current={item.name === current} />
-          ))}
-        </details>
-      )}
     </nav>
   );
 }
@@ -60,7 +52,7 @@ function PhoneBar({ session, current }: { session?: Session; current: string }) 
   const sheet = useRef<HTMLDialogElement>(null);
   const menu = session ? mainMenu(session) : [];
   const first = menu.slice(0, 4);
-  const rest = session ? [...menu.slice(4), ...otherPages(session)] : [];
+  const rest = menu.slice(4);
   const tab = "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold";
   return (
     <>

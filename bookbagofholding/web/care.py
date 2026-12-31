@@ -15,7 +15,7 @@ import threading
 import time
 
 import bookbagofholding
-from bookbagofholding import logger
+from bookbagofholding import images, logger
 from bookbagofholding.common import scheduleJob
 from bookbagofholding.database import DBConnection
 from bookbagofholding.librarysync import SCANS, LibraryScan
@@ -94,7 +94,7 @@ def _scan(kind):
 
 def status(user):
     return {'started': STARTED, 'supervised': bookbagofholding.supervised(),
-            'processing': processing(), 'scans': [_scan(kind) for kind in books.kinds_for(user)]}
+            'processing': processing(), 'pictures': _running('FINDPICTURES'), 'scans': [_scan(kind) for kind in books.kinds_for(user)]}
 
 
 # DOWNLOADS ########################################################
@@ -112,6 +112,22 @@ def process_downloads():
         bookbagofholding.POSTPROCESS_UPDATE = True
         threading.Thread(target=processDir, name='POSTPROCESS', args=[True]).start()
     scheduleJob(action='Restart', target='PostProcessor')
+    return True
+
+
+# PICTURES #########################################################
+
+
+def _find_pictures():
+    logger.info('%s, and %s' % (images.getBookCovers(), images.getAuthorImages()))
+
+
+def find_pictures():
+    """ Looks for the covers and portraits that are missing. Returns False if this is running already """
+    with _lock:
+        if _running('FINDPICTURES'):
+            return False
+        threading.Thread(target=_find_pictures, name='FINDPICTURES').start()
     return True
 
 

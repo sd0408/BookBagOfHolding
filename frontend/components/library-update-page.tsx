@@ -7,6 +7,7 @@ import { Dialog } from "@/components/dialog";
 import { Icon } from "@/components/icon";
 import { Empty, FilterBox, Grid, LoadingRows, More, Tabs } from "@/components/list";
 import { Bar } from "@/components/maintenance-page";
+import { useMenuName } from "@/components/settings-shell";
 import { Shell } from "@/components/shell";
 import { useToast } from "@/components/toast";
 import { Button, Card, Heading, LinkButton, Problem, TextLink } from "@/components/ui";
@@ -35,6 +36,7 @@ const BACK = { href: "maintenance", label: "Maintenance" };
 type Action = "check" | "update" | "pause" | "resume" | "undo";
 
 export function LibraryUpdatePage() {
+  const menu = useMenuName("Maintenance");
   const [address, setAddress] = useAddress();
   const wide = useWide(800);
   const client = useQueryClient();
@@ -55,7 +57,7 @@ export function LibraryUpdatePage() {
   const running = at === "check" || at === "update";
   const setShow = (name: string) => setAddress({ show: name === "matched" ? "" : name, q: "" });
   return (
-    <Shell current="Maintenance" title="Library update" back={BACK} page="libraryUpdate">
+    <Shell current={menu} title="Library update" back={BACK} page="libraryUpdate">
       {list.error && !list.data && <Problem error={list.error} retry={list.refetch} />}
       {!list.data && !list.error && <LoadingRows />}
       {first && (
