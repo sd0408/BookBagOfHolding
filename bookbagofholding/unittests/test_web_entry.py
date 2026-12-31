@@ -20,14 +20,14 @@ from bookbagofholding.database import DBConnection
 from bookbagofholding.unittests.test_web_access import AJAX, PASSWORD
 from bookbagofholding.unittests.test_web_books import ask, change, site  # noqa: F401
 from bookbagofholding.unittests.test_web_settings import save_user
-from bookbagofholding.web import auth, entry, pages
+from bookbagofholding.web import auth, entry
 
 NEW = 'another-password'
 
 
 @pytest.fixture
 def door(site, monkeypatch):  # noqa: F811
-    """ With the files of the new pages, and people who have an email """
+    """ With the files of the pages, and people who have an email """
     monkeypatch.setattr(entry, '_asked', [])
     monkeypatch.setattr(bookbagofholding, 'config_write', lambda part=None: None)
     bookbagofholding.CONFIG.update({'ASK_ACCOUNT': 1, 'ADMIN_EMAIL': '', 'API_ENABLED': 1, 'OPDS_ENABLED': 1,
@@ -80,23 +80,6 @@ def test_home_leads_to_the_way_in(door):
     assert door.get('/setup')['body'] == 'NEW setup'
 
 
-def test_the_old_pages_for_getting_in(door):
-    bookbagofholding.CONFIG['OLD_PAGES'] = 'signIn, setup, forgotPassword, resetPassword'
-    assert 'action="user_login"' in door.get('/home')['body']
-    assert 'action="user_login"' in door.get('/signIn')['body']
-    assert 'Ask an admin' in door.get('/forgotPassword')['body']
-    assert 'wrong or has expired' in door.get('/resetPassword?token=x')['body']
-    no_users()
-    assert 'action="setupComplete"' in door.get('/home')['body']
-
-
-def test_someone_can_choose_the_old_page_before_signing_in(door):
-    answer = door.get('/switchPage?page=signIn&version=old')
-    assert place(answer) == 'signIn'
-    old = door.get('/signIn', HTTP_COOKIE='%s=signIn-old' % pages.COOKIE)['body']
-    assert 'action="user_login"' in old and 'switchPage?page=signIn&amp;version=new' in old
-
-
 def test_pages_wait_for_an_upgrade(door, monkeypatch):
     monkeypatch.setattr(bookbagofholding, 'UPDATE_MSG', 'Working')
     for page in ('home', 'signIn', 'setup'):
@@ -137,8 +120,6 @@ def test_wrong_passwords(door):
         assert sign_in(door, 'friend', 'wrong-password')[0] == 400
     status, answer, cookie = sign_in(door)
     assert status == 400 and 'an hour' in answer['message'] and not cookie
-    # the old page counts the same tries
-    assert 'blocked' in door.get('/user_login?username=friend&password=' + PASSWORD, method='POST')['body']
 
 
 def test_sign_in_needs_accounts(door):

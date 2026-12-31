@@ -9,7 +9,7 @@ export const can = (session: Session, ...permissions: string[]) =>
 /** Friends and guests read, and the others look after the library */
 export const isFriend = (session: Session) => !can(session, "manage_books");
 
-/** The entries of the menu. Each href is a handler that has an old version, a new version or both. */
+/** The entries of the menu. Each href is a page in web/pages.py */
 export function mainMenu(session: Session): MenuItem[] {
   const menu: (MenuItem | false)[] = [
     { name: "Home", href: "home", icon: "home" },

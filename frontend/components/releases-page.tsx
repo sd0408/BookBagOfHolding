@@ -144,7 +144,7 @@ export function ReleasesPage() {
       </select>
     );
   return (
-    <Shell current="Books" title="Choose a release" hideTitle page="interactiveSearch" back={{ href: id ? bookLink(id) : "books", label: book?.title ?? "Books" }}>
+    <Shell current="Books" title="Choose a release" hideTitle back={{ href: id ? bookLink(id) : "books", label: book?.title ?? "Books" }}>
       {bookError && !book && <Problem error={bookError} retry={again} />}
       {address && !id && <p className="text-muted">Open this page from a book.</p>}
       {book && (

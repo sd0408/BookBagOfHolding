@@ -39,7 +39,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USERNAME, PASSWORD = 'tester', 'browser-tests'
 AUTHORS = 3
 BOOKS_PER_AUTHOR = 5
-MENU = '#sidebar, nav[aria-label=Main]'  # of the old and the new pages
 
 
 def free_port():
@@ -157,7 +156,7 @@ def server(tmp_path_factory):
             try:
                 # The web server starts first, and shows another page until the new database is ready
                 page = opener.open(address + 'home', timeout=5).read()
-                if ((b'Initial Setup' in page or b'First setup' in page) and
+                if (b'First setup' in page and
                         'Database updated to version' in output.read_text()):
                     break
             except OSError:
@@ -193,23 +192,17 @@ def context(server):
         context = browser.new_context()
         context.set_default_timeout(10000)
         context.route(lambda url: not url.startswith(server), lambda route: route.abort())
-        # test_entry_pages.py uses the new pages for this
-        context.add_cookies([{'name': 'bookbag_pages', 'value': 'setup-old.signIn-old', 'url': server}])
         page = context.new_page()
         page.goto(server + 'setup')
-        page.fill('#username', USERNAME)
-        page.fill('#password', PASSWORD)
-        page.fill('#password2', PASSWORD)
-        page.fill('#hc_token', 'not-a-real-token')
-        page.click('button[type=submit]')
-        page.get_by_text('Your admin account has been created').wait_for()
+        # test_entry_pages.py fills in the forms for this
+        status = page.evaluate("""([name, password]) => fetch('dataMakeAdmin', {
+            method: 'POST', headers: {'X-Requested-With': 'XMLHttpRequest'},
+            body: new URLSearchParams({username: name, password: password})}).then(answer => answer.status)""",
+                               [USERNAME, PASSWORD])
+        assert status == 200
         page.goto(server + 'home')
-        page.fill('#username', USERNAME)
-        page.fill('#password', PASSWORD)
-        page.click('button[type=submit]')
-        page.locator(MENU).first.wait_for()
+        page.get_by_role('heading', name='Home').wait_for()
         page.close()
-        context.clear_cookies(name='bookbag_pages')
         yield context
         browser.close()
 
@@ -220,8 +213,6 @@ def page(context):
     page = context.new_page()
     page.problems = []
     page.on('pageerror', lambda e: page.problems.append(str(e)))
-    # DataTables reports a failed request in an alert
-    page.on('dialog', lambda d: (page.problems.append(d.message), d.dismiss()))
     page.on('response', lambda r: page.problems.append('%s %s' % (r.status, r.url)) if r.status >= 500 else None)
     yield page
     page.close()

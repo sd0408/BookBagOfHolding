@@ -186,7 +186,7 @@ export function MaintenancePage() {
     enabled: !stopping,
   });
   useEffect(() => {
-    // the old pages send people here to confirm it
+    // the addresses "shutdown" and "restart" lead here to confirm it
     const ask = new URLSearchParams(window.location.search).get("ask");
     if (ask === "restart" || ask === "shutdown") setOpen(ask);
   }, []);

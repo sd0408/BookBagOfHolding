@@ -13,7 +13,7 @@ web/author_data.py.
 import cherrypy
 
 from bookbagofholding import bookrequests
-from bookbagofholding.web import asked, books, pages
+from bookbagofholding.web import asked, books
 from bookbagofholding.web.answers import changes, no_store, refuse
 from bookbagofholding.web.auth import get_current_user
 
@@ -21,22 +21,6 @@ MISSING = 'Bookbag does not have this request any more.'
 
 
 class SearchHandlers:
-
-    # PAGES ########################################################
-
-    @cherrypy.expose
-    def bookRequests(self, **_):
-        """ What friends asked for. It only has a new version """
-        if pages.built('bookRequests'):
-            return pages.page_file('bookRequests')
-        raise cherrypy.HTTPRedirect('books')
-
-    @cherrypy.expose
-    def readingList(self, **_):
-        """ The books that someone wants to read. It only has a new version """
-        if pages.built('readingList'):
-            return pages.page_file('readingList')
-        raise cherrypy.HTTPRedirect('books')
 
     # DATA #########################################################
 

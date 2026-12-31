@@ -4,7 +4,7 @@
 
 
 """
-Finds and changes authors and series for the new pages. The handlers that use this are in web/author_data.py, and
+Finds and changes authors and series for the pages. The handlers that use this are in web/author_data.py, and
 web/adding.py is about authors and books that we don't have yet.
 """
 

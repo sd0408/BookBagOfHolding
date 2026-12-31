@@ -78,8 +78,6 @@ export type Home = {
 export type Download = { id: number; title: string; kind: string; app: string; progress: number | null };
 export type Downloads = { downloads: Download[]; total: number };
 
-export type PageSwitch = { name: string; title: string; new: boolean; ready: boolean };
-export type PageSwitches = { pages: PageSwitch[] };
 
 export type KindName = "ebook" | "audiobook";
 export type State = "have" | "wanted" | "downloading" | "skipped" | "ignored";

@@ -141,7 +141,7 @@ function PasteList({ session, onStart }: { session: Session; onStart: () => void
   const edit = (next: string) => { setText(next); typeCount(String(names(next).length)); };
   const estimate = useQuery({
     queryKey: ["estimate", count],
-    queryFn: () => read<{ message: string }>(`bulkAddEstimate?count=${count}`),
+    queryFn: () => read<{ message: string }>(`dataListEstimate?count=${count}`),
     enabled: count > 0,
     placeholderData: keepPreviousData,
   });
@@ -255,7 +255,7 @@ function List({ session }: { session: Session }) {
   const [again, setAgain] = useState(false);
   const { data: status, error, refetch } = useQuery({
     queryKey: ["listStatus"],
-    queryFn: () => read<ListStatus>("bulkAddAuthorsStatus"),
+    queryFn: () => read<ListStatus>("dataListStatus"),
     refetchInterval: ({ state }) => (state.data?.running ? 2000 : false),
   });
   if (error && !status) return <Problem error={error} retry={refetch} />;
@@ -356,7 +356,7 @@ export function AddPage() {
   const [address, setAddress] = useAddress();
   const tab = tabsFor(session).find((name) => name !== "book" && name === address?.tab) ?? "author";
   return (
-    <Shell current="Authors" title={rights(session).friend ? "Request books by an author" : "Add books and authors"} page="bulkAddAuthors">
+    <Shell current="Authors" title={rights(session).friend ? "Request books by an author" : "Add books and authors"}>
       <AddTabs now={tab} session={session} open={(name) => (name === "book" ? window.location.assign("searchForAuthor") : setAddress({ tab: name === "author" ? "" : name, q: "" }))} />
       {(!session || !address) && <Loading className="h-72" />}
       {session && address && tab === "author" && (

@@ -129,7 +129,7 @@ export function FilesPage() {
   const trying = first?.trying;
   const filtered = !!(q || kind);
   return (
-    <ReviewShell tab="Files without a book" page="unmatchedFiles">
+    <ReviewShell tab="Files without a book">
       <p className="text-muted">A scan found these files, and could not tell which book they are. Bookbag never changes or deletes them here.</p>
       <div className="flex flex-wrap items-center gap-2">
         <FilterBox label="Filter files" text={q} onChange={(text) => setAddress({ q: text })} />

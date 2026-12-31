@@ -13,7 +13,7 @@ updates:
       python-minor:
         update-types: ["minor", "patch"]
 
-  # JavaScript libraries of the new pages, in package-lock.json
+  # JavaScript libraries of the pages, in package-lock.json
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:

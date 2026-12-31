@@ -72,6 +72,30 @@ def start_scan(kind):
     return ''
 
 
+def _author_folder(author, kind):
+    """ Where the books of this author are, or None """
+    root, name = bookbagofholding.DIRECTORY(kind.library), author['AuthorName']
+    # Calibre has "Eric Van Lustbader" as the folder of Eric van Lustbader
+    for folder in (name, ' '.join(word[0].upper() + word[1:] for word in name.split())):
+        if os.path.isdir(os.path.join(root, folder)):
+            return os.path.join(root, folder)
+    book = DBConnection().match("SELECT %s AS File FROM books WHERE AuthorID=? AND ifnull(%s, '') != ''"
+                                % (kind.file, kind.file), (author['AuthorID'],))
+    folder = os.path.dirname(os.path.dirname(book['File'])) if book else ''
+    return folder if os.path.isdir(folder) else None
+
+
+def scan_author(author, kind):
+    """ Returns False if this author has no folder """
+    folder = _author_folder(author, kind)
+    if not folder:
+        logger.warn('Unable to find the folder of %s' % author['AuthorName'])
+        return False
+    threading.Thread(target=LibraryScan, name='AUTHOR_SCAN',
+                     args=[folder, kind.library, author['AuthorID'], bool(bookbagofholding.CONFIG['FULL_SCAN'])]).start()
+    return True
+
+
 def stop_scan(kind):
     """ Returns False if there is none """
     if not scanning(kind.library) or kind.library not in SCANS:

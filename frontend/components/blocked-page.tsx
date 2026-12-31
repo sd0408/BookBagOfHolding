@@ -35,7 +35,7 @@ export function BlockedPage() {
   });
   const reasonName = first?.reasons.find((r) => r.id === reason)?.name;
   return (
-    <ActivityShell tab="Blocked" page="blocklist">
+    <ActivityShell tab="Blocked">
       <p className="text-muted">Bookbag does not download these releases again. You can still take one yourself.</p>
       <div className="flex flex-wrap items-center gap-2">
         <FilterBox label="Filter releases" text={q} onChange={(text) => setAddress({ q: text })} />

@@ -100,7 +100,7 @@ function Section({ name }: { name: string }) {
     },
   };
   return (
-    <SettingsShell section={section?.title ?? "Settings"} text={section?.text} page="config"
+    <SettingsShell section={section?.title ?? "Settings"} text={section?.text}
       actions={name === "apps" && section && <Button icon="plus" onClick={() => setAdding(true)}>Add an app</Button>}>
       {!data && (error ? <Problem error={error} retry={refetch} /> : <Loading className="h-96" />)}
       {data && !section && <Empty text="There is no such section in the settings." />}
@@ -125,10 +125,10 @@ function Section({ name }: { name: string }) {
 export function SettingsPage() {
   const [query] = useAddress();
   const roomy = useRoomy();
-  if (!query) return <SettingsShell section="" page="config" />;
+  if (!query) return <SettingsShell section="" />;
   const name = query.section ?? "";
   if (name === "status") return <StatusPage />;
   // a phone starts with the list of sections, and a wide screen shows that next to the first one
-  if (!name && !roomy) return <SettingsShell section="" page="config" />;
+  if (!name && !roomy) return <SettingsShell section="" />;
   return <Section name={name || "general"} />;
 }

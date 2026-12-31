@@ -42,7 +42,7 @@ export function StatusPage() {
     ["Google Books requests today", data.google.limit ? `${number(data.google.used)} of ${number(data.google.limit)}` : number(data.google.used)],
   ] : [];
   return (
-    <SettingsShell section="System status" page="config" actions={data && (
+    <SettingsShell section="System status" actions={data && (
       <Button onClick={() => copy(report(data)).then((done) => toast({ text: done ? "Copied. You can paste it in a bug report now." : "Your browser did not allow this.", bad: !done }))}>Copy for a bug report</Button>
     )}>
       {!data && (error ? <Problem error={error} retry={refetch} /> : <Loading className="h-80" />)}

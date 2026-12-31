@@ -32,7 +32,6 @@ from bookbagofholding.database import DBConnection
 from bookbagofholding.metadata import identity, library, sources
 from bookbagofholding.metadata.matching import edition_key
 from bookbagofholding.metadata.record import Book, Result
-from bookbagofholding.webServe import WebInterface
 
 
 def book(bookid, title, **kwargs):
@@ -229,7 +228,7 @@ def test_find(old_library):
         assert identity.find(old_library, new) == ''
 
 
-# THE PAGE FOR ADMINS ##############################################
+# QUESTIONS FOR ADMINS ##############################################
 
 def test_questions(db):
     for bookid, status in (('b1', 'Skipped'), ('b2', 'Open')):
@@ -245,51 +244,24 @@ def test_questions(db):
     assert identity.question(db, 'b3', '') == {}
 
 
-@pytest.fixture
-def web(old_library):
+@pytest.mark.parametrize('decision, status, added', [
+    (identity.SAME, None, False), (identity.DIFFERENT, 'Skipped', True)])
+def test_answers(old_library, decision, status, added):
     refresh(*NEW)
-    with patch('cherrypy.request') as request, patch('cherrypy.response'), \
-            patch.object(WebInterface, 'is_admin', return_value=True) as admin, \
-            patch.object(WebInterface, 'requester', return_value='u1'):
-        request.cookie = {}
-        request.method = 'POST'
-        self = WebInterface()
-        self.admin, self.db = admin, old_library
-        yield self
-
-
-@pytest.mark.parametrize('decision, status, added', [('same', None, False), ('different', 'Skipped', True)])
-def test_answers(web, decision, status, added):
-    assert web.getBookMatches(search='nothing')['total'] == 0
-    question, = web.getBookMatches(search='lira')['books']
+    db = old_library
+    assert identity.reviews(search='nothing') == ([], 0)
+    question, = identity.reviews(search='lira')[0]
     with patch.object(sources, 'book', return_value=Result([NEW[1]])):
-        assert web.bookMatchAction(decision, question['ReviewID'])['success']
-        assert not web.bookMatchAction(decision, question['ReviewID'])['success']  # only once
+        assert identity.decide(question['ReviewID'], decision)
+        assert not identity.decide(question['ReviewID'], decision)  # only once
         if added:
             importer.import_book('hc:2', wait=20)
-    row = web.db.match('SELECT Status FROM books WHERE BookID="hc:2"')
+    row = db.match('SELECT Status FROM books WHERE BookID="hc:2"')
     assert (row['Status'] if row else None) == status
     refresh(*NEW)
-    assert web.getBookMatches()['total'] == 0  # we don't ask again
-    assert identity.known(web.db, 'hc:2') == (['hc:2'] if added else ['b2'])
-    assert web.db.match('SELECT Status, BookName FROM books WHERE BookID="b2"')['Status'] == 'Wanted'
-
-
-def test_only_admins(web):
-    import cherrypy
-    bookbagofholding.CONFIG['OLD_PAGES'] = 'bookMatches'
-    review = web.getBookMatches()['books'][0]['ReviewID']
-    web.db.action('INSERT INTO users (UserID, UserName) VALUES ("u1", "u1")')  # or it shows the setup page
-    assert 'matchRows' in web.bookMatches()
-    web.admin.return_value = False
-    with pytest.raises(cherrypy.HTTPRedirect):
-        web.bookMatches()
-    assert web.getBookMatches()['books'] == []
-    assert not web.bookMatchAction('same', review)['success']
-    web.admin.return_value = True
-    assert not web.bookMatchAction('nonsense', review)['success']
-    web.db.action('DELETE FROM books WHERE BookID="b2"')
-    assert web.getBookMatches()['total'] == 0
+    assert identity.reviews()[1] == 0  # we don't ask again
+    assert identity.known(db, 'hc:2') == (['hc:2'] if added else ['b2'])
+    assert db.match('SELECT Status FROM books WHERE BookID="b2"')['Status'] == 'Wanted'
 
 
 def test_refreshing_300_authors_does_not_use_google(db):

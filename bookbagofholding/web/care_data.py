@@ -37,15 +37,6 @@ def _rows(rows):
 
 class CareHandlers:
 
-    # PAGES ########################################################
-
-    @cherrypy.expose
-    def maintenance(self, **_):
-        """ Scans, exports and restarting. It only has a new version """
-        if pages.built('maintenance'):
-            return pages.page_file('maintenance')
-        raise cherrypy.HTTPRedirect('home')
-
     # THE SAME BOOK ################################################
 
     @cherrypy.expose

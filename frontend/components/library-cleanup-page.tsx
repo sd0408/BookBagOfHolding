@@ -54,7 +54,7 @@ export function LibraryCleanupPage() {
   const groupTotal = first ? first.groups[show] : 0;
   const ready = !!first && !first.step && !first.problem;
   return (
-    <Shell current={menu} title="Library cleanup" back={{ href: "maintenance", label: "Maintenance" }} page="libraryCleanup">
+    <Shell current={menu} title="Library cleanup" back={{ href: "maintenance", label: "Maintenance" }}>
       <p className="text-muted">{first?.source || "The new book source"} does not know these books. Tick the groups that you want to delete. Bookbag never deletes a file here.</p>
       {list.error && !list.data && <Problem error={list.error} retry={list.refetch} />}
       {!list.data && !list.error && <LoadingRows />}

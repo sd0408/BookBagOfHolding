@@ -27,11 +27,11 @@ for _ in $(seq 60); do
 done
 [ -n "$ready" ] || fail "the setup page did not appear"
 
-echo "Checking that the new pages are in the image"
+echo "Checking that the pages are in the image"
 docker exec "$name" sh -c '
   cd /app/bookbagofholding/data/frontend && test -f home.html &&
   file=$(find _next/static -name "*.js" | head -1) &&
-  curl -sf "http://localhost:5299/frontend/$file" | grep -q .' || fail "the new pages are missing"
+  curl -sf "http://localhost:5299/frontend/$file" | grep -q .' || fail "the pages are missing"
 
 starts=$(docker logs "$name" 2>&1 | grep -c "Starting BookBagOfHolding..." || true)
 [ "$starts" = 1 ] || fail "the application started $starts times"
@@ -48,7 +48,7 @@ answer=$(docker exec -u abc "$name" /lsiopy/bin/python3 /app/bookbagofholding/Bo
 echo "Checking the Python libraries"
 docker exec "$name" /lsiopy/bin/python3 -c "
 import sys, apscheduler, bcrypt, bencode, bs4, cherrypy, cherrypy_cors, cryptography, feedparser
-import magic, mako, OpenSSL, rapidfuzz, rarfile, requests, rfeed, tinytag, urllib3
+import magic, OpenSSL, rapidfuzz, rarfile, requests, rfeed, tinytag, urllib3
 print('Python', sys.version.split()[0])
 " || fail "a Python library is missing"
 

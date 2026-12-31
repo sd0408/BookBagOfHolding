@@ -76,7 +76,7 @@ export function LookupsPage() {
   const button = (job: Lookup, action: keyof typeof DONE, text: string) =>
     job[action] && <Button aria-label={`${text}: ${job.title}`} disabled={act.isPending} onClick={() => act.mutate({ job, action })}>{text}</Button>;
   return (
-    <ActivityShell tab="Metadata queue" alone page="metadataQueue">
+    <ActivityShell tab="Metadata queue" alone>
       <p className="text-muted">
         Bookbag asks the book sources about these authors and books, one at a time.
         {first && first.hardcoverLeft !== null && ` Hardcover has ${plural(first.hardcoverLeft, "request")} left today.`}

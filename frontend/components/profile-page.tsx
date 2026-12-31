@@ -170,7 +170,7 @@ function SignedIn({ profile }: { profile: Own }) {
 export function ProfilePage() {
   const { data, error, refetch } = useQuery({ queryKey: ["profile"], queryFn: () => read<Profile>("dataProfile") });
   return (
-    <Shell current="" title="Your profile" page="profile">
+    <Shell current="" title="Your profile">
       {!data && (error ? <Problem error={error} retry={refetch} /> : <Loading className="h-96" />)}
       {data && !data.account && <><p>You use Bookbag without an account, so there is not much to change here.</p><div className="max-w-xl"><Look /></div></>}
       {data?.account && (

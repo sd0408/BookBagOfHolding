@@ -4,7 +4,7 @@
 
 
 """
-Lists what friends asked for, and stops a request, for the new pages. bookrequests.py remembers them, and the handlers
+Lists what friends asked for, and stops a request, for the pages. bookrequests.py remembers them, and the handlers
 that use this are in web/search_data.py.
 """
 

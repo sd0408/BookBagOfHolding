@@ -24,13 +24,6 @@ class EntryHandlers:
     # WITHOUT SIGNING IN ###########################################
 
     @cherrypy.expose
-    def askAccess(self):
-        """ Where someone asks for an account. It only has a new version """
-        if not pages.built('askAccess') or not bookbagofholding.CONFIG['ASK_ACCOUNT']:
-            raise cherrypy.HTTPRedirect('home')
-        return pages.page_file('askAccess')
-
-    @cherrypy.expose
     @cherrypy.tools.json_out()
     def dataEntry(self):
         """ What the pages for getting in need to know. Everyone can read this """

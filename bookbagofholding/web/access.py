@@ -28,79 +28,63 @@ BROWSE = Permission.EBOOK | Permission.AUDIO
 
 # These check the caller themselves, or have to work before anyone can sign in
 PUBLIC = {
-    'index', 'home', 'setup', 'setupComplete', 'user_login', 'logout', 'forgotPassword', 'resetPassword',
-    'doResetPassword', 'signIn', 'askAccess', 'switchPage',
+    'index', 'home', 'logout', *pages.ENTRY,
     'dataEntry', 'dataSignIn', 'dataAskLink', 'dataAskAccount', 'dataPasswordFor', 'dataNewPassword', 'dataMakeAdmin',
     'frontend',  # scripts and styles, which are the same for everyone
     'api',  # needs a key, see check_api
     'rssFeed', 'serveBook', 'serveAudio', 'serveIssue', 'serveItem',  # have the ID of a user in the address
+    # old addresses, which only lead to another page
+    'audio', 'audioWall', 'bookWall', 'openBook', 'pageVersions', 'switchPage', 'shutdown', 'restart',
 }
 
 # Everyone who is signed in
 SIGNED_IN = {
-    'profile', 'user_update', 'generateUserApiKey', 'revokeUserApiKey', 'revokeSession', 'revokeAllSessions',
-    'metadataQueue', 'getMetadataQueue', 'user_contact',
-    'dataSession', 'dataHome', 'dataLookups', 'dataProfile', 'dataSaveProfile', 'dataChangePassword',
+    'profile', 'metadataQueue', 'dataSession', 'dataHome', 'dataLookups', 'dataProfile', 'dataSaveProfile', 'dataChangePassword',
     'dataOwnKey', 'dataSignOut',
 }
 
 # Users who have at least one of these permissions
 PERMISSIONS = {
     BROWSE: {
-        'authors', 'getIndex', 'authorPage', 'books', 'audio', 'getBooks', 'bookWall', 'audioWall', 'wallColumns',
-        'bookdesc', 'openBook', 'requestBook', 'book', 'dataBooks', 'dataBookChoices', 'dataSaveView', 'dataBook',
+        'authors', 'authorPage', 'books', 'book', 'dataBooks', 'dataBookChoices', 'dataSaveView', 'dataBook',
         'dataSetReading', 'dataAuthors', 'dataAuthor', 'dataAuthorSeries', 'seriesMembers', 'dataSeries',
         'dataSearch', 'bookRequests', 'dataRequests', 'readingList'},
     Permission.DOWNLOAD: {'downloadBook'},
     Permission.SEARCH: {
-        'searchForAuthor', 'search', 'booksearch', 'searchSourceForAuthor', 'addAuthor', 'addAuthorID',
-        'bulkAddAuthors', 'bulkAddAuthorsStart', 'bulkAddAuthorsStatus', 'bulkAddEstimate', 'countProviders',
-        'startBookSearch', 'searchForBook', 'searchSelectedBooks', 'interactiveSearch',
-        'getInteractiveSearchResults', 'snatchBook', 'blacklistSearchResult', 'dataReleases',
-        'dataDownloadRelease', 'dataBlockRelease', 'dataSources', 'dataFindAuthors', 'dataAddAuthor',
-        'dataAddAuthors', 'dataStopAuthors', 'dataFindBooks', 'dataReadCsv'},
+        'searchForAuthor', 'search', 'bulkAddAuthors', 'interactiveSearch', 'dataReleases', 'dataDownloadRelease',
+        'dataBlockRelease', 'dataSources', 'dataFindAuthors', 'dataAddAuthor', 'dataAddAuthors', 'dataListStatus',
+        'dataListEstimate', 'dataStopAuthors', 'dataFindBooks', 'dataReadCsv'},
     Permission.STATUS: {
-        'markBooks', 'addBook', 'cancelDownload', 'cancelAllDownloads', 'markhistory',
-        'deletehistory', 'clearhistory', 'cleardownloads', 'deleteBlocklistItem', 'clearBlocklist',
-        'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile', 'dataGetBooks',
-        'dataSetBooks', 'dataGetAuthors', 'dataGetSeries', 'dataAddBook', 'dataImportCsv',
+        'dataGetBooks', 'dataSetBooks', 'dataGetAuthors', 'dataGetSeries', 'dataAddBook', 'dataImportCsv',
         'dataStopRequest', 'dataCancelDownload', 'dataRetryDownload', 'dataDeleteHistory', 'dataClearHistory',
         'dataUnblock', 'dataAnswer', 'dataMatchFile', 'dataTryFile', 'dataChangeFile'},
     Permission.FORCE: {
-        'markAuthors', 'setAuthor', 'pauseAuthor', 'wantAuthor', 'resumeAuthor', 'ignoreAuthor', 'removeAuthor',
-        'refreshAuthor', 'forceUpdate', 'forceProcess', 'forceSearch', 'forceWish', 'libraryScan', 'libraryScanAuthor',
         'dataSearchWanted', 'dataPauseSearches', 'dataSetAuthors', 'dataRefreshAuthors', 'dataScanAuthor',
-        'dataRemoveAuthors', 'maintenance', 'dataMaintenance', 'dataScan', 'dataProcessDownloads', 'dataFindPictures'},
-    Permission.EDIT: {'editAuthor', 'authorUpdate', 'editBook', 'bookUpdate', 'dataEditBook', 'dataSaveBook',
-                      'dataCovers', 'dataSetCover', 'dataRemoveBooks', 'dataEditAuthor',
-                      'dataSaveAuthor', 'dataSetPortrait'},
+        'dataRemoveAuthors', 'maintenance', 'dataMaintenance', 'dataScan', 'dataProcessDownloads',
+        'dataFindPictures'},
+    Permission.EDIT: {
+        'editAuthor', 'editBook', 'dataEditBook', 'dataSaveBook', 'dataCovers', 'dataSetCover', 'dataRemoveBooks',
+        'dataEditAuthor', 'dataSaveAuthor', 'dataSetPortrait'},
     Permission.HISTORY: {
-        'history', 'getHistory', 'dlinfo', 'showdownloads', 'activeDownloads', 'getActiveDownloads', 'blocklist',
-        'getBlocklist', 'dataDownloads', 'dataRunning', 'dataProgress', 'dataHistory', 'dataBlocked',
-        'bookSearches', 'dataSearches', 'dataSearchStatus'},
-    Permission.MANAGE_BOOKS: {'manage', 'unmatchedFiles', 'getUnmatchedFiles', 'searchBooksForMatch',
-                              'dataWanted', 'bookMatches', 'dataQuestions', 'dataFiles', 'dataFileChoices',
-                              'exportBooks'},
-    Permission.LOGS: {'logs', 'getLog', 'clearLog', 'saveLog', 'toggleLog', 'dataLogs', 'dataClearLogs', 'dataLogLevel',
-                      'downloadLog'},
+        'history', 'activeDownloads', 'blocklist', 'dataDownloads', 'dataRunning', 'dataProgress', 'dataHistory',
+        'dataBlocked', 'bookSearches', 'dataSearches', 'dataSearchStatus'},
+    Permission.MANAGE_BOOKS: {
+        'manage', 'unmatchedFiles', 'dataWanted', 'bookMatches', 'dataQuestions', 'dataFiles', 'dataFileChoices',
+        'exportBooks'},
+    Permission.LOGS: {'logs', 'dataLogs', 'dataClearLogs', 'dataLogLevel', 'downloadLog'},
     Permission.CONFIG: {
-        'config', 'configUpdate', 'generateAPI', 'logHeader', 'show_Jobs', 'show_Stats', 'restart_Jobs',
-        'stop_Jobs', 'showblocked', 'shutdown', 'restart', 'dataRestart', 'testprovider', 'testDeluge', 'testSABnzbd',
-        'testNZBget', 'testTransmission', 'testqBittorrent', 'testuTorrent', 'testrTorrent', 'testSynology',
-        'testCalibredb', 'dataSettings', 'dataSaveSettings', 'dataTestApp', 'dataTestSource', 'dataCheckFolders',
-        'dataNames', 'dataTestCalibre', 'dataSchedules', 'dataRunTask', 'dataPauseTasks', 'dataProviders', 'dataSaveProvider',
-        'dataTestProvider', 'dataRemoveProvider', 'dataUnpauseProviders', 'dataStatus', 'dataResetCounters',
-        'dataSearchPace', 'dataSearchedBooks', 'dataStopSearched', 'dataSearchHeld', 'dataLookIn'},
+        'config', 'dataRestart', 'dataSettings', 'dataSaveSettings', 'dataTestApp', 'dataTestSource',
+        'dataCheckFolders', 'dataNames', 'dataTestCalibre', 'dataSchedules', 'dataRunTask', 'dataPauseTasks',
+        'dataProviders', 'dataSaveProvider', 'dataTestProvider', 'dataRemoveProvider', 'dataUnpauseProviders',
+        'dataStatus', 'dataResetCounters', 'dataSearchPace', 'dataSearchedBooks', 'dataStopSearched',
+        'dataSearchHeld', 'dataLookIn'},
 }
 
 # These also need a second permission: the one for the page that they are on
 ALSO = {
     Permission.HISTORY: {
-        'cancelDownload', 'cancelAllDownloads', 'markhistory', 'deletehistory', 'clearhistory', 'cleardownloads',
-        'deleteBlocklistItem', 'clearBlocklist', 'dataCancelDownload', 'dataRetryDownload', 'dataDeleteHistory',
-        'dataClearHistory', 'dataUnblock'},
-    Permission.MANAGE_BOOKS: {'matchUnmatchedFile', 'markUnmatchedFiles', 'retryMatchUnmatchedFile', 'dataSetBooks',
-                              'dataAnswer', 'dataMatchFile', 'dataTryFile', 'dataChangeFile'},
+        'dataCancelDownload', 'dataRetryDownload', 'dataDeleteHistory', 'dataClearHistory', 'dataUnblock'},
+    Permission.MANAGE_BOOKS: {'dataSetBooks', 'dataAnswer', 'dataMatchFile', 'dataTryFile', 'dataChangeFile'},
 }
 
 # What the key of an ordinary user may do in the API. Everything else needs the key of an admin
@@ -122,7 +106,7 @@ def api_allows(command, perms):
     return perms == PERM_ADMIN or _listed(API_PERMISSIONS, command, perms)
 
 
-def allows(name, user, params=None):
+def allows(name, user):
     """ Whether this user, or None for someone who isn't signed in, may call this handler """
     if name in PUBLIC:
         return True
@@ -131,18 +115,9 @@ def allows(name, user, params=None):
     perms = user['Perms'] or 0
     if user['Role'] == 'admin' or perms == PERM_ADMIN or name in SIGNED_IN:
         return True
-    if name == 'markBooks' and (params or {}).get('action') in ('Read', 'Unread', 'ToRead'):
-        return bool(perms & BROWSE)  # it only changes their own reading list
     if any(name in names and not perms & mask for mask, names in ALSO.items()):
         return False
     return _listed(PERMISSIONS, name, perms)
-
-
-def need(permission):
-    """ For a handler where only some of the actions need this permission. Stops the request without it """
-    user = get_current_user()
-    if not user or not (user['Role'] == 'admin' or (user['Perms'] or 0) & permission):
-        raise cherrypy.HTTPError(403, 'Your account may not do this.')
 
 
 def failed_logins(remote_ip):
@@ -211,7 +186,7 @@ def check_access():
     if name in PUBLIC:
         return
     user = get_current_user()
-    if allows(name, user, request.params):
+    if allows(name, user):
         return
     logger.debug("Refused %s for %s" % (name, user['UserName'] if user else 'someone who is not signed in'))
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -219,7 +194,7 @@ def check_access():
     else:
         # shows the sign-in page to someone who isn't signed in
         back = ''
-        if not user and request.method == 'GET' and pages.built(name):
+        if not user and request.method == 'GET' and name in pages.PAGES:
             back = '?' + urlencode({'to': name + ('?' + request.query_string if request.query_string else '')})
         raise cherrypy.HTTPRedirect(request.script_name + '/home' + back)
 

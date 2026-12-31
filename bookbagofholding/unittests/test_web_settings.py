@@ -19,7 +19,7 @@ import pytest
 import bookbagofholding
 from bookbagofholding import logger, providers
 from bookbagofholding.database import DBConnection
-from bookbagofholding.metadata import hardcover
+from bookbagofholding.metadata import google as google_books, hardcover
 from bookbagofholding.unittests.test_web_access import AJAX
 from bookbagofholding.unittests.test_web_books import ask, change, site  # noqa: F401
 from bookbagofholding.web import care, settings, system
@@ -283,7 +283,7 @@ def test_sites_and_feeds(pages):
     assert len(sites) == 8
     answer = provider(pages, id='GEN', host='libgen.example', kinds=['ebook'], path='search.php')
     assert [p['id'] for p in answer['providers']] == ['GEN'] and saved('GEN', 'gen_host') == 'libgen.example'
-    assert bookbagofholding.CONFIG['GEN_DLTYPES'] == 'E,M'  # only the old page shows magazines
+    assert bookbagofholding.CONFIG['GEN_DLTYPES'] == 'E,M'  # the page does not show magazines
     assert change(pages, 'dataRemoveProvider', id='GEN')['providers'] == []
     assert provider(pages, type='rss', host='http://feed')['providers'][0]['type'] == 'rss'
     assert saved('RSS_0', 'host') == 'http://feed'
@@ -415,3 +415,20 @@ def test_find_pictures(pages):
                 thread.join(10)
     covers.assert_called_once()
     portraits.assert_called_once()
+
+
+def test_api_hides_the_token(google):
+    from bookbagofholding.api import Api
+    hardcover.set_token('abcdefghij.secret-secret_secret.wxyz')
+    api = Api()
+    api._readCFG(name='hc_token', group='API')
+    assert 'secret' not in api.data
+
+
+def test_google_key(google):
+    google.library = {'Alma Quill': ['Ink']}
+    assert google_books.test('new-key')[0] is True
+    assert google_books.test(' ')[0] is False
+    google.limit = 0
+    assert 'daily limit' in google_books.test('new-key')[1]
+    assert bookbagofholding.CONFIG['GB_API'] == 'test-key'

@@ -225,7 +225,7 @@ export function AuthorsPage() {
   const set = (state: "following" | "paused" | "ignored") => () => actions.setState.mutate({ authors: chosen, state });
 
   return (
-    <Shell current="Authors" title="Authors" page="authors" actions={
+    <Shell current="Authors" title="Authors" actions={
       <div className="flex flex-wrap gap-2">
         {may.run && <Button icon="refresh" disabled={actions.check.isPending} onClick={() => actions.check.mutate([])}>Check all for new books</Button>}
         {may.search && <LinkButton href="bulkAddAuthors?tab=list" icon="rows">Paste a list</LinkButton>}

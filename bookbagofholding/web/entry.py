@@ -87,7 +87,6 @@ def open_session(user, hours=None, until_closed=False):
     DBConnection().action('UPDATE users SET LastLogin=? WHERE UserID=?',
                           (datetime.datetime.now().isoformat(), user['UserID']))
     bookbagofholding.USER_BLOCKLIST[:] = [x for x in bookbagofholding.USER_BLOCKLIST if x[0] != remote_ip]
-    bookbagofholding.SHOWLOGOUT = 1
     logger.info('User %s logged in from %s' % (user['UserName'], remote_ip))
 
 

@@ -57,7 +57,7 @@ export function LibraryUpdatePage() {
   const running = at === "check" || at === "update";
   const setShow = (name: string) => setAddress({ show: name === "matched" ? "" : name, q: "" });
   return (
-    <Shell current={menu} title="Library update" back={BACK} page="libraryUpdate">
+    <Shell current={menu} title="Library update" back={BACK}>
       {list.error && !list.data && <Problem error={list.error} retry={list.refetch} />}
       {!list.data && !list.error && <LoadingRows />}
       {first && (

@@ -4,7 +4,7 @@
 
 
 """
-Adds authors and books that we don't have yet, for the new pages: one at a time, or from a csv file. A long list of
+Adds authors and books that we don't have yet, for the pages: one at a time, or from a csv file. A long list of
 authors is in bulkadd.py. The handlers that use this are in web/author_data.py.
 """
 

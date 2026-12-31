@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { OldVersion } from "@/components/shell";
 import { Button, Field, FIELD, Loading, Problem, TextLink } from "@/components/ui";
 import { change, read } from "@/lib/api";
 import { passwordProblem, type Entry } from "@/lib/entry";
@@ -13,7 +12,7 @@ export const useEntry = () => useQuery({ queryKey: ["entry"], queryFn: () => rea
 export const Wrong = ({ children }: { children: ReactNode }) => <p role="alert" className="rounded-lg bg-bad px-3 py-2 text-bad-ink">{children}</p>;
 
 /** For everyone who isn't signed in: a card without the menu */
-function Outside({ title, page, logo, children }: { title: string; page?: string; logo?: boolean; children: ReactNode }) {
+function Outside({ title, logo, children }: { title: string; logo?: boolean; children: ReactNode }) {
   // what a person or a password manager fills in before the page runs would get lost, so there is no form until then
   const [running, setRunning] = useState(false);
   useEffect(() => setRunning(true), []);
@@ -25,7 +24,6 @@ function Outside({ title, page, logo, children }: { title: string; page?: string
         <h1 className="font-display text-[28px] leading-tight font-bold tracking-tight">{title}</h1>
         {running ? children : <Loading className="h-60" />}
       </main>
-      {page && <p className="text-sm"><OldVersion page={page} className="text-rail-ink" /></p>}
     </div>
   );
 }
@@ -75,7 +73,7 @@ export function SignInPage() {
       </Outside>
     );
   return (
-    <Outside title="Bookbag of Holding" page="signIn" logo>
+    <Outside title="Bookbag of Holding" logo>
       <Form onSend={() => send.mutate()}>
         {send.error && <Wrong>{send.error.message}</Wrong>}
         <NameField value={username} onChange={setUsername} />
@@ -99,7 +97,7 @@ export function ForgotPage() {
   const [email, setEmail] = useState("");
   const send = useMutation({ mutationFn: () => change("dataAskLink", { username, email }) });
   return (
-    <Outside title="Forgot your password?" page="forgotPassword">
+    <Outside title="Forgot your password?">
       {send.isSuccess ? (
         <p role="status">If this matches an account, an admin sees your question now. They can send you a link to choose a new password.</p>
       ) : (
@@ -156,7 +154,7 @@ export function ResetPage() {
     onSuccess: () => window.location.replace("home"),
   });
   return (
-    <Outside title="Choose a new password" page="resetPassword">
+    <Outside title="Choose a new password">
       {!data ? (error ? <Problem error={error} retry={refetch} /> : <Loading className="h-48" />)
         : !data.username ? <><p role="alert">This link was used already, or it is too old. Ask an admin for a new one.</p><Back /></>
           : (

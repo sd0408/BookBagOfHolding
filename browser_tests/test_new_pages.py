@@ -4,7 +4,7 @@
 
 
 """
-Opens the new pages from frontend/, on a computer and on a phone, and uses the switch between the old and the new ones.
+Opens the pages from frontend/, on a computer and on a phone, and uses them.
 """
 
 import os
@@ -50,18 +50,6 @@ def test_menu_on_a_phone(server, new_page):
     page.wait_for_url(server + 'config')
 
 
-def test_old_and_new(server, new_page):
-    page = new_page
-    page.goto(server + 'home')
-    page.get_by_role('link', name='Use the old version of this page').click()
-    page.wait_for_url(server + 'home')
-    page.locator('#sidebar').wait_for()
-    page.problems.clear()  # the old pages load fonts from another site, which the tests block
-    page.locator('#newVersion').click()
-    page.get_by_role('heading', name='Waiting for you').wait_for()
-    assert page.problems == []
-
-
 def test_dark(server, new_page):
     page = new_page
     page.goto(server + 'home')
@@ -72,29 +60,11 @@ def test_dark(server, new_page):
     page.evaluate('localStorage.clear()')
 
 
-def test_an_admin_sets_a_page_back(server, new_page):
-    page = new_page
-    page.goto(server + 'pageVersions')
-    home = page.get_by_role('listitem').filter(has=page.get_by_role('heading', name='Home'))
-    home.get_by_role('button', name='Go back to the old version').click()
-    home.get_by_text('Everyone sees the old version.').wait_for()
-    page.goto(server + 'home')
-    page.locator('#sidebar').wait_for()
-    page.problems.clear()
-
-    page.goto(server + 'pageVersions')
-    home.get_by_role('button', name='Use the new version').click()
-    home.get_by_text('Everyone sees the new version.').wait_for()
-    page.goto(server + 'home')
-    page.get_by_role('heading', name='Waiting for you').wait_for()
-    assert page.problems == []
-
-
 def test_scan(server, new_page):
     page = new_page
     page.goto(server + 'home')
     page.get_by_role('button', name='Scan eBooks').click()
-    page.get_by_text('eBook library scan').wait_for()
+    page.get_by_text('Looking for eBooks in your folders.').wait_for()
     assert page.problems == []
 
 
@@ -395,19 +365,18 @@ def sources(context):
 @pytest.fixture(scope='module')
 def friend(server, context):
     """ A browser where a friend is signed in """
-    answer = context.request.post(server + 'admin_users', form={
-        'user': '', 'username': 'jane', 'fullname': 'Jane', 'email': 'jane@example.com', 'role': 'friend',
-        'password': PASSWORD, 'password2': PASSWORD})
-    assert answer.ok
     other = context.browser.new_context()
     other.set_default_timeout(10000)
     other.route(lambda url: not url.startswith(server), lambda route: route.abort())
     other.route(re.compile('/dataFindBooks'), lambda route: route.fulfill(json={'books': FOUND}))
+    header = {'X-Requested-With': 'XMLHttpRequest'}
+    saved = context.request.post(server + 'dataSaveUser', headers=header, form={
+        'username': 'jane', 'name': 'Jane', 'email': 'jane@example.com', 'role': 'friend'}).json()
+    # who chooses a password with the link is signed in too
+    assert other.request.post(server + 'dataNewPassword', headers=header, form={
+        'token': saved['link'].split('token=')[1], 'password': PASSWORD}).ok
     page = other.new_page()
     page.goto(server + 'home')
-    page.get_by_label('User name').fill('jane')
-    page.get_by_label('Password', exact=True).fill(PASSWORD)
-    page.get_by_role('button', name='Sign in').click()
     page.get_by_role('heading', name='What would you like to read?').wait_for()
     page.problems = []
     page.on('pageerror', lambda e: page.problems.append(str(e)))

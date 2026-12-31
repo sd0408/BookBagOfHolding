@@ -166,22 +166,6 @@ function Account({ session }: { session: Session }) {
   );
 }
 
-/** The old page keeps its address, so this only has to tell the server what this person wants */
-export function OldVersion({ page, className = "text-muted" }: { page: string; className?: string }) {
-  const [query, setQuery] = useState("");
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    params.set("page", page);
-    params.set("version", "old");
-    setQuery(params.toString());
-  }, [page]);
-  return (
-    <a href={`switchPage?${query || `page=${page}&version=old`}`} className={`${className} underline underline-offset-2`}>
-      Use the old version of this page
-    </a>
-  );
-}
-
 type Props = {
   /** The name of the entry in the menu */
   current: string;
@@ -190,15 +174,13 @@ type Props = {
   hideTitle?: boolean;
   /** The page above this one */
   back?: { href: string; label: string };
-  /** The name of the handler, if this page also has an old version */
-  page?: string;
   /** Buttons next to the title */
   actions?: ReactNode;
   children: ReactNode;
 };
 
 /** The menu, the search box and the title around every page */
-export function Shell({ current, title, hideTitle, back, page, actions, children }: Props) {
+export function Shell({ current, title, hideTitle, back, actions, children }: Props) {
   const { data: session, error, refetch } = useSession();
   const canSearch = session && can(session, "search");
   const add = session && isFriend(session) ? "Request" : "Add";
@@ -235,11 +217,6 @@ export function Shell({ current, title, hideTitle, back, page, actions, children
           </div>
           {children}
         </main>
-        {page && (
-          <footer className="mt-auto pt-4 text-sm">
-            <OldVersion page={page} />
-          </footer>
-        )}
       </div>
       <PhoneBar session={session} current={current} />
     </div>

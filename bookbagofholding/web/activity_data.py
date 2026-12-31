@@ -13,7 +13,7 @@ import cherrypy
 
 from bookbagofholding import logger, metadata_jobs, search_queue
 from bookbagofholding.metadata import sources
-from bookbagofholding.web import activity, pages, searches
+from bookbagofholding.web import activity, searches
 from bookbagofholding.web.answers import changes, no_store, perms_of, refuse
 from bookbagofholding.web.auth import Permission, get_current_user
 
@@ -56,13 +56,6 @@ class ActivityHandlers:
         return activity.cancel(get_current_user(), rows, then, _may(Permission.SEARCH))
 
     # SEARCHES #####################################################
-
-    @cherrypy.expose
-    def bookSearches(self, **_):
-        """ What Bookbag searches for, and how fast. It only has a new version """
-        if pages.built('bookSearches'):
-            return pages.page_file('bookSearches')
-        raise cherrypy.HTTPRedirect('manage')
 
     @cherrypy.expose
     @cherrypy.tools.json_out()

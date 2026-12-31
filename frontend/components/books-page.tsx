@@ -209,7 +209,7 @@ export function BooksPage() {
   const rows = useBookRows(may);
 
   const query: Query = { cols: address ? savedColumns() : "", ...address };
-  // the old page had this name for the language
+  // a bookmark from before the rewrite has this name for the language
   if (query.BookLang) query.lang ||= query.BookLang;
   const filters = { view: "library", ...pick(query, FILTERS) };
   const order = { sort: query.sort || "added", direction: query.direction || "desc" };
@@ -244,7 +244,7 @@ export function BooksPage() {
   const { row } = rows;
 
   return (
-    <Shell current="Books" title="Books" page="books">
+    <Shell current="Books" title="Books">
       <Tabs
         label="Which books"
         tabs={[

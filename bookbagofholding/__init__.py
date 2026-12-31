@@ -49,7 +49,6 @@ CONFIG = {}
 CFG = ''
 DBFILE = None
 COMMIT_LIST = None
-SHOWLOGOUT = 1
 CHERRYPYLOG = 0
 
 # These are only used in startup
@@ -69,8 +68,6 @@ NO_TOR_MSG = 0
 NO_RSS_MSG = 0
 NO_NZB_MSG = 0
 NO_DIRECT_MSG = 0
-IGNORED_AUTHORS = 0
-CURRENT_TAB = '1'
 CACHE_HIT = 0
 CACHE_MISS = 0
 LAST_LIBRARYTHING = 0
@@ -154,20 +151,20 @@ isbn_978_dict = {
 # Any _NOT_ in the web ui will remain unchanged on config save
 # CONFIG_GIT was used for version checking - now empty since auto-update was removed
 CONFIG_GIT = []
-CONFIG_NONWEB = ['NAME_POSTFIX', 'DIR_PERM', 'FILE_PERM', 'BLOCKLIST_TIMER', 'DISPLAYLENGTH', 'ISBN_LOOKUP',
-                 'WALL_COLUMNS', 'HTTP_TIMEOUT', 'PROXY_LOCAL', 'SKIPPED_EXT', 'CHERRYPYLOG',
+CONFIG_NONWEB = ['NAME_POSTFIX', 'DIR_PERM', 'FILE_PERM', 'BLOCKLIST_TIMER', 'ISBN_LOOKUP',
+                 'HTTP_TIMEOUT', 'PROXY_LOCAL', 'SKIPPED_EXT', 'CHERRYPYLOG',
                  'SYS_ENCODING', 'HIST_REFRESH', 'HTTP_EXT_TIMEOUT', 'CALIBRE_RENAME',
-                 'NAME_RATIO', 'NAME_PARTIAL', 'NAME_PARTNAME', 'USER_AGENT', 'OLD_PAGES',
+                 'NAME_RATIO', 'NAME_PARTIAL', 'NAME_PARTNAME', 'USER_AGENT', 
                  'SEARCH_SHARE', 'SEARCH_ASSUMED', 'SEARCH_MINDAYS', 'SEARCH_MAXDAYS', 'SEARCH_TRIES', 'SEARCH_PAUSED']
-# These have a page of their own, which saves them. See web/pages.py and web/searches.py
-CONFIG_OWN_PAGE = ['OLD_PAGES', 'SEARCH_SHARE', 'SEARCH_ASSUMED', 'SEARCH_MINDAYS', 'SEARCH_MAXDAYS',
+# These have a page of their own, which saves them. See web/searches.py
+CONFIG_OWN_PAGE = ['SEARCH_SHARE', 'SEARCH_ASSUMED', 'SEARCH_MINDAYS', 'SEARCH_MAXDAYS',
                    'SEARCH_TRIES', 'SEARCH_PAUSED']
 # default interface does not know about these items, so leaves them unchanged
-CONFIG_NONDEFAULT = ['BOOKSTRAP_THEME', 'AUDIOBOOK_TYPE', 'AUDIO_DIR', 'AUDIO_TAB', 'REJECT_AUDIO',
-                     'REJECT_MAXAUDIO', 'REJECT_MINAUDIO', 'NEWAUDIO_STATUS', 'TOGGLES', 'FOUND_STATUS',
+CONFIG_NONDEFAULT = ['AUDIOBOOK_TYPE', 'AUDIO_DIR', 'AUDIO_TAB', 'REJECT_AUDIO',
+                     'REJECT_MAXAUDIO', 'REJECT_MINAUDIO', 'NEWAUDIO_STATUS', 'FOUND_STATUS',
                      'AUTH_METHOD', 'AUTH_USERNAME', 'AUTH_PASSWORD', 'AUTH_HEADER', 'AUDIOBOOK_DEST_FILE',
                      'TRANSMISSION_DIR', 'DELUGE_DIR', 'QBITTORRENT_DIR',
-                     'BANNED_EXT', 'LOGFILES', 'LOGSIZE', 'DATE_FORMAT',
+                     'BANNED_EXT', 'LOGFILES', 'LOGSIZE', 
                      'NO_ISBN', 'NO_SETS', 'NO_LANG', 'NO_PUBDATE', 'IMP_IGNORE', 'IMP_GOOGLEIMAGE', 'DELETE_CSV',
                      'BLACKLIST_FAILED', 'BLACKLIST_PROCESSED', 'WISHLIST_INTERVAL', 'IMP_PREPROCESS',
                      'OPDS_ENABLED', 'OPDS_AUTHENTICATION', 'OPDS_USERNAME', 'OPDS_PASSWORD', 'OPDS_METAINFO',
@@ -189,20 +186,16 @@ CONFIG_DEFINITIONS = {
     'LOGFILES': ('int', 'General', 10),
     'LOGSIZE': ('int', 'General', 204800),
     'LOGLEVEL': ('int', 'General', 1),
-    'WALL_COLUMNS': ('int', 'General', 6),
-    'OLD_PAGES': ('str', 'General', ''),  # pages that an admin set back to their old version, see web/pages.py
     'FILE_PERM': ('str', 'General', '0o644'),
     'DIR_PERM': ('str', 'General', '0o755'),
     'BLOCKLIST_TIMER': ('int', 'General', 3600),
     'MAX_PAGES': ('int', 'General', 0),
     'MAX_BOOKPAGES': ('int', 'General', 0),
-    'MAX_WALL': ('int', 'General', 0),
     'MATCH_RATIO': ('int', 'General', 80),
     'DLOAD_RATIO': ('int', 'General', 90),
     'NAME_RATIO': ('int', 'General', 90),
     'NAME_PARTIAL': ('int', 'General', 95),
     'NAME_PARTNAME': ('int', 'General', 95),
-    'DISPLAYLENGTH': ('int', 'General', 10),
     'HIST_REFRESH': ('int', 'General', 1000),
     'HTTP_PORT': ('int', 'General', 5299),
     'HTTP_HOST': ('str', 'General', '0.0.0.0'),
@@ -217,10 +210,7 @@ CONFIG_DEFINITIONS = {
     'SSL_VERIFY': ('bool', 'General', 0),
     'HTTP_TIMEOUT': ('int', 'General', 30),
     'HTTP_EXT_TIMEOUT': ('int', 'General', 90),
-    'AUTHOR_IMG': ('bool', 'General', 1),
-    'BOOK_IMG': ('bool', 'General', 1),
     'AUDIO_TAB': ('bool', 'General', 1),
-    'TOGGLES': ('bool', 'General', 1),
     'SORT_DEFINITE': ('bool', 'General', 0),
     'SORT_SURNAME': ('bool', 'General', 0),
     'LAUNCH_BROWSER': ('bool', 'General', 1),
@@ -233,7 +223,6 @@ CONFIG_DEFINITIONS = {
     'SKIPPED_EXT': ('str', 'General', 'fail, part, bts, !ut, torrent, magnet, nzb, unpack'),
     'BANNED_EXT': ('str', 'General', 'avi, mp4, mov, iso, m4v'),
     'IMP_PREFLANG': ('str', 'General', 'en, eng, en-US, en-GB'),
-    'DATE_FORMAT': ('str', 'General', '$Y-$m-$d'),
     'IMP_MONTHLANG': ('str', 'General', ''),
     'IMP_AUTOADD': ('str', 'General', ''),
     'IMP_AUTOADD_COPY': ('bool', 'General', 1),
@@ -502,7 +491,7 @@ def check_setting(cfg_type, cfg_name, item_name, def_val, log=True):
 def initialize():
     global FULL_PATH, PROG_DIR, ARGS, DAEMON, SIGNAL, PIDFILE, DATADIR, CONFIGFILE, SYS_ENCODING, LOGLEVEL, \
         CONFIG, CFG, DBFILE, COMMIT_LIST, SCHED, INIT_LOCK, __INITIALIZED__, started, LOGLIST, LOGTOGGLE, \
-        UPDATE_MSG, CURRENT_TAB, CACHE_HIT, CACHE_MISS, LAST_LIBRARYTHING, \
+        UPDATE_MSG, CACHE_HIT, CACHE_MISS, LAST_LIBRARYTHING, \
         SHOW_AUDIO, CACHEDIR, BOOKSTRAP_THEMELIST, MONTHNAMES, CONFIG_DEFINITIONS, isbn_979_dict, isbn_978_dict, \
         CONFIG_NONWEB, CONFIG_NONDEFAULT, AUDIO_UPDATE, EBOOK_UPDATE, POSTPROCESS_UPDATE, \
         GROUP_CONCAT, LT_SLEEP
@@ -802,20 +791,11 @@ def config_read(reloaded=False):
     else:
         version = 0
 
-    ###################################################################
-    # ensure all these are boolean 1 0, not True False for javascript #
-    ###################################################################
     # Show audio tab based on config
     if CONFIG['AUDIO_TAB']:
         SHOW_AUDIO = 1
     else:
         SHOW_AUDIO = 0
-
-    for item in ['BOOK_IMG', 'AUTHOR_IMG', 'TOGGLES']:
-        if CONFIG[item]:
-            CONFIG[item] = 1
-        else:
-            CONFIG[item] = 0
 
     if reloaded:
         logger.info('Config file reloaded')
@@ -843,9 +823,7 @@ def config_write(part=None):
 
     for key in list(CONFIG_DEFINITIONS.keys()):
         item_type, section, default = CONFIG_DEFINITIONS[key]
-        if key in ['WALL_COLUMNS', 'DISPLAY_LENGTH']:  # may be modified by user interface but not on config page
-            value = check_int(CONFIG[key], 5)
-        elif part and section != part:
+        if part and section != part:
             value = CFG.get(section, key.lower())  # keep the old value
             # if CONFIG['LOGLEVEL'] > 2:
             #     logger.debug("Leaving %s unchanged (%s)" % (key, value))

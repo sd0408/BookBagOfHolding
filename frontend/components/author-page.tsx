@@ -174,7 +174,7 @@ export function AuthorPage() {
     if (author) document.title = `${author.name} - Bookbag of Holding`;
   }, [author]);
   return (
-    <Shell current="Authors" title={author?.name ?? "Author"} hideTitle page="authorPage" back={{ href: "authors", label: "Authors" }}>
+    <Shell current="Authors" title={author?.name ?? "Author"} hideTitle back={{ href: "authors", label: "Authors" }}>
       {error && !author && <Problem error={error} retry={refetch} />}
       {!author && !error && <><Loading className="h-28" /><LoadingRows /></>}
       {author && address && <Details author={author} query={address} setAddress={setAddress} />}

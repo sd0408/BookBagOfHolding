@@ -77,7 +77,7 @@ function EditUser({ person, question, onClose, onNext }: { person: Person | null
           <Choice key={role} name="role" title={ROLES[role].label} text={ROLES[role].text} checked={values.role === role} onChange={() => set({ role })} />
         ))}
       </fieldset>
-      {person?.custom && <p className="rounded-lg bg-warn px-3 py-2 text-sm text-warn-ink">This person has permissions of their own, from the old version of this page. Another role replaces them.</p>}
+      {person?.custom && <p className="rounded-lg bg-warn px-3 py-2 text-sm text-warn-ink">This person has permissions of their own, from an earlier version of Bookbag. Another role replaces them.</p>}
       {!person && <p className="text-sm text-muted">After this you get a link, with which the new user chooses a password.</p>}
       {error && <p role="alert" className="rounded-lg bg-bad px-3 py-2 text-bad-ink">{error.message}</p>}
       {person && (
@@ -148,7 +148,7 @@ export function UsersPage() {
   const [open, setOpen] = useState<Next | null>(null);
   const close = () => setOpen(null);
   return (
-    <SettingsShell section="Users" page="userAdmin" actions={<Button icon="plus" onClick={() => setOpen({ edit: null })}>Add a user</Button>}>
+    <SettingsShell section="Users" actions={<Button icon="plus" onClick={() => setOpen({ edit: null })}>Add a user</Button>}>
       {!data && (error ? <Problem error={error} retry={refetch} /> : <Loading className="h-60" />)}
       {data && (
         <>

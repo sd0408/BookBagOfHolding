@@ -4,7 +4,7 @@
 
 
 """
-What the new pages about books ask for, as json. WebInterface inherits these handlers.
+What the pages about books ask for, as json. WebInterface inherits these handlers.
 
 See web/data.py for the rules, and web/books.py for the work behind it.
 """
@@ -20,7 +20,7 @@ from bookbagofholding.common import mimeType, scheduleJob, zipAudio
 from bookbagofholding.database import DBConnection, add_to_blacklist
 from bookbagofholding.images import getBookCover
 from bookbagofholding.searchbook import have_providers
-from bookbagofholding.web import books, pages
+from bookbagofholding.web import books
 from bookbagofholding.web.answers import changes, no_store, perms_of, refuse
 from bookbagofholding.web.auth import Permission, get_current_user
 
@@ -42,16 +42,6 @@ def _kind(user, name):
 
 
 class BookHandlers:
-
-    # PAGES ########################################################
-
-    @cherrypy.expose
-    def book(self, BookID='', **_):
-        """ The page of one book. It only has a new version """
-        if pages.built('book'):
-            return pages.page_file('book')
-        row = DBConnection().match('SELECT AuthorID FROM books WHERE BookID=?', (BookID,))
-        raise cherrypy.HTTPRedirect('authorPage?AuthorID=%s' % row['AuthorID'] if row else 'books')
 
     # LISTS ########################################################
 
@@ -213,7 +203,7 @@ class BookHandlers:
             return refuse(404, MISSING)
         if not url.startswith(('http://', 'https://', 'magnet:')):
             return refuse(400, 'This release has no address to download from.')
-        worked, problem = self.snatch(BookID, mode, provider, url, size, chosen.library)
+        worked, problem = books.snatch(BookID, mode, provider, url, size, chosen.library)
         if not worked:
             return refuse(502, 'The download did not start. %s' % (problem or 'The log says more.'))
         return {'started': True}

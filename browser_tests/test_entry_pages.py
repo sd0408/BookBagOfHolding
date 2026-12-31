@@ -4,7 +4,7 @@
 
 
 """
-Uses the new pages for getting in: the first setup, signing in, password links, asking for an account, and the profile.
+Uses the pages for getting in: the first setup, signing in, password links, asking for an account, and the profile.
 """
 
 import os
@@ -154,8 +154,6 @@ def test_sign_in(server, browser, owner):
     page.locator('summary[aria-label^=Account]').click()
     page.get_by_role('link', name='Sign out').click()
     page.wait_for_url(server + 'signIn')
-    page.get_by_role('link', name='Use the old version of this page').click()
-    page.locator('#newVersion').click()
     page.get_by_label('Stay signed in').wait_for()
 
 

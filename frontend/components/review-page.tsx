@@ -16,10 +16,10 @@ import { can, reviewTabs } from "@/lib/menu";
 import { useSession } from "@/lib/session";
 
 /** Both parts of Review have a title and tabs in common */
-export function ReviewShell({ tab, page, children }: { tab: string; page: string; children: ReactNode }) {
+export function ReviewShell({ tab, children }: { tab: string; children: ReactNode }) {
   const { data: session } = useSession();
   return (
-    <Shell current="Review" title="Review" page={page}>
+    <Shell current="Review" title="Review">
       {session && <PageTabs label="Review" tabs={reviewTabs(session)} current={tab} />}
       {children}
     </Shell>
@@ -110,7 +110,7 @@ export function ReviewPage() {
   }, []);
 
   return (
-    <ReviewShell tab="Possible duplicates" page="bookMatches">
+    <ReviewShell tab="Possible duplicates">
       {(!!first?.total || q) && <div className="flex"><FilterBox label="Filter by title or author" text={q} onChange={(text) => setAddress({ q: text })} /></div>}
       {list.error && !list.data && <Problem error={list.error} retry={list.refetch} />}
       {!list.data && !list.error && <LoadingRows />}

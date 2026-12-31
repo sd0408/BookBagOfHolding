@@ -4,7 +4,7 @@
 
 
 """
-Finds and changes books for the new pages: the list, one book, wanted books and releases. The handlers that use this
+Finds and changes books for the pages: the list, one book, wanted books and releases. The handlers that use this
 are in web/book_data.py.
 """
 
@@ -19,8 +19,10 @@ import bookbagofholding
 from bookbagofholding import bookrequests, logger
 from bookbagofholding.cache import fetchURL
 from bookbagofholding.calibre import calibredb
-from bookbagofholding.database import DBConnection
-from bookbagofholding.formatter import check_int, getList, sortDefinite, surnameFirst
+from bookbagofholding.common import scheduleJob
+from bookbagofholding.database import DBConnection, add_to_blacklist
+from bookbagofholding.downloadmethods import DirectDownloadMethod, NZBDownloadMethod, TORDownloadMethod
+from bookbagofholding.formatter import check_int, getList, now, sortDefinite, surnameFirst
 from bookbagofholding.importer import update_totals
 from bookbagofholding.manualbook import searchItem
 from bookbagofholding.metadata.languages import same_language
@@ -601,6 +603,46 @@ def find_releases(row, library, everything=False):
     for release in found:
         del release['order']
     return found
+
+
+def snatch(bookid, mode, provider, url, size, library):
+    """ Sends a release to a download app. Returns whether that worked, and what went wrong """
+    logger.debug("snatch bookid %s mode=%s from %s url=[%s]" % (bookid, mode, provider, url))
+    myDB = DBConnection()
+    bookdata = myDB.match('SELECT BookName from books WHERE BookID=?', (bookid,))
+    size_temp = check_int(size, 1000)  # Need to cater for when this is NONE (Issue 35)
+    size = round(float(size_temp) / 1048576, 2)
+    controlValueDict = {"NZBurl": url}
+    newValueDict = {
+        "NZBprov": provider,
+        "BookID": bookid,
+        "NZBdate": now(),  # when we asked for it
+        "NZBsize": size,
+        "NZBtitle": bookdata["BookName"],
+        "NZBmode": mode,
+        "AuxInfo": library,
+        "Status": "Snatched"
+    }
+    myDB.upsert("wanted", newValueDict, controlValueDict)
+    if mode == 'direct':
+        started, res = DirectDownloadMethod(bookid, bookdata["BookName"], url, library)
+    elif mode in ["torznab", "torrent", "magnet"]:
+        started, res = TORDownloadMethod(bookid, bookdata["BookName"], url, library)
+    elif mode == 'nzb':
+        started, res = NZBDownloadMethod(bookid, bookdata["BookName"], url, library)
+    else:
+        res = 'Unhandled NZBmode [%s] for %s' % (mode, url)
+        logger.error(res)
+        started = False
+    if started:
+        logger.info('Downloading %s %s from %s' % (library, bookdata["BookName"], provider))
+        scheduleJob(action='Start', target='PostProcessor')
+    else:
+        myDB.action('UPDATE wanted SET status="Failed",DLResult=? WHERE NZBurl=?', (res, url))
+        # Add to blacklist if BLACKLIST_FAILED is enabled
+        if bookbagofholding.CONFIG['BLACKLIST_FAILED']:
+            add_to_blacklist(url, bookdata["BookName"], provider, bookid, library, 'Failed')
+    return bool(started), res
 
 
 # EDIT #############################################################

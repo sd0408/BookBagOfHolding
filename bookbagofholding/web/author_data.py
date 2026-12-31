@@ -4,7 +4,7 @@
 
 
 """
-What the new pages about authors and series ask for, as json. WebInterface inherits these handlers.
+What the pages about authors and series ask for, as json. WebInterface inherits these handlers.
 
 See web/data.py for the rules, and web/authors.py and web/adding.py for the work behind it.
 """
@@ -17,10 +17,11 @@ import cherrypy
 from bookbagofholding import bulkadd
 from bookbagofholding.common import aaUpdate
 from bookbagofholding.database import DBConnection
+from bookbagofholding.formatter import check_int
 from bookbagofholding.metadata import sources
 from bookbagofholding.metadata_jobs import held
 from bookbagofholding.searchbook import have_providers
-from bookbagofholding.web import adding, authors, books, pages
+from bookbagofholding.web import adding, authors, books, care
 from bookbagofholding.web.answers import changes, no_store, perms_of, refuse
 from bookbagofholding.web.auth import Permission, get_current_user
 
@@ -44,15 +45,6 @@ def _upload(field, limit):
 
 
 class AuthorHandlers:
-
-    # PAGES ########################################################
-
-    @cherrypy.expose
-    def seriesMembers(self, seriesid='', **_):
-        """ The page of one series. It only has a new version """
-        if pages.built('seriesMembers'):
-            return pages.page_file('seriesMembers')
-        raise cherrypy.HTTPRedirect('books')
 
     # AUTHORS ######################################################
 
@@ -104,8 +96,9 @@ class AuthorHandlers:
         chosen = _kinds(get_current_user(), kind)
         if not authors.find(AuthorID) or len(chosen) != 1:
             return refuse(404, MISSING)
-        found = self.libraryScanAuthor(AuthorID, ajax='1', library=chosen[0].library)
-        return {'started': True} if found['success'] else refuse(409, 'There is no folder for this author yet.')
+        if not care.scan_author(authors.find(AuthorID), chosen[0]):
+            return refuse(409, 'There is no folder for this author yet.')
+        return {'started': True}
 
     @cherrypy.expose
     @cherrypy.tools.json_out()
@@ -203,6 +196,19 @@ class AuthorHandlers:
         return {**found, 'providers': have_providers()}
 
     # ADD ##########################################################
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def dataListStatus(self):
+        """ How far the list of authors is that someone added last """
+        no_store()
+        return bulkadd.get_status()
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def dataListEstimate(self, count='0'):
+        """ How long adding so many authors takes """
+        return {'message': bulkadd.estimate(min(check_int(count, 0), bulkadd.MAX_AUTHORS))}
 
     @cherrypy.expose
     @cherrypy.tools.json_out()

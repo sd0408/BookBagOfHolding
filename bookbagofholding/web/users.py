@@ -30,7 +30,7 @@ def show(user):
                                  'ORDER BY UserName COLLATE NOCASE')
     return [{'id': row['UserID'], 'username': row['UserName'], 'name': row['Name'] or '', 'email': row['Email'] or '',
              'role': 'admin' if _is_admin(row) else row['Role'] or 'guest', 'lastLogin': row['LastLogin'] or '',
-             # the old page can give someone other permissions than their role has
+             # an earlier version could give someone other permissions than their role has
              'custom': not _is_admin(row) and row['Perms'] != ROLE_PERMISSIONS.get(row['Role'] or 'guest'),
              'you': row['UserID'] == user['UserID']} for row in rows]
 

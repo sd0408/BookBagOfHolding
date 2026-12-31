@@ -93,7 +93,7 @@ def _number(values, name, label):
 
 
 def _letters(values, before):
-    """ The kinds of books it is for. Keeps the letter for magazines, which only the old page can change """
+    """ The kinds of books it is for. Keeps the letter for magazines, which the settings do not show """
     chosen = [letter for kind, letter in KINDS.items() if kind in (values.get('kinds') or [])]
     if not chosen:
         raise Wrong('Choose what this provider is for.')
