@@ -197,7 +197,7 @@ SECTIONS = [
 
     ('schedules', 'Schedules', 'What Bookbag does by itself.', [
         G('How often',
-          F('SEARCH_BOOKINTERVAL', 'Search for wanted books every', unit='minutes'),
+          F('SEARCH_BOOKINTERVAL', 'Look for newly wanted books every', unit='minutes'),
           F('SEARCHRSS_INTERVAL', 'Read RSS feeds every', unit='minutes'),
           F('WISHLIST_INTERVAL', 'Read wish lists every', unit='hours'),
           F('SCAN_INTERVAL', 'Import finished downloads every', unit='minutes'), text='0 switches a task off.')]),

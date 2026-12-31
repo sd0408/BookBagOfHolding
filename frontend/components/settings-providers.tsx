@@ -95,7 +95,7 @@ function EditProvider({ provider, isNew, onClose }: { provider: Provider; isNew:
       </fieldset>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Priority" hint="Between equally good releases, Bookbag takes the one with the higher number."><input className={FIELD} inputMode="numeric" value={values.order} onChange={(e) => set({ order: e.target.value })} /></Field>
-        {indexer && <Field label="Searches a day" hint="0 means no limit."><input className={FIELD} inputMode="numeric" value={values.limit} onChange={(e) => set({ limit: e.target.value })} /></Field>}
+        {indexer && <Field label="Searches a day" hint="0 if you don't know it. Then Bookbag uses what the indexer says, or a careful guess."><input className={FIELD} inputMode="numeric" value={values.limit} onChange={(e) => set({ limit: e.target.value })} /></Field>}
       </div>
       {!site && !isNew && <Switch label="Use this provider" on={values.enabled} onChange={(enabled) => set({ enabled })} />}
       {indexer && !isNew && (

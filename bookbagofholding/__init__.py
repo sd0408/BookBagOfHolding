@@ -24,7 +24,7 @@ import sqlite3
 
 import cherrypy
 from bookbagofholding import logger, database, postprocess, searchbook, searchrss, \
-    importer, webServe, metadata_jobs
+    importer, webServe, metadata_jobs, search_queue
 from bookbagofholding.cache import fetchURL
 from bookbagofholding.common import restartJobs, logHeader, scheduleJob
 from bookbagofholding.formatter import getList, plural, unaccented, check_int, unaccented_str, makeUnicode
@@ -79,7 +79,6 @@ MONTHNAMES = []
 CACHEDIR = ''
 NEWZNAB_PROV = []
 TORZNAB_PROV = []
-NABAPICOUNT = ''
 RSS_PROV = []
 BOOKSTRAP_THEMELIST = []
 PROVIDER_BLOCKLIST = []
@@ -158,7 +157,11 @@ CONFIG_GIT = []
 CONFIG_NONWEB = ['NAME_POSTFIX', 'DIR_PERM', 'FILE_PERM', 'BLOCKLIST_TIMER', 'DISPLAYLENGTH', 'ISBN_LOOKUP',
                  'WALL_COLUMNS', 'HTTP_TIMEOUT', 'PROXY_LOCAL', 'SKIPPED_EXT', 'CHERRYPYLOG',
                  'SYS_ENCODING', 'HIST_REFRESH', 'HTTP_EXT_TIMEOUT', 'CALIBRE_RENAME',
-                 'NAME_RATIO', 'NAME_PARTIAL', 'NAME_PARTNAME', 'USER_AGENT', 'OLD_PAGES']
+                 'NAME_RATIO', 'NAME_PARTIAL', 'NAME_PARTNAME', 'USER_AGENT', 'OLD_PAGES',
+                 'SEARCH_SHARE', 'SEARCH_ASSUMED', 'SEARCH_MINDAYS', 'SEARCH_MAXDAYS', 'SEARCH_TRIES', 'SEARCH_PAUSED']
+# These have a page of their own, which saves them. See web/pages.py and web/searches.py
+CONFIG_OWN_PAGE = ['OLD_PAGES', 'SEARCH_SHARE', 'SEARCH_ASSUMED', 'SEARCH_MINDAYS', 'SEARCH_MAXDAYS',
+                   'SEARCH_TRIES', 'SEARCH_PAUSED']
 # default interface does not know about these items, so leaves them unchanged
 CONFIG_NONDEFAULT = ['BOOKSTRAP_THEME', 'AUDIOBOOK_TYPE', 'AUDIO_DIR', 'AUDIO_TAB', 'REJECT_AUDIO',
                      'REJECT_MAXAUDIO', 'REJECT_MINAUDIO', 'NEWAUDIO_STATUS', 'TOGGLES', 'FOUND_STATUS',
@@ -382,6 +385,12 @@ CONFIG_DEFINITIONS = {
     'SEARCHRSS_INTERVAL': ('int', 'SearchScan', '20'),
     'WISHLIST_INTERVAL': ('int', 'SearchScan', '24'),
     'DELAYSEARCH': ('bool', 'SearchScan', 0),
+    'SEARCH_SHARE': ('int', 'SearchScan', 80),  # percent of the limit of an indexer that Bookbag may use by itself
+    'SEARCH_ASSUMED': ('int', 'SearchScan', 100),  # requests a day for an indexer whose limit we don't know
+    'SEARCH_MINDAYS': ('int', 'SearchScan', 7),  # a wanted book waits a random number of days between these two
+    'SEARCH_MAXDAYS': ('int', 'SearchScan', 30),
+    'SEARCH_TRIES': ('int', 'SearchScan', 2),  # searches without a result before we stop, 0 to go on
+    'SEARCH_PAUSED': ('bool', 'SearchScan', 0),
     'FULL_SCAN': ('bool', 'LibraryScan', 0),
     'ADD_AUTHOR': ('bool', 'LibraryScan', 1),
     'NOTFOUND_STATUS': ('str', 'LibraryScan', 'Skipped'),
@@ -621,7 +630,7 @@ def initialize():
 # noinspection PyUnresolvedReferences
 def config_read(reloaded=False):
     global CONFIG, CONFIG_DEFINITIONS, CONFIG_NONWEB, CONFIG_NONDEFAULT, NEWZNAB_PROV, TORZNAB_PROV, RSS_PROV, \
-        SHOW_AUDIO, NABAPICOUNT
+        SHOW_AUDIO
     # legacy name conversion
     if not CFG.has_option('General', 'ebook_dir'):
         ebook_dir = check_setting('str', 'General', 'destination_dir', '')
@@ -680,6 +689,7 @@ def config_read(reloaded=False):
                              "UPDATED": check_setting('str', newz_name, 'updated', ''),
                              "MANUAL": check_setting('bool', newz_name, 'manual', 0),
                              "APILIMIT": check_setting('int', newz_name, 'apilimit', 0),
+                             "DLLIMIT": check_setting('int', newz_name, 'dllimit', 0),
                              "APICOUNT": 0,
                              "DLPRIORITY": check_setting('int', newz_name, 'dlpriority', 0),
                              "DLTYPES": check_setting('str', newz_name, 'dltypes', 'A,E'),
@@ -719,6 +729,7 @@ def config_read(reloaded=False):
                              "UPDATED": check_setting('str', torz_name, 'updated', ''),
                              "MANUAL": check_setting('bool', torz_name, 'manual', 0),
                              "APILIMIT": check_setting('int', torz_name, 'apilimit', 0),
+                             "DLLIMIT": check_setting('int', torz_name, 'dllimit', 0),
                              "APICOUNT": 0,
                              "DLPRIORITY": check_setting('int', torz_name, 'dlpriority', 0),
                              "DLTYPES": check_setting('str', torz_name, 'dltypes', 'A,E'),
@@ -837,7 +848,7 @@ def config_write(part=None):
             value = CFG.get(section, key.lower())  # keep the old value
             # if CONFIG['LOGLEVEL'] > 2:
             #     logger.debug("Leaving %s unchanged (%s)" % (key, value))
-        elif key == 'OLD_PAGES':  # has its own page, see web/pages.py
+        elif key in CONFIG_OWN_PAGE:
             check_section(section)
             value = CONFIG[key]
         elif key not in CONFIG_NONWEB:
@@ -886,7 +897,7 @@ def config_write(part=None):
     if not part or part.startswith('Newznab') or part.startswith('Torznab'):
         NAB_ITEMS = ['ENABLED', 'DISPNAME', 'HOST', 'API', 'GENERALSEARCH', 'BOOKSEARCH',
                      'AUDIOSEARCH', 'BOOKCAT', 'AUDIOCAT', 'EXTENDED', 'DLPRIORITY', 'DLTYPES',
-                     'UPDATED', 'MANUAL', 'APILIMIT']
+                     'UPDATED', 'MANUAL', 'APILIMIT', 'DLLIMIT']
         for entry in [[NEWZNAB_PROV, 'Newznab'], [TORZNAB_PROV, 'Torznab']]:
             new_list = []
             # strip out any empty slots
@@ -1064,6 +1075,7 @@ def add_newz_slot():
                  "UPDATED": '',
                  "MANUAL": 0,
                  "APILIMIT": 0,
+                 "DLLIMIT": 0,
                  "APICOUNT": 0,
                  "DLPRIORITY": 0,
                  "DLTYPES": 'A,E'
@@ -1095,6 +1107,7 @@ def add_torz_slot():
                  "UPDATED": '',
                  "MANUAL": 0,
                  "APILIMIT": 0,
+                 "DLLIMIT": 0,
                  "APICOUNT": 0,
                  "DLPRIORITY": 0,
                  "DLTYPES": 'A,E'
@@ -1421,6 +1434,7 @@ def start():
                 SHOW_AUDIO = 1
             else:
                 SHOW_AUDIO = 0
+        search_queue.start()
 
 
 def logmsg(level, msg):
@@ -1448,6 +1462,7 @@ def shutdown(restart=False):
     if SCHED:
         SCHED.shutdown(wait=False)
     metadata_jobs.stop()
+    search_queue.stop()
     # config_write() don't automatically rewrite config on exit
 
     if not restart:

@@ -402,7 +402,7 @@ def test_status(pages):
     provider(pages)
     found = ask(pages, 'dataStatus')
     assert found['providers'] == [{'id': 'http://one', 'name': 'One', 'books': 4, 'failed': 1}]
-    assert found['database']['version'] == 59 and found['disks'] and found['started'] == care.STARTED
+    assert found['database']['version'] == 60 and found['disks'] and found['started'] == care.STARTED
     assert change(pages, 'dataResetCounters')['providers'][0]['books'] == 0
 
 

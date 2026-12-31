@@ -69,11 +69,14 @@ class Indexer(BaseHTTPRequestHandler):
         pass
 
 
-# The titles of the test books have digits, which lowers the score of a release
+# The titles of the test books have digits, which lowers the score of a release. Without an interval, Bookbag doesn't
+# search by itself and change the books while the tests run
 CONFIG = """[General]
 match_ratio = 60
 ebook_dir = %s
 audio_dir = %s
+[SearchScan]
+search_bookinterval = 0
 [USENET]
 nzb_downloader_blackhole = 1
 nzb_blackholedir = %s

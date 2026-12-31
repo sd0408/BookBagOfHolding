@@ -29,7 +29,7 @@ import json as simplejson
 import cherrypy
 import bookbagofholding
 from cherrypy.lib.static import serve_file
-from bookbagofholding import bookrequests, logger, database, \
+from bookbagofholding import bookrequests, indexers, logger, database, \
     qbittorrent, utorrent, rtorrent, transmission, sabnzbd, nzbget, deluge, synology, bulkadd, gbquota
 from bookbagofholding.database import add_to_blacklist, mark_unmatched_file_ignored
 from bookbagofholding.cache import cache_img
@@ -38,7 +38,7 @@ from bookbagofholding.common import showJobs, showStats, restartJobs, clearLog, 
     aaUpdate, csv_file, saveLog, logHeader, pwd_generator, pwd_check, isValidEmail, mimeType, zipAudio, runScript
 from bookbagofholding.csvfile import import_CSV, export_CSV, dump_table, restore_table
 from bookbagofholding.downloadmethods import NZBDownloadMethod, TORDownloadMethod, DirectDownloadMethod
-from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, today, check_int, replace_all, \
+from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, check_int, replace_all, \
     safe_unicode, cleanName, surnameFirst, sortDefinite, getList, makeBytestr, dateFormat, \
     check_year, dispName, utcnow
 from bookbagofholding.images import getBookCover, createMagCover
@@ -1158,13 +1158,8 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         self.label_thread('CONFIG')
         status_list = ['Skipped', 'Wanted', 'Have', 'Ignored']
 
-        # Reset api counters if it's a new day
-        if bookbagofholding.NABAPICOUNT != today():
-            bookbagofholding.NABAPICOUNT = today()
-            for provider in bookbagofholding.NEWZNAB_PROV:
-                provider['APICOUNT'] = 0
-            for provider in bookbagofholding.TORZNAB_PROV:
-                provider['APICOUNT'] = 0
+        for provider in bookbagofholding.NEWZNAB_PROV + bookbagofholding.TORZNAB_PROV:
+            provider['APICOUNT'] = indexers.used(provider['HOST'])
 
         # Don't pass the whole config, no need to pass the
         # bookbagofholding.globals
@@ -4124,11 +4119,9 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         if source in ["books", "audio"]:
             if bookbagofholding.USE_NZB() or bookbagofholding.USE_TOR() \
                     or bookbagofholding.USE_RSS() or bookbagofholding.USE_DIRECT():
-                if 'SEARCHALLBOOKS' not in [n.name for n in [t for t in threading.enumerate()]]:
-                    threading.Thread(target=search_book, name='SEARCHALLBOOKS', args=[]).start()
-                    scheduleJob(action='Restart', target='search_book')
-                    if bookbagofholding.USE_RSS():
-                        scheduleJob(action='Restart', target='search_rss_book')
+                search_book()
+                if bookbagofholding.USE_RSS():
+                    scheduleJob(action='Restart', target='search_rss_book')
             else:
                 logger.warn('Search called but no download providers set')
         else:

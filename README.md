@@ -379,7 +379,7 @@ The web interface provides full control over BookBagOfHolding:
 | **Magazines** | Manage magazine subscriptions |
 | **Series** | The books of a series in their order. The page of an author and of a book link to it |
 | **Wanted** | Books that Bookbag searches for, with the result of the last search |
-| **Activity** | Running downloads, what friends asked for, the download history and blocked releases |
+| **Activity** | Running downloads, what friends asked for, the searches for wanted books, the download history and blocked releases |
 | **Metadata queue** | Authors and books that wait for the book sources |
 | **Review** | Books that may be the same, and files that Bookbag couldn't match to a book |
 | **Maintenance** | Scans, library update and cleanup, import and export, and restarting. A part of **Settings**, and an entry of its own for managers |
@@ -522,11 +522,37 @@ you have and want of each author.
 - **Edit details** changes the title, author, series and cover. With **Keep my changes** on, updates from the book sources
   leave the book alone.
 
-**Wanted** shows when Bookbag last searched for each book and what it found. **Search for all now** starts the scheduled
-search early.
+**Wanted** shows when Bookbag last searched for each book and what it found. **Search for all now** puts every wanted
+book that was never searched in line.
+
+#### Searching for Many Books
+
+Newznab and Torznab indexers allow a number of requests a day, and lock you out when you use more. So Bookbag searches
+for the wanted books one at a time, day and night, and **Activity > Searches** shows how far it is:
+
+- By itself, Bookbag uses at most 80% of the daily limit of each indexer. That includes a search for all, and more than
+  10 books that someone asks for within 10 minutes. The rest is for people who want one book now.
+- After a search, each book waits a random number of days, from 7 to 30. **Search for all now** doesn't change that. It
+  only takes the books that Bookbag never searched for.
+- After 2 searches in which the indexers had nothing suitable, a book is **Not being searched for**. It stays wanted, but
+  Bookbag never searches for it by itself again. You can always search for it by hand, and an RSS feed can still bring
+  it. A search doesn't count when an indexer was down or had no requests left.
+- Many indexers say in their answers what the limit is and how much is used, also by other apps with the same key. For
+  the others, enter the limit under **Change pace and limits**. Until you do, Bookbag assumes 100 requests a day.
+- Some indexers have a separate limit for downloads. Bookbag keeps to 80% of that too.
+- **Stop with books that were not found** marks every wanted book that was searched for without a result as Not being
+  searched for, for example before a search for all. It first shows how many eBooks and audiobooks that are. Only admins
+  can do this, and there is no way back into the automatic search.
+- After an upgrade from a version without this queue, Bookbag waits with the books that the older version searched for
+  and did not find, until an admin decides whether to search for them again. Older versions did not write down every
+  search, so there can be fewer than you expect.
+- **Pause** stops these searches until someone continues them. Searching for a book by hand still works.
+
+An admin can change all of these numbers under **Change pace and limits**. The search interval in the settings decides
+how often Bookbag looks for books that became wanted, and 0 switches off the searches that nobody asked for.
 
 #### Managing Books
-- **Wanted** - Books to search for
+- **Wanted** - Books to search for. Some of them can be **Not being searched for**, see above
 - **Have** - Books in your library
 - **Ignored** - Books you don't want
 - **Skipped** - Temporarily skipped

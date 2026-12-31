@@ -11,7 +11,6 @@ are in web/book_data.py.
 import html
 import os
 import re
-import threading
 import time
 from shutil import rmtree
 from urllib.parse import unquote_plus
@@ -20,7 +19,6 @@ import bookbagofholding
 from bookbagofholding import bookrequests, logger
 from bookbagofholding.cache import fetchURL
 from bookbagofholding.calibre import calibredb
-from bookbagofholding.common import JOB_ID_SEARCH_BOOK
 from bookbagofholding.database import DBConnection
 from bookbagofholding.formatter import check_int, getList, sortDefinite, surnameFirst
 from bookbagofholding.importer import update_totals
@@ -341,7 +339,7 @@ def book_details(user, bookid):
         found = {'kind': kind.name, 'state': state, 'searching': (bookid, kind.library) in SEARCHING,
                  'added': (row[kind.added] or '')[:10] if state == 'have' else '', 'files': [], 'path': '',
                  'lastSearch': {'time': last['Time'], 'result': last['Result'], 'found': last['Found']}
-                 if last else None}
+                 if last else None, 'stopped': state == 'wanted' and stopped(bookid, kind.library)}
         if state == 'have':
             if perms & Permission.DOWNLOAD:
                 found['files'] = ebook_types(path) if kind is EBOOK else \
@@ -510,17 +508,10 @@ def remove_books(bookids, kinds, files):
 # WANTED ###########################################################
 
 
-def next_search():
-    """ In how many seconds the scheduled search starts, or None if it is off """
-    scheduler = bookbagofholding.SCHED
-    job = scheduler.get_job(JOB_ID_SEARCH_BOOK) if scheduler else None
-    if not job or not getattr(job, 'next_run_time', None):
-        return None
-    return max(0, int(job.next_run_time.timestamp() - time.time()))
-
-
-def searching_all():
-    return any(thread.name == 'SEARCHALLBOOKS' for thread in threading.enumerate())
+def stopped(bookid, library):
+    """ Whether Bookbag doesn't search for this book by itself any more, because the indexers don't have it """
+    return bool(DBConnection().match('SELECT 1 AS n FROM search_queue WHERE BookID=? AND Library=? AND Stopped>0',
+                                     (bookid, library)))
 
 
 def list_wanted(user, kind='', q='', author='', sort='added', direction='desc', offset=0):
@@ -536,10 +527,11 @@ def list_wanted(user, kind='', q='', author='', sort='added', direction='desc', 
         if kind in ('', k.name):
             parts.append(
                 "SELECT books.BookID, BookName, BookSub, books.AuthorID, AuthorName, BookImg, BookDate, "
-                "ifnull(BookAdded, '') AS Added, '%s' AS Kind, books.%s AS State, Time, Result, Found "
+                "ifnull(BookAdded, '') AS Added, '%s' AS Kind, books.%s AS State, Time, Result, Found, Stopped "
                 "FROM books JOIN authors ON books.AuthorID=authors.AuthorID LEFT JOIN book_searches AS last "
-                "ON last.BookID=books.BookID AND last.Library='%s' WHERE books.%s IN ('Wanted', 'Snatched')%s"
-                % (k.name, k.status, k.library, k.status, more))
+                "ON last.BookID=books.BookID AND last.Library='%s' LEFT JOIN search_queue AS q ON q.BookID=books.BookID AND "
+                "q.Library='%s' WHERE books.%s IN ('Wanted', 'Snatched')%s"
+                % (k.name, k.status, k.library, k.library, k.status, more))
             args += values
     if not parts:
         return None
@@ -554,13 +546,14 @@ def list_wanted(user, kind='', q='', author='', sort='added', direction='desc', 
     libraries = {k.name: k.library for k in kinds}
     return {
         'total': myDB.match('SELECT count(*) AS n' + source, args)['n'], 'counts': counts,
-        'nextSearch': next_search(), 'searchingAll': searching_all(), 'providers': have_providers(),
+        'providers': have_providers(),
         'books': [{'id': row['BookID'], 'title': title_of(row), 'author': row['AuthorName'],
                    'authorId': row['AuthorID'], 'cover': cover_link(row['BookImg']), 'released': year(row['BookDate']),
                    'kind': row['Kind'], 'state': STATE_OF[row['State']],
                    'searching': (row['BookID'], libraries[row['Kind']]) in SEARCHING,
                    'lastSearch': {'time': row['Time'], 'result': row['Result'], 'found': row['Found']}
-                   if row['Time'] else None} for row in rows]}
+                   if row['Time'] else None,
+                   'stopped': bool(row['Stopped']) and row['State'] == 'Wanted'} for row in rows]}
 
 
 # RELEASES #########################################################

@@ -44,7 +44,7 @@ test("the review opens where there is something to do", () => {
 
 test("the parts of Activity", () => {
   const admin = session({ admin: true, lookups: 7 });
-  expect(names(activityTabs(admin))).toEqual(["Downloading", "Requests", "History", "Blocked"]);
+  expect(names(activityTabs(admin))).toEqual(["Downloading", "Requests", "Searches", "History", "Blocked"]);
   expect(mainMenu(admin).find((item) => item.name === "Metadata queue")?.count).toBe(7);
   expect(names(activityTabs(session({ admin: true, accounts: false })))).not.toContain("Requests");
   expect(activityTabs(session({ permissions: ["ebook", "status"] }))).toEqual([]);

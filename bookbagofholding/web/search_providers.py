@@ -15,8 +15,8 @@ import re
 import time
 
 import bookbagofholding
-from bookbagofholding import logger, providers
-from bookbagofholding.formatter import check_int, today
+from bookbagofholding import indexers, logger, providers
+from bookbagofholding.formatter import check_int
 from bookbagofholding.web import settings
 from bookbagofholding.web.settings import Wrong
 
@@ -47,9 +47,7 @@ def _row(id, type, provider, pause_name):
         'enabled': bool(provider['ENABLED']), 'kinds': [kind for kind, letter in KINDS.items() if letter in provider['DLTYPES']],
         'order': check_int(provider['DLPRIORITY'], 0), 'pause': _pause(pause_name), 'saved': bool(provider.get('API')),
         'limit': check_int(provider['APILIMIT'], 0) if counted else 0,
-        # Bookbag only counts the searches when there is a limit
-        'used': check_int(provider['APICOUNT'], 0) if counted and check_int(provider['APILIMIT'], 0) and
-        bookbagofholding.NABAPICOUNT == today() else 0,
+        'used': indexers.used(provider['HOST']) if counted else 0,
         'path': provider.get('SEARCH', ''), 'manual': bool(provider.get('MANUAL')),
         'advanced': {name: str(provider.get(key) or '') for name, key in ADVANCED.items()} if counted else {}}
 

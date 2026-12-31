@@ -16,11 +16,11 @@ import threading
 import time
 
 import bookbagofholding
-from bookbagofholding import common, database, gbquota, logger, searchbook, searchrss
+from bookbagofholding import common, database, gbquota, logger, search_queue, searchbook, searchrss
 from bookbagofholding.formatter import check_int, dispName
 from bookbagofholding.metadata import hardcover
 from bookbagofholding.version import BOOKBAGOFHOLDING_VERSION
-from bookbagofholding.web import books, care
+from bookbagofholding.web import care
 
 # SCHEDULES ########################################################
 
@@ -37,7 +37,7 @@ def _start(name, target):
 
 
 def _search():
-    if books.searching_all():
+    if search_queue.progress():
         return False
     return _start('SEARCHALLBOOKS', searchbook.search_book)
 
@@ -58,7 +58,7 @@ TASKS = {
 
 
 def _busy(name):
-    return {'search_book': books.searching_all(), 'search_rss_book': _running('SEARCHALLRSS'),
+    return {'search_book': bool(search_queue.progress()), 'search_rss_book': _running('SEARCHALLRSS'),
             'search_wishlist': _running('SEARCHWISHLIST'), 'PostProcessor': care.processing(),
             'authorUpdate': _running('AUTHORUPDATE')}[name]
 
@@ -94,7 +94,7 @@ def pause_tasks(pause):
 LEVELS = ['DEBUG', 'INFO', 'WARNING', 'ERROR']
 # which part of Bookbag a message is about, from the file that logged it
 PLACES = {
-    'Search': {'searchbook', 'searchrss', 'providers', 'torrentparser', 'directparser', 'resultlist'},
+    'Search': {'searchbook', 'search_queue', 'indexers', 'searchrss', 'providers', 'torrentparser', 'directparser', 'resultlist'},
     'Downloads': {'postprocess', 'downloadmethods', 'sabnzbd', 'nzbget', 'qbittorrent', 'transmission', 'deluge',
                   'rtorrent', 'utorrent', 'synology', 'magnet2torrent', 'calibre', 'bookrename', 'activity'},
     'Scan': {'librarysync', 'care', 'review'},

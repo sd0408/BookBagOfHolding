@@ -65,14 +65,15 @@ PERMISSIONS = {
     Permission.FORCE: {
         'markAuthors', 'setAuthor', 'pauseAuthor', 'wantAuthor', 'resumeAuthor', 'ignoreAuthor', 'removeAuthor',
         'refreshAuthor', 'forceUpdate', 'forceProcess', 'forceSearch', 'forceWish', 'libraryScan', 'libraryScanAuthor',
-        'dataSearchWanted', 'dataSetAuthors', 'dataRefreshAuthors', 'dataScanAuthor', 'dataRemoveAuthors',
-        'maintenance', 'dataMaintenance', 'dataScan', 'dataProcessDownloads', 'dataFindPictures'},
+        'dataSearchWanted', 'dataPauseSearches', 'dataSetAuthors', 'dataRefreshAuthors', 'dataScanAuthor',
+        'dataRemoveAuthors', 'maintenance', 'dataMaintenance', 'dataScan', 'dataProcessDownloads', 'dataFindPictures'},
     Permission.EDIT: {'editAuthor', 'authorUpdate', 'editBook', 'bookUpdate', 'dataEditBook', 'dataSaveBook',
                       'dataCovers', 'dataSetCover', 'dataRemoveBooks', 'dataEditAuthor',
                       'dataSaveAuthor', 'dataSetPortrait'},
     Permission.HISTORY: {
         'history', 'getHistory', 'dlinfo', 'showdownloads', 'activeDownloads', 'getActiveDownloads', 'blocklist',
-        'getBlocklist', 'dataDownloads', 'dataRunning', 'dataProgress', 'dataHistory', 'dataBlocked'},
+        'getBlocklist', 'dataDownloads', 'dataRunning', 'dataProgress', 'dataHistory', 'dataBlocked',
+        'bookSearches', 'dataSearches', 'dataSearchStatus'},
     Permission.MANAGE_BOOKS: {'manage', 'unmatchedFiles', 'getUnmatchedFiles', 'searchBooksForMatch',
                               'dataWanted', 'bookMatches', 'dataQuestions', 'dataFiles', 'dataFileChoices',
                               'exportBooks'},
@@ -84,7 +85,8 @@ PERMISSIONS = {
         'testNZBget', 'testTransmission', 'testqBittorrent', 'testuTorrent', 'testrTorrent', 'testSynology',
         'testCalibredb', 'dataSettings', 'dataSaveSettings', 'dataTestApp', 'dataTestSource', 'dataCheckFolders',
         'dataNames', 'dataTestCalibre', 'dataSchedules', 'dataRunTask', 'dataPauseTasks', 'dataProviders', 'dataSaveProvider',
-        'dataTestProvider', 'dataRemoveProvider', 'dataUnpauseProviders', 'dataStatus', 'dataResetCounters'},
+        'dataTestProvider', 'dataRemoveProvider', 'dataUnpauseProviders', 'dataStatus', 'dataResetCounters',
+        'dataSearchPace', 'dataSearchedBooks', 'dataStopSearched', 'dataSearchHeld'},
 }
 
 # These also need a second permission: the one for the page that they are on

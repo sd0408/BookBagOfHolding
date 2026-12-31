@@ -104,8 +104,9 @@ def upgrade_needed():
     # 57 add book_searches table, for the last search of each book, and saved_views table, for the new Books page
     # 58 add NewBooks and NewAudio to authors, for what to do with an author's new books
     # 59 add book_requests table, for the books that friends asked for
+    # 60 add search_queue, search_run, indexer_use and indexer_limits tables, for searching at the pace of the indexers
 
-    db_current_version = 59
+    db_current_version = 60
 
     if db_version < db_current_version:
         return db_current_version
@@ -225,6 +226,7 @@ def dbupgrade(db_current_version):
                     create_library_cleanup(myDB)
                     create_new_pages(myDB)
                     create_book_requests(myDB)
+                    create_search_queue(myDB)
 
                     # pastissues table has same layout as wanted table, code below is to save typos if columns change
                     res = myDB.match("SELECT sql FROM sqlite_master WHERE type='table' AND name='wanted'")
@@ -1625,3 +1627,50 @@ def db_v59(myDB, upgradelog):
     upgradelog.write("%s v59: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
     create_book_requests(myDB)
     upgradelog.write("%s v59: complete\n" % time.ctime())
+
+
+def create_search_queue(myDB):
+    """ See search_queue.py and indexers.py """
+    if not has_column(myDB, 'book_searches', 'Complete'):  # empty for a search by an older version, which didn't know
+        myDB.action('ALTER TABLE book_searches ADD COLUMN Complete INTEGER')
+    myDB.action('CREATE TABLE IF NOT EXISTS search_queue ('
+                'BookID TEXT NOT NULL REFERENCES books (BookID) ON DELETE CASCADE, '
+                'Library TEXT NOT NULL, '
+                'Due INTEGER NOT NULL, '
+                'Urgent INTEGER DEFAULT 0, '
+                'Failures INTEGER DEFAULT 0, '
+                'Stopped INTEGER DEFAULT 0, '
+                'Held INTEGER DEFAULT 0, '
+                'PRIMARY KEY (BookID, Library))')
+    myDB.action('CREATE INDEX IF NOT EXISTS search_queue_due ON search_queue (Urgent, Due)')
+    myDB.action('CREATE TABLE IF NOT EXISTS search_run (Started INTEGER, Total INTEGER)')
+    myDB.action('CREATE TABLE IF NOT EXISTS indexer_use ('
+                'Indexer TEXT NOT NULL, '
+                'Hour INTEGER NOT NULL, '
+                'What TEXT NOT NULL, '
+                'Count INTEGER DEFAULT 0, '
+                'PRIMARY KEY (Indexer, What, Hour))')
+    myDB.action('CREATE TABLE IF NOT EXISTS indexer_limits ('
+                'Indexer TEXT PRIMARY KEY, '
+                'MaxSearches INTEGER DEFAULT 0, '
+                'OtherSearches INTEGER DEFAULT 0, '
+                'MaxDownloads INTEGER DEFAULT 0, '
+                'OtherDownloads INTEGER DEFAULT 0, '
+                'Told INTEGER DEFAULT 0, '
+                'Paused INTEGER DEFAULT 0, '
+                'Reason TEXT DEFAULT "", '
+                'Answered INTEGER DEFAULT 0)')
+
+
+def db_v60(myDB, upgradelog):
+    # Search for wanted books at the pace that the indexers allow
+    bookbagofholding.UPDATE_MSG = 'Creating tables for the search queue'
+    upgradelog.write("%s v60: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
+    create_search_queue(myDB)
+    # older versions searched for these without a result. An admin decides first whether we search for them again
+    for library, status in (('eBook', 'Status'), ('AudioBook', 'AudioStatus')):
+        myDB.action("INSERT OR IGNORE INTO search_queue (BookID, Library, Due, Held) SELECT BookID, ?, ?, 1 FROM books "
+                    "WHERE %s='Wanted' AND (EXISTS (SELECT 1 FROM book_searches AS last WHERE last.BookID=books.BookID "
+                    "AND last.Library=? AND Result IN ('nothing', 'rejected')) OR EXISTS (SELECT 1 FROM failedsearch AS f "
+                    "WHERE f.BookID=books.BookID AND f.Library=?))" % status, (library, int(time.time()), library, library))
+    upgradelog.write("%s v60: complete\n" % time.ctime())
