@@ -160,15 +160,19 @@ def test_saved_views_belong_to_one_person(site):
 
 
 def test_reading_list(site):
-    change(site, 'dataSetReading', 'guest', BookID='b1', state='read')
-    change(site, 'dataSetReading', 'guest', BookID='b2', state='toread')
+    change(site, 'dataSetReading', 'guest', BookIDs='b1', state='read')
+    change(site, 'dataSetReading', 'guest', BookIDs='b2', state='toread')
     assert ids(ask(site, 'dataBooks', 'guest', reading='read')) == ['b1']
     assert ids(ask(site, 'dataBooks', 'guest', reading='toread')) == ['b2']
     assert sorted(ids(ask(site, 'dataBooks', 'guest', reading='unread'))) == ['b2', 'b3']
     assert ask(site, 'dataBooks', reading='read')['total'] == 0
     assert ask(site, 'dataBook', 'guest', BookID='b1')['reading'] == 'read'
-    change(site, 'dataSetReading', 'guest', BookID='b1', state='')
+    change(site, 'dataSetReading', 'guest', BookIDs='b1', state='')
     assert ask(site, 'dataBook', 'guest', BookID='b1')['reading'] == ''
+    assert change(site, 'dataSetReading', 'guest', BookIDs='b1,b2,nope', state='read')['count'] == 2
+    assert sorted(ids(ask(site, 'dataBooks', 'guest', reading='read'))) == ['b1', 'b2']
+    assert ask(site, 'dataBooks', 'guest', reading='toread')['total'] == 0
+    change(site, 'dataSetReading', 'guest', BookIDs='nope', state='read', status=404)
 
 
 # ONE BOOK #########################################################

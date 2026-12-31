@@ -17,6 +17,7 @@ import cherrypy
 import cherrypy_cors
 import bookbagofholding
 from bookbagofholding import logger
+from bookbagofholding.web import errors
 from bookbagofholding.webServe import WebInterface
 
 cp_ver = getattr(cherrypy, '__version__', None)
@@ -49,6 +50,7 @@ def initialize(options=None):
         'tools.encode.encoding': 'utf-8',
         'tools.decode.on': True,
         'error_page.401': bookbagofholding.common.error_page_401,
+        'error_page.default': errors.page,
     }
 
     if https_enabled:

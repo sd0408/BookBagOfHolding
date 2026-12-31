@@ -157,7 +157,7 @@ def test_choose_the_book(files):
     assert ask(files, 'dataFiles')['total'] == 2
     matched = ask(files, 'dataFiles', show='matched')['files'][0]
     assert matched['match'] == {'id': 'b2', 'title': 'Warbreaker'}
-    change(files, 'dataChangeFile', id=fileid, action='forget', status=400)
+    change(files, 'dataChangeFile', ids=fileid, action='forget', status=400)
 
 
 def test_calibre_gets_the_file_too(files):
@@ -190,12 +190,19 @@ def test_try_all(files):
 
 def test_ignore_and_forget(files):
     fileid = file_id(files, 'zz9')
-    change(files, 'dataChangeFile', id=fileid, action='ignore')
+    change(files, 'dataChangeFile', ids=fileid, action='ignore')
     assert names(ask(files, 'dataFiles', show='ignored')) == ['zz9.pdf'] and ask(files, 'dataFiles')['total'] == 2
-    change(files, 'dataChangeFile', id=fileid, action='unignore')
-    change(files, 'dataChangeFile', id=fileid, action='forget')
+    change(files, 'dataChangeFile', ids=fileid, action='unignore')
+    change(files, 'dataChangeFile', ids=fileid, action='forget')
     assert ask(files, 'dataFiles')['total'] == 2 and (files.tmp / 'eBook' / 'zz9.pdf').exists()
-    change(files, 'dataChangeFile', id=fileid, action='forget', status=404)
+    change(files, 'dataChangeFile', ids=fileid, action='forget', status=404)
+
+
+def test_ignore_a_few_files(files):
+    both = ','.join(file_id(files, name) for name in ('zz9', 'wolf')) + ',gone'
+    assert change(files, 'dataChangeFile', ids=both, action='ignore') == {'count': 2}
+    assert names(ask(files, 'dataFiles', show='ignored')) == ['wolf.mp3', 'zz9.pdf']
+    change(files, 'dataChangeFile', ids='', action='ignore', status=404)
 
 
 def test_only_files_that_someone_may_see(files, monkeypatch):

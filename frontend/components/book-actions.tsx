@@ -168,3 +168,36 @@ export function ActionDialog({ action, books, verb = "Get", onClose, onDone }: D
     </Dialog>
   );
 }
+
+const READING = [
+  ["toread", "On my reading list", "You want to read them."],
+  ["read", "Read", "You read them already."],
+  ["", "Not read", "Takes them off both lists."],
+] as const;
+
+/** Puts books on someone's own reading list, or marks them as read */
+export function ReadingDialog({ books, onClose, onDone }: { books: Subject[]; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const refresh = useRefreshBooks();
+  const save = useMutation({
+    mutationFn: (state: string) => change<{ count: number }>("dataSetReading", { BookIDs: books.map((book) => book.id).join(","), state }),
+    onSuccess: ({ count }, state) => {
+      const what = plural(count, "book");
+      toast({ text: state === "toread" ? `Put ${what} on your reading list.` : state ? `Marked ${what} as read.` : `Marked ${what} as not read.` });
+      onClose();
+      onDone();
+    },
+    onError: (error) => toast({ text: error.message, bad: true }),
+    onSettled: refresh,
+  });
+  return (
+    <Dialog title={`My reading: ${books.length === 1 ? books[0].title : plural(books.length, "book")}`} onClose={onClose}>
+      {READING.map(([state, title, text]) => (
+        <button key={title} type="button" disabled={save.isPending} onClick={() => save.mutate(state)} className="rounded-xl border border-line p-3.5 text-left hover:bg-sunk disabled:opacity-60">
+          <span className="block font-semibold">{title}</span>
+          <span className="block text-sm text-muted">{text}</span>
+        </button>
+      ))}
+    </Dialog>
+  );
+}

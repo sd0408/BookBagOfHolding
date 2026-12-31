@@ -377,7 +377,6 @@ The web interface provides full control over BookBagOfHolding:
 | **Home** | What needs you, running downloads, the newest books and library stats |
 | **Authors** | Browse and manage followed authors |
 | **Books** | All eBooks and audiobooks, with filters, your own views, and a button to get any single book |
-| **Magazines** | Manage magazine subscriptions |
 | **Series** | The books of a series in their order. The page of an author and of a book link to it |
 | **Wanted** | Books that Bookbag searches for, with the result of the last search |
 | **Activity** | Running downloads, what friends asked for, the searches for wanted books, the download history and blocked releases |
@@ -440,7 +439,7 @@ starts looking at once.
 #### Files Without a Book
 **Review → Files without a book** lists what a library scan found but couldn't match. **Choose the book** suggests books with a
 similar name, and searches your library. **Try all again** helps after you added authors or books. You can also ignore a
-file, or remove it from the list until the next scan. None of this changes or deletes the file.
+file, or remove it from the list until the next scan. Tick several files to do that for all of them. None of this changes or deletes the file.
 
 #### Maintenance
 - **Scan now** looks for new and missing files, shows how many folders are done, and can be stopped. It refuses to start if
@@ -467,7 +466,8 @@ Exporting and importing users as a CSV file is only possible on the old version 
 
 #### Reading List
 Every book has the buttons **Add to reading list** and **Mark as read**. Your own list is under **Reading list**, in the
-menu or under the first letter of your name. Guests have one too.
+menu or under the first letter of your name. Guests have one too. In a list of books, tick several of them and choose
+**My reading** to change them all.
 
 #### Adding a List of Authors
 1. Navigate to **Authors** → **Paste a list**
@@ -514,7 +514,7 @@ you have and want of each author.
   of it too, so you can bookmark it.
 - **Get** on a book searches for it at once and downloads the best release, also when the book was skipped. For someone
   without the permission to manage books the button is called **Request**, and does the same.
-- Select several books to get them, stop looking for them, mark them as in the library or remove them.
+- Select several books to get them, stop looking for them, mark them as in the library, put them on your reading list, mark them as read or remove them.
 - Click a title for its details and downloads. **Choose a release** there lists everything that your providers have, and
   says why a release would not be taken. You can download it anyway, or block it for that book.
 - **Edit details** changes the title, author, series and cover. With **Keep my changes** on, updates from the book sources

@@ -34,6 +34,8 @@ export function rights(session?: Session) {
   const may = (permission: string) => !!session && can(session, permission);
   return {
     get: may("status") && may("search"),
+    /** Everyone with an account has a reading list */
+    read: !!session?.accounts,
     keep: may("manage_books") && may("status"),
     edit: may("edit"),
     download: may("download"),
