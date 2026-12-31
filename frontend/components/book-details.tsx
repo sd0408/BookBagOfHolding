@@ -94,7 +94,7 @@ function FormatCard({ book, format, may, act }: {
       : state === "downloading"
         ? "A release was sent to the download app."
         : lastSearch
-          ? `${lastResult(lastSearch)}, ${ago(lastSearch.time)}.`
+          ? `${lastResult(lastSearch)}, ${ago(lastSearch.time)}.${format.stopped ? " Bookbag does not search for it by itself any more, but you can." : ""}`
           : state === "wanted" ? "Bookbag has not searched for it yet." : "Not in the library.";
   const search = () => get.mutate({ books: [{ id: book.id, title: book.title, kinds: [kind] }], kinds: [kind], search: true });
   return (

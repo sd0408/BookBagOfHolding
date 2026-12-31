@@ -8,10 +8,11 @@ import { Icon } from "@/components/icon";
 import { Chip, FilterBox, Head, LoadingRows, More, SelectionBar, Tabs } from "@/components/list";
 import { Shell } from "@/components/shell";
 import { useToast } from "@/components/toast";
-import { Button, LinkButton, Problem } from "@/components/ui";
-import { change, read, type KindName, type WantedBook, type WantedList } from "@/lib/api";
-import { ago, ahead, bookLink, KIND_NAMES, KINDS, lastResult, plural, releasesLink, rights } from "@/lib/books";
+import { Button, LinkButton, Problem, TextLink } from "@/components/ui";
+import { change, read, type AllStarted, type KindName, type WantedBook, type WantedList } from "@/lib/api";
+import { ago, allStarted, bookLink, KIND_NAMES, KINDS, lastResult, plural, releasesLink, rights } from "@/lib/books";
 import { toQuery, useAddress, useWide } from "@/lib/hooks";
+import { can } from "@/lib/menu";
 import { useSession } from "@/lib/session";
 
 const key = (book: WantedBook) => `${book.kind} ${book.id}`;
@@ -27,7 +28,7 @@ export function otherList(status = "", library = "") {
 
 function Result({ book }: { book: WantedBook }) {
   if (book.state === "downloading") return <StateBadge state="downloading" />;
-  return <span className="text-muted">{book.searching ? "Searching now" : lastResult(book.lastSearch)}</span>;
+  return <span className="text-muted">{book.searching ? "Searching now" : book.stopped ? "Not being searched for" : lastResult(book.lastSearch)}</span>;
 }
 
 export function WantedPage() {
@@ -61,9 +62,9 @@ export function WantedPage() {
     refetchInterval: (query) => (query.state.data?.pages.some((page) => page.books.some((book) => book.searching)) ? 5000 : false),
   });
   const searchAll = useMutation({
-    mutationFn: () => change("dataSearchWanted", {}),
-    onSuccess: () => {
-      toast({ text: "Searching for every wanted book. This can take hours with a long list." });
+    mutationFn: () => change<AllStarted>("dataSearchWanted", {}),
+    onSuccess: (all) => {
+      toast({ text: allStarted(all), link: { href: "bookSearches", label: "See the searches" } });
       client.invalidateQueries({ queryKey: ["wanted"] });
     },
     onError: (error) => toast({ text: error.message, bad: true }),
@@ -108,10 +109,6 @@ export function WantedPage() {
   };
   const every = books.length > 0 && books.every((book) => selected.has(key(book)));
   const sorting = { ...order, onSort: (sort: string, direction: string) => update({ sort, direction }) };
-  const next = !first ? "" : first.searchingAll
-    ? "Bookbag is searching for all of them now."
-    : !first.providers ? "No search provider is switched on, so Bookbag can not look for these books."
-    : first.nextSearch === null ? "The scheduled search is off." : `Bookbag searches for these on a schedule. The next search starts ${ahead(first.nextSearch)}.`;
   const actions = (book: WantedBook) => (
     <div className="flex justify-end gap-1">
       {may.get && book.state !== "downloading" && (
@@ -135,10 +132,14 @@ export function WantedPage() {
   return (
     <Shell current="Wanted" title="Wanted" page="manage"
       actions={canForce && (
-        <Button kind="primary" icon="search" disabled={searchAll.isPending || first?.searchingAll} onClick={() => searchAll.mutate()}>Search for all now</Button>
+        <Button kind="primary" icon="search" disabled={searchAll.isPending} onClick={() => searchAll.mutate()}>Search for all now</Button>
       )}
     >
-      <p className="-mt-3 text-muted">{next}</p>
+      <p className="-mt-3 text-muted">
+        {!first ? "" : !first.providers ? "No search provider is switched on, so Bookbag can not look for these books." : (
+          <>Bookbag searches for these a few at a time, so that the indexers keep answering. {session && can(session, "history") && <TextLink href="bookSearches">See the searches</TextLink>}</>
+        )}
+      </p>
       {tabs.length > 1 && (
         <Tabs label="Which kind" tabs={tabs.map((name) => ({
           name: name === "both" ? "Both" : `${KINDS[name].label}s`,

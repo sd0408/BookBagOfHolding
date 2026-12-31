@@ -10,17 +10,16 @@ See web/data.py for the rules, and web/books.py for the work behind it.
 """
 
 import os
-import threading
 
 import cherrypy
 from cherrypy.lib.static import serve_file
 
 import bookbagofholding
-from bookbagofholding import logger
+from bookbagofholding import logger, search_queue
 from bookbagofholding.common import mimeType, scheduleJob, zipAudio
 from bookbagofholding.database import DBConnection, add_to_blacklist
 from bookbagofholding.images import getBookCover
-from bookbagofholding.searchbook import have_providers, search_book
+from bookbagofholding.searchbook import have_providers
 from bookbagofholding.web import books, pages
 from bookbagofholding.web.answers import changes, no_store, perms_of, refuse
 from bookbagofholding.web.auth import Permission, get_current_user
@@ -99,15 +98,12 @@ class BookHandlers:
     @cherrypy.tools.json_out()
     @changes
     def dataSearchWanted(self):
-        """ Starts the search for every wanted book, like the schedule does """
+        """ Searches for the wanted books that were never searched, as fast as the indexers allow """
         if not have_providers():
             return refuse(409, 'No search provider is switched on. An admin can add one in the settings.')
-        if not books.searching_all():
-            threading.Thread(target=search_book, name='SEARCHALLBOOKS', args=[]).start()
-            scheduleJob(action='Restart', target='search_book')
-            if bookbagofholding.USE_RSS():
-                scheduleJob(action='Restart', target='search_rss_book')
-        return {'searching': True}
+        if bookbagofholding.USE_RSS():
+            scheduleJob(action='Restart', target='search_rss_book')
+        return search_queue.search_all()
 
     # ONE BOOK #####################################################
 

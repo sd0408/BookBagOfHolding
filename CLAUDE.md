@@ -16,7 +16,7 @@ Bookbag of Holding is an open-source book/magazine metadata aggregation and down
 |------|---------|
 | **Entry Point** | `BookBagOfHolding.py` |
 | **Config File** | `config.ini` (INI format) |
-| **Database** | SQLite 3 with WAL mode (schema version 59) |
+| **Database** | SQLite 3 with WAL mode (schema version 60) |
 | **Web Framework** | CherryPy + Mako templates, and Next.js for the new pages (see "New Pages") |
 | **Scheduler** | APScheduler |
 | **Python Version** | Python 3.12+ |
@@ -95,14 +95,20 @@ BookBagOfHolding/
 │   ├── web/activity_data.py      # The handlers for downloads, the history, blocked releases and lookups
 │   ├── web/activity.py           # Lists and changes those, and looks for another release
 │   ├── bookrequests.py           # Remembers who asked for which book. Call remember() before a book becomes Wanted
+│   ├── web/searches.py           # What Activity > Searches shows, and the settings of the pace
 │   ├── web/care_data.py          # The handlers for Review, Maintenance, the library update and cleanup
 │   ├── web/review.py             # Questions about duplicates, and files without a book
 │   ├── web/care.py               # Scans, the export and restarting
+│   ├── web/settings_data.py      # The handlers for the settings, providers, users, logs, schedules and status
+│   ├── web/settings.py           # Every setting that the new pages show, and how a section is checked and saved
+│   ├── web/search_providers.py   # Lists, saves, tests and removes search providers
+│   ├── web/users.py              # Adds and changes users, and always keeps an admin
+│   ├── web/system.py             # Schedules, the log and the system status
 │   ├── web/answers.py            # How handlers answer, and @changes
 │   ├── web/auth.py               # Users, roles, passwords and sessions
 │   ├── api.py                    # REST API endpoints (100+ commands)
 │   ├── database.py               # SQLite abstraction layer
-│   ├── dbupgrade.py              # Schema versioning (v1-v59)
+│   ├── dbupgrade.py              # Schema versioning (v1-v60)
 │   ├── common.py                 # Utilities & scheduler management
 │   ├── logger.py                 # Rotating log system
 │   ├── cache.py                  # HTTP caching & requests
@@ -128,7 +134,9 @@ BookBagOfHolding/
 │   │   └── library.py            # Saves books from the sources in the database
 │   │
 │   ├── # Search & Providers
-│   ├── searchbook.py             # Book search logic
+│   ├── searchbook.py             # Searches for one or a few books, right now
+│   ├── search_queue.py           # When to search for each wanted book, and the thread that does it
+│   ├── indexers.py               # Counts requests to indexers, and keeps searches in the background under 80%
 │   ├── searchmag.py              # Magazine search logic
 │   ├── searchrss.py              # RSS/Wishlist search
 │   ├── providers.py              # Provider adapter interface
@@ -284,7 +292,7 @@ BookBagOfHolding.py
 |-------------|---------|
 | MAIN | Main event loop, signal handling |
 | WEBSERVER | CherryPy HTTP server |
-| search_book | Book search background task |
+| BOOKSEARCHES | Searches for wanted books, one at a time |
 | search_magazine | Magazine search task |
 | PostProcessor | Download post-processing |
 | checkForUpdates | Version checking |
@@ -295,7 +303,7 @@ BookBagOfHolding.py
 
 ## Database Schema
 
-**Database Version:** 59 (stored as `PRAGMA user_version`)
+**Database Version:** 60 (stored as `PRAGMA user_version`)
 
 ### Core Tables
 
@@ -417,6 +425,9 @@ SendTo          TEXT          -- Email destination
 - **author_ids** - IDs of our authors at the sources, and when we last loaded their books from each (FK → authors)
 - **library_update**, **library_checks**, **library_check_books** - Progress and report of moving the library to another source (see metadata/migrate.py)
 - **cleanup_books**, **deleted_books** - Which unmatched books are on disk, and what was deleted, so it isn't added again (see metadata/cleanup.py)
+- **search_queue** - When to search for each wanted book, and which ones we stopped with (see search_queue.py)
+- **search_run** - When the last search for all began, and for how many books
+- **indexer_use**, **indexer_limits** - Requests in each hour, and what the indexers say about their limits (see indexers.py)
 - **book_searches** - When we last searched for a book in each format, and what came of it
 - **saved_views** - Filters and columns of the Books page that someone saved
 - **book_requests** - Which friend asked for which book, also before the book is in the library (see bookrequests.py)
@@ -446,10 +457,15 @@ AUDIO_DIR = /path/to/audiobooks
 DOWNLOAD_DIR = /path/to/downloads
 
 [SearchScan]
-SEARCH_BOOKINTERVAL = 360      # Hours between book searches
+SEARCH_BOOKINTERVAL = 360      # Minutes between looking for newly wanted books, 0 for no searches by itself
+SEARCH_SHARE = 80              # Percent of the limit of an indexer for searches by itself
+SEARCH_ASSUMED = 100           # Requests a day for an indexer with an unknown limit
+SEARCH_MINDAYS = 7             # Each book waits a random number of days between these two
+SEARCH_MAXDAYS = 30
+SEARCH_TRIES = 2               # Searches without a result before we stop with a book, 0 for never
 SEARCH_MAGINTERVAL = 360       # Hours between magazine searches
-SCAN_INTERVAL = 10             # Hours between post-processing
-SEARCHRSS_INTERVAL = 20        # Hours between RSS searches
+SCAN_INTERVAL = 10             # Minutes between post-processing
+SEARCHRSS_INTERVAL = 20        # Minutes between RSS searches
 WISHLIST_INTERVAL = 24         # Hours between wishlist checks
 VERSIONCHECK_INTERVAL = 24     # Hours between update checks
 
@@ -534,14 +550,14 @@ merged into master after each phase, so every phase must be ready for production
 - All links and requests are relative, because Bookbag can run under `HTTP_ROOT`. Use `<a>` and not `next/link`, because
   the server decides which version to show.
 - The new pages must work next to the old ones: link to the handler, whether it has a new version or not. An old page
-  that has no place in the new menu yet belongs in `otherPages()` in `lib/menu.ts`.
+  about the settings belongs in the list in `lib/settings.ts`, and anything else in `mainMenu()` in `lib/menu.ts`.
 
 To add a page: make `frontend/app/<handler>/page.tsx`, add the handler to `PAGES` in `web/pages.py` and put `@switchable`
 under its `@cherrypy.expose`. Put its data in `web/data.py`, or in a class of its own like `BookHandlers` in
 `web/book_data.py`, with a name that starts with `data`, and list that in `web/access.py`. Anything that changes something needs `@changes`. Add the page to `browser_tests/test_new_pages.py` or another file there, and
 to `HAVE_NEW_VERSION` in `test_pages.py`.
 
-`book`, `editBook`, `seriesMembers`, `bookRequests`, `readingList` and `maintenance` have no old version, so they stay out of `PAGES`.
+`book`, `editBook`, `seriesMembers`, `bookSearches`, `bookRequests`, `readingList` and `maintenance` have no old version, so they stay out of `PAGES`.
 `search` and `searchForAuthor` are the same new page. Lists of books use `components/book-list.tsx`, with `useBookRows()` for getting and selecting them.
 
 The tabs of Activity are pages of their own, each in `ActivityShell`. A list there is a `Grid`, which is a table on a
@@ -552,9 +568,19 @@ wide screen and cards on a phone, with `useParts()` for getting its rows. `UserB
 Bookbag again when it ends. Without it, a restart starts the next copy itself. A lookup can start later with
 `enqueue(delay=...)`, so that a click by mistake can be undone.
 
+To add a setting, put it in `CONFIG_DEFINITIONS` and in a group in `web/settings.py`, and the page and its search show it. A
+section with parts of its own has them in `components/settings-parts.tsx`. The browser never gets a saved password or key: it only
+hears whether there is one, and sends an empty text to keep it or null to remove it. A test of settings that aren't saved
+uses `trying()`. Pages in the settings use `SettingsShell`. Someone who may not open the settings gets Maintenance and Logs in the
+main menu.
+
 Lists use `components/list.tsx`, and keep their filters in the address with `useAddress()`. The server filters, sorts and
 sends one part at a time, because a library can have 45,000 books. A search that someone asks for goes through
-`searchbook.search_now()`, so a book is never searched twice at once.
+`searchbook.search_now()`, so a book is never searched twice at once. It sends many books to `search_queue.py`. Never search
+for many books in a loop of your own: anything that isn't for a person who waits belongs in `indexers.Search(background=True)`.
+A book with `Stopped` in `search_queue` must never get back into the automatic search. The owner decided that. `Held` is for
+books that a version before schema 60 searched for in vain, and only an admin ends it. `book_searches.Complete` says
+whether all indexers answered, and is empty for those older searches.
 
 ### Authentication
 - HTTP Basic Auth (HTTP_USER, HTTP_PASS)
@@ -724,11 +750,11 @@ Drop files to filesystem folder (fallback method)
 
 | Job Name | Function | Default Interval | Module |
 |----------|----------|------------------|--------|
-| search_book | Search for wanted books | 360 hours | searchbook.py |
+| search_book | Find books that became wanted, for the search queue | 360 minutes | searchbook.py |
 | search_magazine | Search for magazines | 360 hours | searchmag.py |
-| search_rss_book | Search RSS feeds | 20 hours | searchrss.py |
+| search_rss_book | Search RSS feeds | 20 minutes | searchrss.py |
 | search_wishlist | Search Goodreads wishlists | 24 hours | searchrss.py |
-| PostProcessor | Post-process downloads | 10 hours | postprocess.py |
+| PostProcessor | Post-process downloads | 10 minutes | postprocess.py |
 | checkForUpdates | Check for updates | 24 hours | versioncheck.py |
 | sync_to_gr | Sync to Goodreads | 48 hours | grsync.py |
 
@@ -952,7 +978,7 @@ See [UNITTESTING.md](UNITTESTING.md) for details.
 
 ## Version History
 
-- **Database Schema:** v59 (current)
+- **Database Schema:** v60 (current)
 - **Branch:** master
 - Auto-updates from GitLab repository
 

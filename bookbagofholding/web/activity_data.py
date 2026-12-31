@@ -11,9 +11,9 @@ See web/data.py for the rules, and web/activity.py for the work behind it.
 
 import cherrypy
 
-from bookbagofholding import logger, metadata_jobs
+from bookbagofholding import logger, metadata_jobs, search_queue
 from bookbagofholding.metadata import sources
-from bookbagofholding.web import activity
+from bookbagofholding.web import activity, pages, searches
 from bookbagofholding.web.answers import changes, no_store, perms_of, refuse
 from bookbagofholding.web.auth import Permission, get_current_user
 
@@ -54,6 +54,65 @@ class ActivityHandlers:
         if not all(row and row['Status'] == 'Snatched' for row in rows):
             return refuse(404, 'This is not downloading any more.')
         return activity.cancel(get_current_user(), rows, then, _may(Permission.SEARCH))
+
+    # SEARCHES #####################################################
+
+    @cherrypy.expose
+    def bookSearches(self, **_):
+        """ What Bookbag searches for, and how fast. It only has a new version """
+        if pages.built('bookSearches'):
+            return pages.page_file('bookSearches')
+        raise cherrypy.HTTPRedirect('manage')
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def dataSearches(self, show='next', q='', offset='0'):
+        no_store()
+        return searches.list_searches(show if show in searches.LISTS else 'next', q, offset)
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def dataSearchStatus(self):
+        no_store()
+        return searches.status()
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    @changes
+    def dataPauseSearches(self, on=''):
+        searches.pause(on == '1')
+        return {'paused': on == '1'}
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    @changes
+    def dataSearchPace(self, **values):
+        problem = searches.set_pace(values)
+        return refuse(400, problem) if problem else {'saved': True}
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    def dataSearchedBooks(self):
+        """ How many wanted books were searched for without a result, before someone stops the searches for them """
+        no_store()
+        return searches.searched_books()
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    @changes
+    def dataStopSearched(self, kinds=''):
+        """ Marks those as not being searched for """
+        chosen = [kind for kind in kinds.split(',') if kind in ('ebook', 'audiobook')]
+        if not chosen:
+            return refuse(400, 'Choose eBooks, audiobooks or both.')
+        return {'stopped': searches.stop_searched(chosen)}
+
+    @cherrypy.expose
+    @cherrypy.tools.json_out()
+    @changes
+    def dataSearchHeld(self):
+        """ Searches again for the books that an older version did not find """
+        return {'started': search_queue.release_held()}
 
     # HISTORY ######################################################
 

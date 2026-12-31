@@ -29,7 +29,7 @@ import json as simplejson
 import cherrypy
 import bookbagofholding
 from cherrypy.lib.static import serve_file
-from bookbagofholding import bookrequests, logger, database, \
+from bookbagofholding import bookrequests, indexers, logger, database, \
     qbittorrent, utorrent, rtorrent, transmission, sabnzbd, nzbget, deluge, synology, bulkadd, gbquota
 from bookbagofholding.database import add_to_blacklist, mark_unmatched_file_ignored
 from bookbagofholding.cache import cache_img
@@ -38,8 +38,8 @@ from bookbagofholding.common import showJobs, showStats, restartJobs, clearLog, 
     aaUpdate, csv_file, saveLog, logHeader, pwd_generator, pwd_check, isValidEmail, mimeType, zipAudio, runScript
 from bookbagofholding.csvfile import import_CSV, export_CSV, dump_table, restore_table
 from bookbagofholding.downloadmethods import NZBDownloadMethod, TORDownloadMethod, DirectDownloadMethod
-from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, today, check_int, replace_all, \
-    safe_unicode, cleanName, surnameFirst, sortDefinite, getList, makeUnicode, makeBytestr, dateFormat, \
+from bookbagofholding.formatter import unaccented, unaccented_str, plural, now, check_int, replace_all, \
+    safe_unicode, cleanName, surnameFirst, sortDefinite, getList, makeBytestr, dateFormat, \
     check_year, dispName, utcnow
 from bookbagofholding.images import getBookCover, createMagCover
 from bookbagofholding.importer import addAuthorToDB, addAuthorNameToDB, update_totals, \
@@ -55,7 +55,6 @@ from bookbagofholding.searchrss import search_wishlist
 from bookbagofholding.rssfeed import genFeed
 from bookbagofholding.opds import OPDS
 from bookbagofholding.bookrename import nameVars
-from bookbagofholding.deluge_client import DelugeRPCClient
 from bookbagofholding.web import activity, review
 from bookbagofholding.web.access import failed_logins, need
 from bookbagofholding.web.activity_data import ActivityHandlers
@@ -65,6 +64,7 @@ from bookbagofholding.web.book_data import BookHandlers
 from bookbagofholding.web.care_data import CareHandlers
 from bookbagofholding.web.data import DataHandlers
 from bookbagofholding.web.search_data import SearchHandlers
+from bookbagofholding.web.settings_data import SettingsHandlers
 from bookbagofholding.web.pages import built, page_file, switchable
 from mako import exceptions
 from mako.lookup import TemplateLookup
@@ -220,7 +220,8 @@ def admin_only(handler):
 
 
 # noinspection PyProtectedMember
-class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, ActivityHandlers, CareHandlers):
+class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, ActivityHandlers, CareHandlers,
+                   SettingsHandlers):
     # Checks who is calling before any handler runs. See web/access.py for who may use what
     _cp_config = {'tools.access.on': True}
 
@@ -878,6 +879,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         return "Message logged. Email notifications are not configured."
 
     @cherrypy.expose
+    @switchable
     def userAdmin(self):
         self.label_thread('USERADMIN')
         if not self.is_admin():
@@ -1151,17 +1153,13 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         return msg
 
     @cherrypy.expose
-    def config(self):
+    @switchable
+    def config(self, **_):
         self.label_thread('CONFIG')
         status_list = ['Skipped', 'Wanted', 'Have', 'Ignored']
 
-        # Reset api counters if it's a new day
-        if bookbagofholding.NABAPICOUNT != today():
-            bookbagofholding.NABAPICOUNT = today()
-            for provider in bookbagofholding.NEWZNAB_PROV:
-                provider['APICOUNT'] = 0
-            for provider in bookbagofholding.TORZNAB_PROV:
-                provider['APICOUNT'] = 0
+        for provider in bookbagofholding.NEWZNAB_PROV + bookbagofholding.TORZNAB_PROV:
+            provider['APICOUNT'] = indexers.used(provider['HOST'])
 
         # Don't pass the whole config, no need to pass the
         # bookbagofholding.globals
@@ -3427,6 +3425,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         raise cherrypy.HTTPRedirect("logs")
 
     @cherrypy.expose
+    @switchable
     def logs(self):
         return serve_template(templatename="logs.html", title="Log", lineList=[])  # bookbagofholding.LOGLIST)
 
@@ -4120,11 +4119,9 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
         if source in ["books", "audio"]:
             if bookbagofholding.USE_NZB() or bookbagofholding.USE_TOR() \
                     or bookbagofholding.USE_RSS() or bookbagofholding.USE_DIRECT():
-                if 'SEARCHALLBOOKS' not in [n.name for n in [t for t in threading.enumerate()]]:
-                    threading.Thread(target=search_book, name='SEARCHALLBOOKS', args=[]).start()
-                    scheduleJob(action='Restart', target='search_book')
-                    if bookbagofholding.USE_RSS():
-                        scheduleJob(action='Restart', target='search_rss_book')
+                search_book()
+                if bookbagofholding.USE_RSS():
+                    scheduleJob(action='Restart', target='search_rss_book')
             else:
                 logger.warn('Search called but no download providers set')
         else:
@@ -4488,55 +4485,11 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers, A
             host = host.replace('https://', '').replace('http://', '')
             bookbagofholding.CONFIG['DELUGE_HOST'] = host
 
-        try:
-            if not bookbagofholding.CONFIG['DELUGE_USER']:
-                # no username, talk to the webui
-                msg = deluge.checkLink()
-                if 'FAILED' in msg:
-                    return msg
-            else:
-                # if there's a username, talk to the daemon directly
-                client = DelugeRPCClient(bookbagofholding.CONFIG['DELUGE_HOST'],
-                                         check_int(bookbagofholding.CONFIG['DELUGE_PORT'], 0),
-                                         bookbagofholding.CONFIG['DELUGE_USER'],
-                                         bookbagofholding.CONFIG['DELUGE_PASS'])
-                client.connect()
-                msg = "Deluge: Daemon connection Successful\n"
-                if bookbagofholding.CONFIG['DELUGE_LABEL']:
-                    labels = client.call('label.get_labels')
-                    if labels:
-                        if bookbagofholding.LOGLEVEL & bookbagofholding.log_dlcomms:
-                            logger.debug("Valid labels: %s" % str(labels))
-                    else:
-                        msg += "Deluge daemon seems to have no labels set\n"
-
-                    mylabel = bookbagofholding.CONFIG['DELUGE_LABEL'].lower()
-                    if mylabel != bookbagofholding.CONFIG['DELUGE_LABEL']:
-                        bookbagofholding.CONFIG['DELUGE_LABEL'] = mylabel
-
-                    labels = [makeUnicode(s) for s in labels]
-                    if mylabel not in labels:
-                        res = client.call('label.add', mylabel)
-                        if not res:
-                            msg += "Label [%s] was added" % bookbagofholding.CONFIG['DELUGE_LABEL']
-                        else:
-                            msg = str(res)
-                    else:
-                        msg += 'Label [%s] is valid' % bookbagofholding.CONFIG['DELUGE_LABEL']
-            # success, save settings
+        bookbagofholding.CONFIG['DELUGE_LABEL'] = bookbagofholding.CONFIG['DELUGE_LABEL'].lower()  # like Deluge does
+        msg = deluge.check_connection()
+        if 'FAILED' not in msg:
             bookbagofholding.config_write('DELUGE')
-            return msg
-
-        except Exception as e:
-            msg = "Deluge: Daemon connection FAILED\n"
-            if 'Connection refused' in str(e):
-                msg += str(e)
-                msg += "Check Deluge daemon HOST and PORT settings"
-            elif 'need more than 1 value' in str(e):
-                msg += "Invalid USERNAME or PASSWORD"
-            else:
-                msg += type(e).__name__ + ' ' + str(e)
-            return msg
+        return msg
 
     @cherrypy.expose
     def testSABnzbd(self, **kwargs):

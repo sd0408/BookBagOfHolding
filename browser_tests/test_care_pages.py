@@ -15,7 +15,8 @@ from playwright.sync_api import expect
 
 from test_new_pages import SIZES, new_page, pytestmark  # noqa: F401
 
-NAMES = {'bookMatches': 'Review', 'unmatchedFiles': 'Review', 'maintenance': 'Maintenance', 'libraryUpdate': 'Library update',
+# Maintenance is a part of the settings, so test_settings_pages.py has it
+NAMES = {'bookMatches': 'Review', 'unmatchedFiles': 'Review', 'libraryUpdate': 'Library update',
          'libraryCleanup': 'Library cleanup'}
 
 

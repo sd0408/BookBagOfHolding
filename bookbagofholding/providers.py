@@ -15,11 +15,11 @@ import datetime
 from xml.etree import ElementTree
 
 import bookbagofholding
-from bookbagofholding import logger
+from bookbagofholding import indexers, logger
 from bookbagofholding.cache import fetchURL
 from bookbagofholding.directparser import GEN
 from bookbagofholding.formatter import age, today, plural, cleanName, unaccented, getList, check_int, \
-    makeUnicode, seconds_to_midnight
+    makeUnicode
 from bookbagofholding.torrentparser import KAT, TPB, WWT, ZOO, TDL, LIME
 from urllib.parse import urlencode
 import feedparser
@@ -71,87 +71,54 @@ def test_provider(name, host=None, api=None):
         if api:
             bookbagofholding.CONFIG['GEN2_SEARCH'] = api
         return GEN(book, prov='GEN2', test=True), "LibGen 2"
-    if name.startswith('rss_'):
-        try:
-            prov = name.split('_')[1]
-            for provider in bookbagofholding.RSS_PROV:
-                if provider['NAME'] == 'RSS_%s' % prov:
-                    if provider['DISPNAME']:
-                        name = provider['DISPNAME']
-                    logger.debug("Testing provider %s" % name)
-                    if not host:
-                        host = provider['HOST']
-                    if 'goodreads' in host and 'list_rss' in host:
-                        return GOODREADS(host, provider['NAME'], provider['DLPRIORITY'],
-                                         provider['DISPNAME'], test=True), provider['DISPNAME']
-                    elif 'goodreads' in host and '/list/show/' in host:
-                        # goodreads listopia
-                        return LISTOPIA(host, provider['NAME'], provider['DLPRIORITY'],
-                                        provider['DISPNAME'], test=True), provider['DISPNAME']
-                    else:
-                        return RSS(host, provider['NAME'], provider['DLPRIORITY'],
-                                   provider['DISPNAME'], test=True), provider['DISPNAME']
-        except IndexError:
-            pass
-
-    # for torznab/newznab get capabilities first, unless locked,
-    # then try book search if enabled, fall back to general search
-    book.update({'authorName': 'Agatha Christie', 'bookName': 'Poirot', 'bookSub': ''})
-    if name.startswith('torznab_'):
-        try:
-            prov = name.split('_')[1]
-            for provider in bookbagofholding.TORZNAB_PROV:
-                if provider['NAME'] == 'Torznab%s' % prov:
-                    if provider['DISPNAME']:
-                        name = provider['DISPNAME']
-                    logger.debug("Testing provider %s" % name)
-                    if provider['MANUAL']:
-                        logger.debug("Capabilities are set to manual for %s" % provider['NAME'])
-                    else:
-                        provider = get_capabilities(provider, force=True)
-                    if host:
-                        provider['HOST'] = host
-                    if api:
-                        provider['API'] = api
-                    if provider['BOOKSEARCH']:
-                        success, errorMsg = NewzNabPlus(book, provider, 'book', 'torznab', True)
-                        if not success:
-                            if cancelSearchType('book', errorMsg, provider):
-                                success, _ = NewzNabPlus(book, provider, 'general', 'torznab', True)
-                    else:
-                        success, _ = NewzNabPlus(book, provider, 'general', 'torznab', True)
-                    return success, provider['DISPNAME']
-        except IndexError:
-            pass
-    if name.startswith('newznab_'):
-        try:
-            prov = name.split('_')[1]
-            for provider in bookbagofholding.NEWZNAB_PROV:
-                if provider['NAME'] == 'Newznab%s' % prov:
-                    if provider['DISPNAME']:
-                        name = provider['DISPNAME']
-                    logger.debug("Testing provider %s" % name)
-                    if provider['MANUAL']:
-                        logger.debug("Capabilities are set to manual for %s" % provider['NAME'])
-                    else:
-                        provider = get_capabilities(provider, force=True)
-                    if host:
-                        provider['HOST'] = host
-                    if api:
-                        provider['API'] = api
-                    if provider['BOOKSEARCH']:
-                        success, errorMsg = NewzNabPlus(book, provider, 'book', 'newznab', True)
-                        if not success:
-                            if cancelSearchType('book', errorMsg, provider):
-                                success, _ = NewzNabPlus(book, provider, 'general', 'newznab', True)
-                    else:
-                        success, _ = NewzNabPlus(book, provider, 'general', 'newznab', True)
-                    return success, provider['DISPNAME']
-        except IndexError:
-            pass
+    for prefix, saved in (('rss_', bookbagofholding.RSS_PROV), ('torznab_', bookbagofholding.TORZNAB_PROV),
+                          ('newznab_', bookbagofholding.NEWZNAB_PROV)):
+        if not name.startswith(prefix):
+            continue
+        number = name[len(prefix):]
+        for provider in saved:
+            if provider['NAME'] == ('RSS_' if prefix == 'rss_' else prefix[:-1].title()) + number:
+                if prefix == 'rss_':
+                    return test_feed({**provider, 'HOST': host or provider['HOST']}), provider['DISPNAME']
+                if host:
+                    provider['HOST'] = host
+                if api:
+                    provider['API'] = api
+                return test_indexer(provider, prefix[:-1]), provider['DISPNAME']
     msg = "Unknown provider [%s]" % name
     logger.error(msg)
     return False, msg
+
+
+def test_feed(provider):
+    """ Whether we can read an RSS feed or wish list, which doesn't have to be saved """
+    host = provider['HOST']
+    logger.debug("Testing provider %s" % provider['DISPNAME'])
+    if 'goodreads' in host and 'list_rss' in host:
+        read = GOODREADS
+    elif 'goodreads' in host and '/list/show/' in host:  # goodreads listopia
+        read = LISTOPIA
+    else:
+        read = RSS
+    return read(host, provider['NAME'], provider['DLPRIORITY'], provider['DISPNAME'], test=True)
+
+
+def test_indexer(provider, kind, save=True):
+    """ Whether a newznab or torznab provider answers a search. Asks what it can do first, unless that is locked, and
+        falls back to a general search. With save=False, the provider isn't one of ours yet """
+    book = {'searchterm': 'Agatha+Christie', 'library': 'eBook', 'authorName': 'Agatha Christie', 'bookName': 'Poirot',
+            'bookSub': ''}
+    logger.debug("Testing provider %s" % provider['DISPNAME'])
+    if provider['MANUAL']:
+        logger.debug("Capabilities are set to manual for %s" % provider['NAME'])
+    else:
+        provider = get_capabilities(provider, force=True, save=save)
+    if provider['BOOKSEARCH']:
+        success, errorMsg = NewzNabPlus(book, provider, 'book', kind, True)
+        if success or (save and not cancelSearchType('book', errorMsg, provider)):
+            return success
+    success, _ = NewzNabPlus(book, provider, 'general', kind, True)
+    return success
 
 
 def get_searchterm(book, searchType):
@@ -189,7 +156,7 @@ def get_searchterm(book, searchType):
     return authorname, bookname
 
 
-def get_capabilities(provider, force=False):
+def get_capabilities(provider, force=False, save=True):
     """
     query provider for caps if none loaded yet, or if config entry is too old and not set manually.
     """
@@ -253,7 +220,7 @@ def get_capabilities(provider, force=False):
         if not success:
             logger.warn("Unable to get capabilities for %s: No data returned" % URL)
             # might be a temporary error
-            if provider['BOOKCAT'] or provider['MAGCAT'] or provider['AUDIOCAT']:
+            if provider['BOOKCAT'] or provider['AUDIOCAT']:
                 logger.debug('Using old stored capabilities for %s' % provider['HOST'])
             else:
                 # or might be provider doesn't do caps
@@ -267,8 +234,8 @@ def get_capabilities(provider, force=False):
                 provider['MAGSEARCH'] = ''
                 provider['AUDIOSEARCH'] = ''
                 provider['UPDATED'] = today()
-                provider['APILIMIT'] = 0
-                bookbagofholding.config_write(provider['NAME'])
+                if save:
+                    bookbagofholding.config_write(provider['NAME'])
         elif data is not None:
             logger.debug("Parsing xml for capabilities of %s" % URL)
             #
@@ -355,28 +322,25 @@ def get_capabilities(provider, force=False):
             logger.info("Categories: Books %s : Mags %s : Audio %s : BookSearch '%s'" %
                         (provider['BOOKCAT'], provider['MAGCAT'], provider['AUDIOCAT'], provider['BOOKSEARCH']))
             provider['UPDATED'] = today()
-            bookbagofholding.config_write(provider['NAME'])
+            if save:
+                bookbagofholding.config_write(provider['NAME'])
     return provider
+
+
+def blocked_entry(name):
+    """ Why and until when a provider is blocked because of previous errors, or None """
+    timenow = int(time.time())
+    for entry in list(bookbagofholding.PROVIDER_BLOCKLIST):
+        if entry["name"] == name:
+            if timenow < int(entry['resume']):
+                return entry
+            bookbagofholding.PROVIDER_BLOCKLIST.remove(entry)
+    return None
 
 
 def ProviderIsBlocked(name):
     """ Check if provider is blocked because of previous errors """
-    # Reset api counters if it's a new day
-    if bookbagofholding.NABAPICOUNT != today():
-        bookbagofholding.NABAPICOUNT = today()
-        for provider in bookbagofholding.NEWZNAB_PROV:
-            provider['APICOUNT'] = 0
-        for provider in bookbagofholding.TORZNAB_PROV:
-            provider['APICOUNT'] = 0
-
-    timenow = int(time.time())
-    for entry in bookbagofholding.PROVIDER_BLOCKLIST:
-        if entry["name"] == name:
-            if timenow < int(entry['resume']):
-                return True
-            else:
-                bookbagofholding.PROVIDER_BLOCKLIST.remove(entry)
-    return False
+    return blocked_entry(name) is not None
 
 
 def BlockProvider(who, why, delay=0):
@@ -407,62 +371,29 @@ def IterateOverNewzNabSites(book=None, searchType=None):
 
     resultslist = []
     providers = 0
+    library = (book or {}).get('library')  # a general search is for one of these too
 
-    for provider in bookbagofholding.NEWZNAB_PROV:
-        if provider['ENABLED']:
-            if ProviderIsBlocked(provider['HOST']):
-                logger.debug('[IterateOverNewzNabSites] - %s is BLOCKED' % provider['HOST'])
-            elif searchType in ['book', 'shortbook'] and 'E' not in provider['DLTYPES']:
-                logger.debug("Ignoring %s for eBook" % provider['HOST'])
-            elif "audio" in searchType and 'A' not in provider['DLTYPES']:
-                logger.debug("Ignoring %s for AudioBook" % provider['HOST'])
+    for mode, saved in (("nzb", bookbagofholding.NEWZNAB_PROV), ("torznab", bookbagofholding.TORZNAB_PROV)):
+        for provider in saved:
+            host = provider['HOST']
+            if not provider['ENABLED']:
+                continue
+            if ProviderIsBlocked(host):
+                logger.debug('[IterateOverNewzNabSites] - %s is BLOCKED' % host)
+                indexers.missed(host)
+            elif (searchType in ['book', 'shortbook'] or library == 'eBook') and 'E' not in provider['DLTYPES']:
+                logger.debug("Ignoring %s for eBook" % host)
+            elif ("audio" in searchType or library == 'AudioBook') and 'A' not in provider['DLTYPES']:
+                logger.debug("Ignoring %s for AudioBook" % host)
             elif "mag" in searchType and 'M' not in provider['DLTYPES']:
-                logger.debug("Ignoring %s for Magazine" % provider['HOST'])
+                logger.debug("Ignoring %s for Magazine" % host)
+            elif not indexers.may_ask(host):
+                logger.debug('Not asking %s, because of its daily limit' % host)
             else:
-                if check_int(provider['APILIMIT'], 0):
-                    if 'APICOUNT' in provider:
-                        res = check_int(provider['APICOUNT'], 0)
-                    else:
-                        res = 0
-                    if res >= check_int(provider['APILIMIT'], 0):
-                        BlockProvider(provider['HOST'], 'Reached Daily API limit (%s)' %
-                                      provider['APILIMIT'], delay=seconds_to_midnight())
-                    else:
-                        provider['APICOUNT'] = res + 1
-
-                if not ProviderIsBlocked(provider['HOST']):
-                    provider = get_capabilities(provider)
-                    providers += 1
-                    logger.debug('[IterateOverNewzNabSites] - %s' % provider['HOST'])
-                    resultslist += NewzNabPlus(book, provider, searchType, "nzb")
-
-    for provider in bookbagofholding.TORZNAB_PROV:
-        if provider['ENABLED']:
-            if ProviderIsBlocked(provider['HOST']):
-                logger.debug('[IterateOverNewzNabSites] - %s is BLOCKED' % provider['HOST'])
-            elif searchType in ['book', 'shortbook'] and 'E' not in provider['DLTYPES']:
-                logger.debug("Ignoring %s for eBook" % provider['HOST'])
-            elif "audio" in searchType and 'A' not in provider['DLTYPES']:
-                logger.debug("Ignoring %s for AudioBook" % provider['HOST'])
-            elif "mag" in searchType and 'M' not in provider['DLTYPES']:
-                logger.debug("Ignoring %s for Magazine" % provider['HOST'])
-            else:
-                if check_int(provider['APILIMIT'], 0):
-                    if 'APICOUNT' in provider:
-                        res = check_int(provider['APICOUNT'], 0)
-                    else:
-                        res = 0
-                    if res >= check_int(provider['APILIMIT'], 0):
-                        BlockProvider(provider['HOST'], 'Reached Daily API limit (%s)' %
-                                      provider['APILIMIT'], delay=seconds_to_midnight())
-                    else:
-                        provider['APICOUNT'] = res + 1
-
-                if not ProviderIsBlocked(provider['HOST']):
-                    provider = get_capabilities(provider)
-                    providers += 1
-                    logger.debug('[IterateOverTorzNabSites] - %s' % provider['HOST'])
-                    resultslist += NewzNabPlus(book, provider, searchType, "torznab")
+                provider = get_capabilities(provider)
+                providers += 1
+                logger.debug('[IterateOverNewzNabSites] - %s' % host)
+                resultslist += NewzNabPlus(book, provider, searchType, mode)
 
     return resultslist, providers
 
@@ -507,7 +438,9 @@ def IterateOverTorrentSites(book=None, searchType=None):
 
                 if error:
                     BlockProvider(prov, error)
+                    indexers.missed()
                 else:
+                    indexers.answered()
                     resultslist += results
                     providers += 1
 
@@ -538,7 +471,9 @@ def IterateOverDirectSites(book=None, searchType=None):
                 results, error = GEN(book, prov)
                 if error:
                     BlockProvider(prov, error)
+                    indexers.missed()
                 else:
+                    indexers.answered()
                     resultslist += results
                     providers += 1
 
@@ -947,6 +882,7 @@ def NewzNabPlus(book=None, provider=None, searchType=None, searchMode=None, test
 
         rootxml = None
         logger.debug("[NewzNabPlus] URL = %s" % URL)
+        indexers.record(host)
         result, success = fetchURL(URL, raw=True)
 
         if test:
@@ -970,6 +906,7 @@ def NewzNabPlus(book=None, provider=None, searchType=None, searchMode=None, test
             except Exception as e:
                 logger.error('Error parsing data from %s: %s %s' % (host, type(e).__name__, str(e)))
                 rootxml = None
+                indexers.missed(host)
         else:
             try:
                 result = result.decode('utf-8')
@@ -984,6 +921,8 @@ def NewzNabPlus(book=None, provider=None, searchType=None, searchMode=None, test
             # maybe the host doesn't support the search type
             cancelled = cancelSearchType(searchType, result, provider)
             if not cancelled:  # it was some other problem
+                if not indexers.refused(host, result):
+                    indexers.missed(host)
                 BlockProvider(provider['HOST'], result)
 
         if rootxml is not None:
@@ -996,8 +935,12 @@ def NewzNabPlus(book=None, provider=None, searchType=None, searchMode=None, test
                 # maybe the host doesn't support the search type
                 cancelled = cancelSearchType(searchType, errormsg, provider)
                 if not cancelled:  # it was some other problem
+                    if not indexers.refused(host, errormsg):
+                        indexers.missed(host)
                     BlockProvider(provider['HOST'], errormsg)
             else:
+                indexers.answered(host)
+                indexers.read_limits(host, rootxml)
                 resultxml = rootxml.iter('item')
                 nzbcount = 0
                 maxage = check_int(bookbagofholding.CONFIG['USENET_RETENTION'], 0)

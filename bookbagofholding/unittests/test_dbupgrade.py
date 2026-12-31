@@ -311,6 +311,7 @@ class TestDbV54SourceIDs:
         with open(str(tmp_path / 'log.txt'), 'w') as log:
             dbupgrade.db_v57(db, log)
             dbupgrade.db_v57(db, log)
+            dbupgrade.db_v60(db, log)  # adds a column
         bookbagofholding.UPDATE_MSG = ''
         assert [tuple(row) for row in db.select(query)] == new
 
@@ -340,5 +341,22 @@ class TestDbV54SourceIDs:
         with open(str(tmp_path / 'log.txt'), 'w') as log:
             dbupgrade.db_v59(db, log)
             dbupgrade.db_v59(db, log)
+        bookbagofholding.UPDATE_MSG = ''
+        assert [tuple(row) for row in db.select(query)] == new
+
+    def test_v60(self, google, tmp_path):
+        import bookbagofholding
+        from bookbagofholding import dbupgrade
+        from bookbagofholding.database import DBConnection
+        db = DBConnection()
+        tables = ('search_queue', 'search_run', 'indexer_use', 'indexer_limits')
+        query = "SELECT sql FROM sqlite_master WHERE tbl_name IN %s AND sql IS NOT NULL ORDER BY name" % (tables,)
+        new = [tuple(row) for row in db.select(query)]
+        assert len(new) == 5
+        for table in tables:
+            db.action('DROP TABLE ' + table)
+        with open(str(tmp_path / 'log.txt'), 'w') as log:
+            dbupgrade.db_v60(db, log)
+            dbupgrade.db_v60(db, log)
         bookbagofholding.UPDATE_MSG = ''
         assert [tuple(row) for row in db.select(query)] == new

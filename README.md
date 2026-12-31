@@ -197,7 +197,7 @@ sudo dnf install file-libs unrar
 ## Configuration
 
 On first run, BookBagOfHolding creates a `config.ini` file in your data directory. The first page you see asks for
-an admin account and a [Hardcover token](#hardcover-required). You can configure settings through the web interface at **Config** or by editing the file directly.
+an admin account and a [Hardcover token](#hardcover-required). You can configure settings through the web interface at **Settings** or by editing the file directly.
 
 ### Basic Settings
 
@@ -213,7 +213,7 @@ an admin account and a [Hardcover token](#hardcover-required). You can configure
 ### Metadata Sources
 
 BookBagOfHolding asks these sources in order, and goes on to the next one when a source is not available or
-has no good match. You can change the order in **Settings → Importing**, and a source that you leave out is
+has no good match. You can change the order in **Settings → Book sources**, and a source that you leave out is
 not used.
 
 | Source | Used for | Setup | Published limit |
@@ -229,7 +229,7 @@ BookBagOfHolding looks up by itself, such as imports and library scans, always u
 #### Hardcover (Required)
 1. Create a free account at [Hardcover](https://hardcover.app/)
 2. Copy the token from [your API page](https://hardcover.app/account/api)
-3. Paste it into the setup page when you first start BookBagOfHolding, or into **Settings → Importing** if you
+3. Paste it into the setup page when you first start BookBagOfHolding, or into **Settings → Book sources** if you
    are upgrading, and press **Test**
 
 The token gives access to your Hardcover account. It is stored in `config.ini`, is only sent to Hardcover, and is
@@ -238,13 +238,13 @@ and 7 days before that. Hardcover can also reset tokens at any time. If a token 
 without one, your library keeps working and lookups use the other sources until an admin adds a new token.
 
 #### Open Library
-No key is needed. If you enter an email or web address under **Open Library Contact**, it is sent to Open Library
+No key is needed. If you enter an email or web address as the **Contact address**, it is sent to Open Library
 with each request, and it allows BookBagOfHolding to send three requests a second in place of one.
 
 #### Books that you already have
 Authors who are already in your library keep getting their books from the source they were added from. To update
 them from the first source in your list, turn on **Update all authors from the first source** in **Settings →
-Importing**. Books are then matched by ISBN and title, so they aren't added twice. A book that you have keeps its title, status,
+Book sources**. Books are then matched by ISBN and title, so they aren't added twice. A book that you have keeps its title, status,
 files, language, ISBN and any changes that you made by hand, and gets a better description, rating, cover and
 series. Older books that only the new source knows are added as **Skipped**, so they are never downloaded by surprise.
 
@@ -314,7 +314,7 @@ takes a break of 1 to 15 minutes, so a long outage doesn't use up the tries of e
 the sources were unavailable are scanned again when the lookup is done.
 
 Authors with a book from the last two years are updated every 30 days, and the others every 90 days. You can change
-this with **Cache expire after** in Settings. An update asks Hardcover for one list, and only saves the books that
+this with **Keep answers of the book sources for** in **Settings → General**. An update asks Hardcover for one list, and only saves the books that
 changed.
 
 **Metadata queue** in the menu shows every lookup that is waiting, who asked for it, why it is waiting and
@@ -324,8 +324,7 @@ bulk-add page estimates how long a list will take, and author pages say if their
 
 Admins can end a hold early with **Try again now**, on the Metadata queue and Library Update pages. Use it after you
 change to a plan with a higher limit, for example. If the source still refuses, the hold comes back. The
-**Blocked Providers** button at the bottom of the Providers tab in Settings does the same, and also covers the
-download providers.
+button **Ask it again** in **Settings → Search providers** does the same for a search provider that is paused.
 
 If you enter the daily limit of your key in Settings, scheduled and bulk lookups stop at 70% of it, so that the
 rest is left for people who are searching.
@@ -334,18 +333,19 @@ If Google rejects the API key itself, searches say so and ask for an admin to ch
 
 #### LibraryThing (Optional)
 1. Get a developer key from [LibraryThing](https://www.librarything.com/services/keys.php)
-2. Add to Config → API Keys → LibraryThing Developer Key
+2. Add it as the **LibraryThing key** in **Settings → Book sources**
 
 ### Download Clients
 
-Configure your preferred download client under **Config → Download Settings**.
+Choose your app with **Add an app** in **Settings → Download apps**. **Test connection** tries what you typed, before you
+save it. These are the same settings in `config.ini`:
 
 #### SABnzbd Example
 ```ini
 SAB_HOST = localhost
 SAB_PORT = 8080
-SAB_APIKEY = your_api_key
-SAB_CATEGORY = books
+SAB_API = your_api_key
+SAB_CAT = books
 ```
 
 #### qBittorrent Example
@@ -359,15 +359,9 @@ QBITTORRENT_LABEL = books
 
 ### Search Providers
 
-Add Newznab/Torznab indexers under **Config → Search Providers**:
-
-| Setting | Description |
-|---------|-------------|
-| `NEWZNAB_HOST` | Indexer URL |
-| `NEWZNAB_API` | API key |
-| `NEWZNAB_ENABLED` | Enable/disable |
-
-You can configure up to 5 Newznab and 5 Torznab providers.
+**Settings → Search providers** lists your providers, whether they are paused, and how many searches they had today if they
+have a limit. **Add a provider** adds a Newznab or Torznab indexer, an RSS feed or wish list, a torrent site or a direct
+download. **Test** tries what you typed, before you save it.
 
 ---
 
@@ -385,23 +379,24 @@ The web interface provides full control over BookBagOfHolding:
 | **Magazines** | Manage magazine subscriptions |
 | **Series** | The books of a series in their order. The page of an author and of a book link to it |
 | **Wanted** | Books that Bookbag searches for, with the result of the last search |
-| **Activity** | Running downloads, what friends asked for, the download history and blocked releases |
+| **Activity** | Running downloads, what friends asked for, the searches for wanted books, the download history and blocked releases |
 | **Metadata queue** | Authors and books that wait for the book sources |
 | **Review** | Books that may be the same, and files that Bookbag couldn't match to a book |
-| **Maintenance** | Scans, library update and cleanup, import and export, and restarting. In the menu under **More pages** |
-| **Config** | All settings |
+| **Maintenance** | Scans, library update and cleanup, import and export, and restarting. A part of **Settings**, and an entry of its own for managers |
+| **Settings** | All settings, with a search box, and the users, the logs and the system status |
 
 #### New and Old Pages
 
 The web interface is being rebuilt, a few pages at a time. A page changes to its new version for everyone when you
 install the release that has it. So far those are **Home**, **Books**, **Authors**,
-**Wanted**, **Search**, **Activity**, **Metadata queue**, **Review**, **Maintenance** and **Reading list**, with the pages of a single book, author and series.
-The menu leads to the old pages for everything else.
+**Wanted**, **Search**, **Activity**, **Metadata queue**, **Review**, **Maintenance**, **Reading list** and
+**Settings** with **Users** and **Logs**, and the pages of a single book, author and series. The sign-in page and your profile
+are still old.
 
 - To see the old version of a page, use the link at the bottom of it. This only changes that page, in that browser.
   The old page has a link back to the new one.
-- To set a page back to the old version for everyone, sign in as an admin and open **New pages**, in the menu under
-  **More pages**. The same page switches it on again.
+- To set a page back to the old version for everyone, sign in as an admin and open **Settings → New pages**. The same
+  page switches it on again.
 - The new pages have a light and a dark look. By default they do the same as your device, and you can choose one in the
   menu under the first letter of your name.
 
@@ -453,8 +448,24 @@ file, or remove it from the list until the next scan. None of this changes or de
 - **Scan now** looks for new and missing files, shows how many folders are done, and can be stopped. It refuses to start if
   the folder is missing or empty, for example because a drive isn't connected
 - **Finished downloads → Do it now** moves downloads that are ready into the library
+- **Look for them** finds covers and portraits that are missing
 - **Export** makes a CSV file of the books that you have or want, which Bookbag can import again
 - **Restart or shut down** is for admins. In Docker there is only **Restart**, because the container starts Bookbag again
+
+#### Settings
+Each section is saved by itself: a bar at the bottom says what you changed, with **Save changes** and **Undo**. **Find a setting**
+finds one by its name. A saved password or key is never shown again. Leave its field empty to keep it.
+
+- **Schedules** shows when each task ran and runs next. **Run now** starts one, and **Pause every task** stops them until you
+  restart them, or Bookbag restarts
+- **Library folders** says if Bookbag can read and write in each folder, and **File names** shows an example while you type
+- **Sign-in and access** and **Users** are for admins. Bookbag refuses a change that would lock everyone out
+- **Users → Add a user** gives you a link with which the new user chooses a password. It works once, in the next 24 hours
+- **Logs** can show only problems, or the messages about searches, downloads, scans or lookups. **Save a copy** makes a zip file
+  without your passwords, for a bug report
+- **System status** shows the versions, the free disk space, and how many books came from each provider
+
+Exporting and importing users as a CSV file is only possible on the old version of **Users**.
 
 #### Reading List
 Every book has the buttons **Add to reading list** and **Mark as read**. Your own list is under **Reading list**, in the
@@ -511,11 +522,37 @@ you have and want of each author.
 - **Edit details** changes the title, author, series and cover. With **Keep my changes** on, updates from the book sources
   leave the book alone.
 
-**Wanted** shows when Bookbag last searched for each book and what it found. **Search for all now** starts the scheduled
-search early.
+**Wanted** shows when Bookbag last searched for each book and what it found. **Search for all now** puts every wanted
+book that was never searched in line.
+
+#### Searching for Many Books
+
+Newznab and Torznab indexers allow a number of requests a day, and lock you out when you use more. So Bookbag searches
+for the wanted books one at a time, day and night, and **Activity > Searches** shows how far it is:
+
+- By itself, Bookbag uses at most 80% of the daily limit of each indexer. That includes a search for all, and more than
+  10 books that someone asks for within 10 minutes. The rest is for people who want one book now.
+- After a search, each book waits a random number of days, from 7 to 30. **Search for all now** doesn't change that. It
+  only takes the books that Bookbag never searched for.
+- After 2 searches in which the indexers had nothing suitable, a book is **Not being searched for**. It stays wanted, but
+  Bookbag never searches for it by itself again. You can always search for it by hand, and an RSS feed can still bring
+  it. A search doesn't count when an indexer was down or had no requests left.
+- Many indexers say in their answers what the limit is and how much is used, also by other apps with the same key. For
+  the others, enter the limit under **Change pace and limits**. Until you do, Bookbag assumes 100 requests a day.
+- Some indexers have a separate limit for downloads. Bookbag keeps to 80% of that too.
+- **Stop with books that were not found** marks every wanted book that was searched for without a result as Not being
+  searched for, for example before a search for all. It first shows how many eBooks and audiobooks that are. Only admins
+  can do this, and there is no way back into the automatic search.
+- After an upgrade from a version without this queue, Bookbag waits with the books that the older version searched for
+  and did not find, until an admin decides whether to search for them again. Older versions did not write down every
+  search, so there can be fewer than you expect.
+- **Pause** stops these searches until someone continues them. Searching for a book by hand still works.
+
+An admin can change all of these numbers under **Change pace and limits**. The search interval in the settings decides
+how often Bookbag looks for books that became wanted, and 0 switches off the searches that nobody asked for.
 
 #### Managing Books
-- **Wanted** - Books to search for
+- **Wanted** - Books to search for. Some of them can be **Not being searched for**, see above
 - **Have** - Books in your library
 - **Ignored** - Books you don't want
 - **Skipped** - Temporarily skipped
@@ -579,7 +616,8 @@ BookBagOfHolding provides an OPDS catalog for e-reader apps:
 
 - **URL:** `http://localhost:5299/opds`
 - **Authentication:** Your Bookbag user name and password, when signing in is turned on. To use a separate name and
-  password for e-readers instead, turn on **OPDS Requires Credentials** in the settings. If your reader can't send a
+  password for e-readers instead, turn on **Use one name and password for the catalog** in **Settings →
+  Sign-in and access**. If your reader can't send a
   password, it can't use the catalog while signing in is turned on
 
 Compatible with apps like:
@@ -884,13 +922,13 @@ chown -R $USER:$USER /path/to/books
 **Search not finding books**
 - Verify your search providers are configured
 - Check API keys are valid
-- Review logs at **Logs** page
+- Look at **Settings → Logs**
 
 ### Logs
 
 Logs are stored in your data directory:
 - Default: `~/.bookbagofholding/logs/`
-- View in web UI: **Logs** page
+- In the web interface: **Settings → Logs**
 - Debug mode: `python BookBagOfHolding.py --debug`
 
 ### Getting Help
