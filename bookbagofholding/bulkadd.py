@@ -14,9 +14,8 @@
 Bulk author import.
 
 Takes a list of author names, adds each one that the metadata source can find,
-marks all of their books as Wanted once the author's books have loaded (only the
-audiobooks, unless someone chose something else),
-and reports back which names could not be found and how many books were added.
+marks their books as Wanted once the author's books have loaded, but only the kinds
+that someone chose, and reports back which names could not be found and how many books were added.
 
 Only one bulk job runs at a time. Progress is kept in a module-level dict so the
 web page can poll for it while the job runs in a background thread.
@@ -38,7 +37,6 @@ from bookbagofholding.importer import WANTED_PARAMS, addAuthorToDB, autosearch, 
 THREAD_NAME = 'BULKADDAUTHORS'
 MAX_AUTHORS = 500
 
-AUDIO = ('AudioBook',)
 COLUMNS = {'AudioBook': 'AudioStatus', 'eBook': 'Status'}
 COUNTS = {'AudioBook': 'audio_wanted', 'eBook': 'ebook_wanted'}
 
@@ -153,9 +151,9 @@ def is_running():
         return _job['running']
 
 
-def start_bulk_add(text, requester='', libraries=AUDIO):
+def start_bulk_add(text, requester='', libraries=()):
     """ Validate input and start the bulk job in a background thread.
-        libraries are the kinds of books to get, which can be none.
+        libraries are the kinds of books to get, none by default.
         Returns (started, message).
     """
     names = parse_author_list(text)
@@ -230,7 +228,7 @@ def mark_wanted(authorid, library, asked_by=''):
     return bookids
 
 
-def author_loaded(authorid, libraries=AUDIO, asked_by=''):
+def author_loaded(authorid, libraries, asked_by=''):
     """ Called by the metadata job when the books of an author we queued have loaded,
         which can be long after the bulk add finished """
     wanted = {library: mark_wanted(authorid, library, asked_by) for library in libraries}
@@ -242,8 +240,8 @@ def author_loaded(authorid, libraries=AUDIO, asked_by=''):
         autosearch(bookids, library)
 
 
-def queue_author(name, requester='', libraries=AUDIO):
-    """ Queue a single author, whose books will be Wanted when they load.
+def queue_author(name, requester='', libraries=()):
+    """ Queue a single author. Their books of the kinds in libraries will be Wanted when they load.
         Returns (result, info) where result is 'queued', 'existing' or 'not_found'
         and info is a dict of details for the report.
     """
@@ -262,10 +260,10 @@ def queue_author(name, requester='', libraries=AUDIO):
     params = {WANTED_PARAMS[library]: True for library in libraries}
     if libraries:
         params['asked_by'] = requester
-    if set(libraries) != set(AUDIO):  # someone chose, so the settings for new authors don't decide
-        params.update({'bookstatus': 'Skipped', 'audiostatus': 'Skipped'})
+    # someone chose, so the settings for new authors don't decide
     jobid = addAuthorToDB(authorname=authorname, wait=False, priority=metadata_jobs.PRIORITY_BULK,
-                          requester=requester, remove_if_empty=True, **params)
+                          requester=requester, remove_if_empty=True, bookstatus='Skipped', audiostatus='Skipped',
+                          **params)
     job = metadata_jobs.get_job(jobid)
     return 'queued', {'name': authorname, 'authorid': job['JobKey'], 'jobid': jobid}
 
@@ -314,7 +312,7 @@ def _report(result, info, all_wanted):
         _job['processed'] += 1
 
 
-def bulk_add_authors(names, requester='', libraries=AUDIO):
+def bulk_add_authors(names, requester='', libraries=()):
     """ Run the bulk job over a list of names. Updates the module job state as it
         goes and returns the final status dict.
         All the authors are saved in the queue first, so none are lost if we stop

@@ -472,15 +472,16 @@ menu or under the first letter of your name. Guests have one too. In a list of b
 #### Adding a List of Authors
 1. Navigate to **Authors** → **Paste a list**
 2. Paste author names, one per line, or use **Load from a file** with a `.txt` or `.csv` (only the first CSV column is used)
-3. Choose what to get: every audiobook, every eBook, both, or nothing. The page estimates how long the list takes
+3. Choose what to get. **Only add the authors** is the default and marks nothing as Wanted. You can also get every
+   audiobook, every eBook or both. The page estimates how long the list takes
 4. Click **Add authors**. **Stop** leaves out the authors that haven't loaded yet
 5. The page shows what came of every name, with a button to copy the names that were not added
 
 Notes:
 - Books that you have, that are downloading or that you ignored are left alone, as are audiobooks whose eBook is ignored
-- Authors already in your library aren't reloaded, but their books are still marked Wanted
+- Authors already in your library aren't reloaded. Their books are marked Wanted too if you chose to get them
 - Authors with no books found are skipped and not left in your library
-- If a source can't be reached, or its daily limit runs out, the remaining authors are saved and listed as **Waiting**. Their books load automatically later, and are marked Wanted then
+- If a source can't be reached, or its daily limit runs out, the remaining authors are saved and listed as **Waiting**. Their books load automatically later, and what you chose happens then
 - If **Search when added** (`IMP_AUTOSEARCH`) is on in Settings, a search starts when the list finishes; otherwise the scheduled search picks them up
 - Up to 500 authors per list, one list at a time. You can leave the page and come back; the result is kept until the next list starts
 

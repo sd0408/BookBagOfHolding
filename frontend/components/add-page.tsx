@@ -126,12 +126,12 @@ function PasteList({ session, onStart }: { session: Session; onStart: () => void
   const offered = kindsFor(session);
   const may = rights(session);
   const options: [value: string, title: string][] = [
+    ["", "Only add the authors"], // the first is the default, and that must never get every book
     ...(may.get ? [
       ...(offered.includes("audiobook") ? [["audiobook", "Get every audiobook"] as [string, string]] : []),
       ...(offered.includes("ebook") ? [["ebook", "Get every eBook"] as [string, string]] : []),
       ...(offered.length > 1 ? [["audiobook,ebook", "Get both"] as [string, string]] : []),
     ] : []),
-    ["", "Only add the authors"],
   ];
   const [kinds, setKinds] = useState(options[0][0]);
   const [text, setText] = useState("");
