@@ -2,12 +2,12 @@
 
 import { keepPreviousData, useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { ActivityShell } from "@/components/activity";
 import { useGetBooks, useRefreshBooks } from "@/components/book-actions";
 import { Cover } from "@/components/cover";
 import { Dialog } from "@/components/dialog";
 import { Icon } from "@/components/icon";
 import { Empty, LoadingRows, More, Tabs } from "@/components/list";
-import { Shell } from "@/components/shell";
 import { useToast } from "@/components/toast";
 import { Button, LinkButton, Problem } from "@/components/ui";
 import { change, read, type BookRequest, type RequestList, type RequestState } from "@/lib/api";
@@ -87,10 +87,10 @@ export function RequestsPage() {
     </>
   );
   return (
-    <Shell current={friend ? "My requests" : "Requests"} title={friend ? "My requests" : "Requests"}
+    <ActivityShell tab={friend ? "My requests" : "Requests"} alone={friend}
       actions={friend && may.search && <LinkButton href="searchForAuthor" kind="primary" icon="plus">Request a book</LinkButton>}
     >
-      <p className="-mt-3 text-muted">
+      <p className={friend ? "-mt-3 text-muted" : "text-muted"}>
         {friend ? "Bookbag looks for these books. Come back here to see when one is ready." : "Bookbag looks for a requested book at once. Nothing here needs your answer."}
       </p>
       <Tabs label="Which requests" tabs={Object.entries(VIEWS).map(([name, title]) => ({ name: title, on: view === name, open: () => setAddress({ view: name === "all" ? "" : name }) }))} />
@@ -135,6 +135,6 @@ export function RequestsPage() {
           <p className="text-muted">Bookbag removes the download from the download app, and stops looking for this book.</p>
         </Dialog>
       )}
-    </Shell>
+    </ActivityShell>
   );
 }

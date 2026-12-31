@@ -34,7 +34,7 @@ export type Action = "get" | "skip" | "own" | "remove";
 export function useRefreshBooks() {
   const client = useQueryClient();
   return () => {
-    for (const key of ["books", "book", "bookChoices", "wanted", "authors", "author", "authorSeries", "series", "session", "requests", "search", "findBooks"]) client.invalidateQueries({ queryKey: [key] });
+    for (const key of ["books", "book", "bookChoices", "wanted", "authors", "author", "authorSeries", "series", "session", "requests", "search", "findBooks", "activity", "downloads"]) client.invalidateQueries({ queryKey: [key] });
   };
 }
 

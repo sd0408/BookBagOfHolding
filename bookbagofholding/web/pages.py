@@ -35,6 +35,10 @@ PAGES = {
     'search': 'Search',
     'searchForAuthor': 'Add a book',
     'interactiveSearch': 'Choose a release',
+    'activeDownloads': 'Activity, downloading',
+    'history': 'Activity, history',
+    'blocklist': 'Activity, blocked releases',
+    'metadataQueue': 'Activity, lookups',
 }
 
 OLD, NEW = 'old', 'new'

@@ -82,6 +82,23 @@ export function day(date: string) {
   return new Date(`${date.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }
 
+/** Like "Dec 28, 9:14 PM". The times are those of the computer that Bookbag runs on */
+export function moment(date: string, now = new Date()) {
+  const time = new Date(date.replace(" ", "T"));
+  if (Number.isNaN(time.getTime())) return date;
+  return time.toLocaleString("en-US", {
+    month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    year: time.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  });
+}
+
+const APPS: Record<string, string> = {
+  SABNZBD: "SABnzbd", NZBGET: "NZBGet", QBITTORRENT: "qBittorrent", UTORRENT: "uTorrent", RTORRENT: "rTorrent",
+  TRANSMISSION: "Transmission", DELUGEWEBUI: "Deluge", DELUGERPC: "Deluge", SYNOLOGY_TOR: "Synology", SYNOLOGY_NZB: "Synology",
+  BLACKHOLE: "Blackhole folder", DIRECT: "Bookbag",
+};
+export const appName = (source: string) => APPS[source] ?? source;
+
 const LANGUAGES = new Intl.DisplayNames("en-US", { type: "language", fallback: "code" });
 
 export function language(code: string) {
