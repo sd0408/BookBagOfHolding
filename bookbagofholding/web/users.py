@@ -47,18 +47,23 @@ def _keep_an_admin(row):
         raise Wrong('This is the only admin. Make someone else an admin first.')
 
 
+def check_name(username, id):
+    """ Raises Wrong if the user with this id can't have this name """
+    if not username:
+        raise Wrong('Enter a user name.')
+    if DBConnection().match('SELECT UserID FROM users WHERE UserName=? COLLATE NOCASE AND UserID != ?', (username, id)):
+        raise Wrong('There is a user with this name already.')
+
+
 def save(id, username, name, email, role):
     """ Changes a user, or adds one without an id. Returns the id """
     username, name, email = username.strip(), ' '.join(name.split()), email.strip()
-    if not username:
-        raise Wrong('Enter a user name.')
+    check_name(username, id)
     if email and not isValidEmail(email):
         raise Wrong('This is not an email address.')
     if role not in ROLE_PERMISSIONS:
         raise Wrong('Choose a role.')
     db = DBConnection()
-    if db.match('SELECT UserID FROM users WHERE UserName=? COLLATE NOCASE AND UserID != ?', (username, id)):
-        raise Wrong('There is a user with this name already.')
     if not id:
         # nobody knows this password, so they need a link
         id = create_user(username, secrets.token_urlsafe(32), email, name, role)
@@ -93,5 +98,6 @@ def password_link(id):
     until = utcnow() + datetime.timedelta(hours=LINK_WORKS)
     DBConnection().action('UPDATE users SET PasswordResetToken=?, PasswordResetExpiry=? WHERE UserID=?',
                           (token, until.strftime('%Y-%m-%d %H:%M:%S'), id))
+    DBConnection().action("DELETE FROM account_questions WHERE UserID=? AND Kind='password'", (id,))
     logger.info('Made a password link for the user %s' % row['UserName'])
     return 'resetPassword?token=' + token

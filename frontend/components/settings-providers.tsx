@@ -36,7 +36,7 @@ function State({ provider }: { provider: Provider }) {
   return <span className="rounded-md bg-soft px-2 py-0.5 text-soft-ink">On</span>;
 }
 
-function Choose({ sites, onChoose, onClose }: { sites: Provider[]; onChoose: (provider: Provider) => void; onClose: () => void }) {
+export function Choose({ sites, onChoose, onClose }: { sites: Provider[]; onChoose: (provider: Provider) => void; onClose: () => void }) {
   const row = "flex min-h-13 w-full flex-col justify-center rounded-xl border border-line px-4 py-2 text-left hover:bg-sunk";
   return (
     <Dialog title="What do you want to add?" onClose={onClose} buttons={<Button onClick={onClose}>Cancel</Button>}>
@@ -52,7 +52,7 @@ function Choose({ sites, onChoose, onClose }: { sites: Provider[]; onChoose: (pr
   );
 }
 
-function EditProvider({ provider, isNew, onClose }: { provider: Provider; isNew: boolean; onClose: () => void }) {
+export function EditProvider({ provider, isNew, onClose }: { provider: Provider; isNew: boolean; onClose: () => void }) {
   const client = useQueryClient();
   const toast = useToast();
   const [values, setValues] = useState({ ...provider, order: String(provider.order), limit: String(provider.limit), key: "" as string | null });

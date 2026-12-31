@@ -62,6 +62,7 @@ def answer(works, message='Message'):
 class TestSetup:
     def test_new_installation_starts_with_setup(self, web):
         assert get_user_count() == 0
+        bookbagofholding.CONFIG['OLD_PAGES'] = 'setup'
         assert 'name="hc_token"' in web.home()
 
     @pytest.mark.parametrize('works, users, text', [

@@ -167,7 +167,7 @@ function Account({ session }: { session: Session }) {
 }
 
 /** The old page keeps its address, so this only has to tell the server what this person wants */
-function OldVersion({ page }: { page: string }) {
+export function OldVersion({ page, className = "text-muted" }: { page: string; className?: string }) {
   const [query, setQuery] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -176,7 +176,7 @@ function OldVersion({ page }: { page: string }) {
     setQuery(params.toString());
   }, [page]);
   return (
-    <a href={`switchPage?${query || `page=${page}&version=old`}`} className="text-muted underline underline-offset-2">
+    <a href={`switchPage?${query || `page=${page}&version=old`}`} className={`${className} underline underline-offset-2`}>
       Use the old version of this page
     </a>
   );

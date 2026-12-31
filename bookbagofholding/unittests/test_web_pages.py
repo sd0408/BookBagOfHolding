@@ -113,7 +113,7 @@ def test_another_website_cannot_switch_a_page(site):
 
 
 def test_wrong_names_are_refused(site):
-    for query in ('name=profile&version=new', 'name=home&version=newer', ''):
+    for query in ('name=book&version=new', 'name=home&version=newer', ''):
         assert site.get('/dataSetPage?' + query, 'admin', **POST)['status'] == 400
     assert site.get('/switchPage?page=//evil.example&version=new', 'admin')['status'] == 404
 

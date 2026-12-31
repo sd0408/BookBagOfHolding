@@ -22,7 +22,7 @@ docker run -d --name "$name" -e PUID=$id -e PGID=$id "$image" > /dev/null
 ready=""
 echo "Waiting for the web interface"
 for _ in $(seq 60); do
-  docker exec "$name" curl -sfL http://localhost:5299/home 2> /dev/null | grep -q "Initial Setup" && ready=1 && break
+  docker exec "$name" curl -sfL http://localhost:5299/home 2> /dev/null | grep -q "First setup" && ready=1 && break
   sleep 2
 done
 [ -n "$ready" ] || fail "the setup page did not appear"

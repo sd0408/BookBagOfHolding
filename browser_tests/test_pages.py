@@ -36,7 +36,8 @@ PAGES = ['home', 'authors', 'activeDownloads', 'config', 'metadataQueue', 'bookM
          'libraryCleanup', 'bulkAddAuthors', 'profile', 'searchForAuthor', 'userAdmin']
 HAVE_NEW_VERSION = ['home', 'search', 'searchForAuthor', 'books', 'authors', 'authorPage', 'editAuthor', 'bulkAddAuthors', 'manage',
                     'interactiveSearch', 'activeDownloads', 'history', 'blocklist', 'metadataQueue',
-                    'bookMatches', 'unmatchedFiles', 'libraryUpdate', 'libraryCleanup', 'config', 'userAdmin', 'logs']
+                    'bookMatches', 'unmatchedFiles', 'libraryUpdate', 'libraryCleanup', 'config', 'userAdmin', 'logs',
+                    'profile', 'signIn', 'forgotPassword', 'resetPassword', 'setup']
 
 # How many rows each table has in total
 TABLES = {'books': BOOKS, 'audio': BOOKS, 'manage': WANTED, 'authorPage?AuthorID=author1': BOOKS_PER_AUTHOR,
@@ -106,6 +107,7 @@ def test_password_reset_link(server, page, context):
     assert link.startswith(server + 'resetPassword?token=')
 
     visitor = context.browser.new_context()
+    visitor.add_cookies([{'name': 'bookbag_pages', 'value': '.'.join(name + '-old' for name in HAVE_NEW_VERSION), 'url': server}])
     try:
         page = visitor.new_page()
         page.goto(server + 'forgotPassword')

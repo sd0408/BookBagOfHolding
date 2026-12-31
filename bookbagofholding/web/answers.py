@@ -4,7 +4,7 @@
 
 
 """
-What the handlers in web/data.py and web/book_data.py have in common.
+What the handlers for the new pages have in common.
 """
 
 import functools
@@ -13,6 +13,7 @@ import cherrypy
 
 from bookbagofholding.web import pages
 from bookbagofholding.web.auth import PERM_ADMIN
+from bookbagofholding.web.settings import Wrong
 
 
 def changes(handler):
@@ -23,6 +24,17 @@ def changes(handler):
             return refuse(405, 'This needs a POST request from a page of Bookbag.')
         return handler(self, *args, **kwargs)
     return check
+
+
+def answers(handler):
+    """ For everything that someone can fill in wrong """
+    @functools.wraps(handler)
+    def answer(self, *args, **kwargs):
+        try:
+            return handler(self, *args, **kwargs)
+        except Wrong as problem:
+            return refuse(400, str(problem))
+    return answer
 
 
 def refuse(status, message):

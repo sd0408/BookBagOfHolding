@@ -69,6 +69,7 @@ class TestWebInterfaceIndex:
         """home() should serve index.html template with Dashboard title."""
         from bookbagofholding.webServe import WebInterface
 
+        api_config['OLD_PAGES'] = 'home, setup, signIn, profile'
         mock_request.cookie = {}
         mock_serve.return_value = '<html>test</html>'
         bookbagofholding.IGNORED_AUTHORS = 0
@@ -88,6 +89,7 @@ class TestWebInterfaceIndex:
         """home() should always show Dashboard regardless of IGNORED_AUTHORS flag."""
         from bookbagofholding.webServe import WebInterface
 
+        api_config['OLD_PAGES'] = 'home, setup, signIn, profile'
         mock_request.cookie = {}
         mock_serve.return_value = '<html>test</html>'
         bookbagofholding.IGNORED_AUTHORS = 1
@@ -191,7 +193,7 @@ class TestWebInterfaceLogin:
         import cherrypy
         with pytest.raises(cherrypy.HTTPRedirect) as exc_info:
             wi.user_login(username='testuser', password='testpass')
-        assert exc_info.value.urls[0] == '/'
+        assert exc_info.value.urls[0] == 'home'
         assert bookbagofholding.SHOWLOGOUT == 1
 
         bookbagofholding.USER_BLOCKLIST = []
@@ -996,6 +998,7 @@ class TestWebInterfaceProfile:
         from bookbagofholding.database import DBConnection
         from datetime import datetime, timedelta
 
+        api_config['OLD_PAGES'] = 'home, setup, signIn, profile'
         bookbagofholding.CONFIG['AUTH_METHOD'] = 'Forms'
 
         # Create user and session in database
@@ -1031,6 +1034,7 @@ class TestWebInterfaceProfile:
         from bookbagofholding.webServe import WebInterface
         import cherrypy
 
+        api_config['OLD_PAGES'] = 'home, setup, signIn, profile'
         bookbagofholding.CONFIG['AUTH_METHOD'] = 'Forms'
 
         mock_request.cookie = {}
@@ -1041,7 +1045,7 @@ class TestWebInterfaceProfile:
         # Should raise HTTPRedirect to login
         with pytest.raises(cherrypy.HTTPRedirect) as exc_info:
             wi.profile()
-        assert 'login' in exc_info.value.urls[0]
+        assert exc_info.value.urls[0] == 'home'
 
 
 # ============================================================================

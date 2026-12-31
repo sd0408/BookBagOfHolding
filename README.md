@@ -196,8 +196,9 @@ sudo dnf install file-libs unrar
 
 ## Configuration
 
-On first run, BookBagOfHolding creates a `config.ini` file in your data directory. The first page you see asks for
-an admin account and a [Hardcover token](#hardcover-required). You can configure settings through the web interface at **Settings** or by editing the file directly.
+On first run, BookBagOfHolding creates a `config.ini` file in your data directory. The first page you see helps you
+in five steps: an admin account, a [Hardcover token](#hardcover-required), the folders of your library, a download app with a
+search provider, and your first authors. You can do the downloads later. You can also configure settings through the web interface at **Settings** or by editing the file directly.
 
 ### Basic Settings
 
@@ -387,11 +388,8 @@ The web interface provides full control over BookBagOfHolding:
 
 #### New and Old Pages
 
-The web interface is being rebuilt, a few pages at a time. A page changes to its new version for everyone when you
-install the release that has it. So far those are **Home**, **Books**, **Authors**,
-**Wanted**, **Search**, **Activity**, **Metadata queue**, **Review**, **Maintenance**, **Reading list** and
-**Settings** with **Users** and **Logs**, and the pages of a single book, author and series. The sign-in page and your profile
-are still old.
+The web interface was rebuilt, and everyone sees the new pages. The old ones stay for a while, in case something is
+missing or does not work for you.
 
 - To see the old version of a page, use the link at the bottom of it. This only changes that page, in that browser.
   The old page has a link back to the new one.
@@ -569,6 +567,18 @@ limits what it can do:
 | **Friend** | Also search, add books and authors, and change the status of books. Friends can't delete anything |
 | **Manager** | Everything except the settings, the logs, user accounts and library updates |
 | **Admin** | Everything |
+
+**Signing in.** With **Stay signed in**, a browser stays signed in for 30 days. Without it, that ends when you close the
+browser, or after a day. After 5 wrong passwords in an hour, Bookbag stops listening to that address for a while.
+
+**Getting an account.** Someone can choose **Ask for an account** on the sign-in page. Admins see the question on Home and on
+**Users**, where they add the person and get a link to send. Someone who forgot their password asks for a link the same way.
+Bookbag keeps up to 20 questions, and doesn't send emails. To hide **Ask for an account**, turn off **People can ask for an account**
+in **Settings → Sign-in and access**.
+
+**Your profile** is in the menu under the first letter of your name. There you change your name, email, password and the
+eBook type that you usually download, make an API key, copy the addresses for e-reader apps and feed readers, and sign out in
+other browsers.
 
 RSS readers can't sign in, so add `&user=` and your user ID to the address of the feed (`/rssFeed?type=eBook`).
 
@@ -901,8 +911,9 @@ chown -R $USER:$USER /path/to/books
   stop and start the same container once
 
 **Forgotten password**
-- An admin can select you on the **Users** page and make a reset link, which works for 1 hour. Only admins can make one,
-  and Bookbag doesn't send it, so the admin has to give it to you
+- Choose **Forgot your password?** on the sign-in page, and enter your user name and email. If they match, an admin sees your
+  question on the **Users** page, and can make a link that works once, in the next 24 hours. Bookbag doesn't send it, so the
+  admin has to give it to you
 - If you are the only admin, set a new password on the computer that runs Bookbag. It can stay running:
 
   ```bash
