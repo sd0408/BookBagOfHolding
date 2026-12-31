@@ -339,7 +339,7 @@ def test_add_authors(server, new_page):
 
     page.goto(server + 'bulkAddAuthors?tab=list')
     page.get_by_label('Author names, one on each line').fill('Author Number0\nGene Wolfe\n')
-    page.get_by_text('Only add the authors').click()
+    assert page.get_by_label('Only add the authors').is_checked()
     page.get_by_role('button', name='Add 2 authors').click()
     page.get_by_text('Already there').wait_for()
     stop = page.get_by_role('button', name='Stop')
