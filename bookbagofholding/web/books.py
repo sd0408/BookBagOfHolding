@@ -17,7 +17,7 @@ from shutil import rmtree
 from urllib.parse import unquote_plus
 
 import bookbagofholding
-from bookbagofholding import logger
+from bookbagofholding import bookrequests, logger
 from bookbagofholding.cache import fetchURL
 from bookbagofholding.calibre import calibredb
 from bookbagofholding.common import JOB_ID_SEARCH_BOOK
@@ -27,6 +27,7 @@ from bookbagofholding.importer import update_totals
 from bookbagofholding.manualbook import searchItem
 from bookbagofholding.metadata.languages import same_language
 from bookbagofholding.metadata.library import update_series_totals
+from bookbagofholding.postprocess import delete_task
 from bookbagofholding.resultlist import clean_name, clean_release, content_problem, release_score
 from bookbagofholding.searchbook import SEARCHING, have_providers, search_now
 from bookbagofholding.web.answers import perms_of
@@ -51,6 +52,7 @@ STATE_OF = {'Open': 'have', 'Have': 'have', 'Wanted': 'wanted', 'Snatched': 'dow
 
 PAGE = 60  # how many rows a list gets at once
 GENRES = 80
+SUGGESTED_BOOKS, SUGGESTED_AUTHORS = 8, 4
 COVERS = {'cover': ('_cover', 'From the folder of the book'), 'librarything': ('_lt', 'LibraryThing'),
           'whatwork': ('_ww', 'LibraryThing, any edition'), 'openlibrary': ('_ol', 'Open Library'),
           'googleisbn': ('_gi', 'Google Books'), 'googleimage': ('_gb', 'Google Images')}
@@ -88,6 +90,10 @@ def cover_link(image):
         except OSError:
             return ''
     return image
+
+
+def portrait(image):
+    return '' if 'nophoto' in (image or 'nophoto') else cover_link(image)
 
 
 def year(date):
@@ -129,6 +135,28 @@ def _words(q):
                      "ifnull(SeriesDisplay, '') || ' ' || ifnull(BookIsbn, '')) LIKE ? ESCAPE '\\'")
         args.append(_like(word))
     return where, args
+
+
+def find_in_library(user, q):
+    """ The books and authors that match best with what someone types in the search box """
+    kinds = kinds_for(user)
+    myDB = connect()
+    source, args = _filters(kinds, user, q=q)
+    have = ' OR '.join("ifnull(books.%s, '') IN ('Open', 'Have')" % kind.status for kind in kinds)
+    start = _like(q)[1:]
+    rows = myDB.select('SELECT ' + COLUMNS % _added(kinds) + source + " ORDER BY ifnull(BookName, '') LIKE ? ESCAPE '\\' "
+                       'DESC, (%s) DESC, title_key(BookName), BookID LIMIT %s' % (have, SUGGESTED_BOOKS), args + [start])
+    names = q.split()[:10]
+    people = myDB.select(
+        "SELECT AuthorID, AuthorName, AuthorImg, UnignoredBooks FROM authors WHERE Status != 'Ignored' AND %s "
+        "ORDER BY AuthorName LIKE ? ESCAPE '\\' DESC, HaveBooks DESC, AuthorName LIMIT %s"
+        % (' AND '.join(["AuthorName LIKE ? ESCAPE '\\'"] * len(names)), SUGGESTED_AUTHORS),
+        [_like(name) for name in names] + [start])
+    return {'books': [_summary(row, kinds) for row in rows],
+            'total': myDB.match('SELECT count(*) AS n' + source, args)['n'],
+            'authors': [{'id': row['AuthorID'], 'name': row['AuthorName'], 'image': portrait(row['AuthorImg']),
+                         'books': row['UnignoredBooks'] or 0}
+                        for row in people]}
 
 
 def _view_filter(view, kinds):
@@ -214,13 +242,17 @@ def _order(sort, direction, kinds):
     return ' ORDER BY %s%s %s%s, BookID LIMIT %s OFFSET ?' % (first, column, way, second, PAGE)
 
 
+def states(row, kinds):
+    return {kind.name: STATE_OF.get(row[kind.status], 'skipped') for kind in kinds}
+
+
 def _summary(row, kinds):
     return {'id': row['BookID'], 'title': title_of(row), 'subtitle': row['BookSub'] or '' if (row['BookName'] or '').strip() else '',
             'author': row['AuthorName'], 'authorId': row['AuthorID'], 'cover': cover_link(row['BookImg']),
             'released': year(row['BookDate']), 'rating': check_int(row['BookRate'], 0),
             'pages': check_int(row['BookPages'], 0), 'language': row['BookLang'] or '',
             'genre': row['BookGenre'] or '', 'series': row['SeriesDisplay'] or '', 'added': row['Added'][:10],
-            'states': {kind.name: STATE_OF.get(row[kind.status], 'skipped') for kind in kinds}}
+            'states': states(row, kinds)}
 
 
 COLUMNS = ('BookID, BookName, BookSub, books.AuthorID, AuthorName, BookImg, BookDate, BookRate, BookPages, BookLang, '
@@ -367,6 +399,9 @@ def set_state(user, bookids, kinds, state):
     myDB = DBConnection()
     changed, authors = 0, set()
     status = {'wanted': 'Wanted', 'skipped': 'Skipped', 'have': 'Have'}[state]
+    if state == 'wanted':
+        for kind in kinds:
+            bookrequests.remember(user['UserID'], bookids, kind.library)
     for row in _rows(bookids):
         for kind in kinds:
             old = STATE_OF.get(row[kind.status], 'skipped')
@@ -381,6 +416,17 @@ def set_state(user, bookids, kinds, state):
     for author in authors:
         update_totals(author)
     return changed
+
+
+def cancel_downloads(row, kind):
+    """ Stops the downloads of a book, so that set_state can change it """
+    myDB = DBConnection()
+    for download in myDB.select("SELECT rowid AS id, NZBtitle, Source, DownloadID FROM wanted WHERE BookID=? AND AuxInfo=? "
+                                "AND Status='Snatched'", (row['BookID'], kind.library)):
+        if download['Source'] and download['DownloadID']:
+            delete_task(download['Source'], download['DownloadID'], True)
+        myDB.action('DELETE FROM wanted WHERE rowid=?', (download['id'],))
+        logger.info('Cancelled the download of %s' % download['NZBtitle'])
 
 
 def get_books(user, bookids, kinds, search):

@@ -13,7 +13,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import AUTHORS, BOOKS_PER_AUTHOR, ROOT
+from conftest import AUTHORS, BOOKS_PER_AUTHOR, PASSWORD, ROOT
 
 pytestmark = pytest.mark.skipif(not os.path.exists(os.path.join(ROOT, 'data', 'frontend', 'home.html')),
                                 reason='run "npm ci && npm run build" in frontend/ first')
@@ -229,8 +229,8 @@ def test_edit_and_remove_a_book(server, new_page):
 
 AUTHOR_PAGES = {'authors': 'Authors', 'authors?show=portraits&view=all': 'Authors',
                 'authorPage?AuthorID=author1': 'Author Number1', 'authorPage?AuthorID=author1&view=series': 'Author Number1',
-                'editAuthor?authorid=author1': 'Edit author details', 'bulkAddAuthors': 'Add authors',
-                'bulkAddAuthors?tab=list': 'Add authors', 'bulkAddAuthors?tab=csv': 'Add authors'}
+                'editAuthor?authorid=author1': 'Edit author details', 'bulkAddAuthors': 'Add books and authors',
+                'bulkAddAuthors?tab=list': 'Add books and authors', 'bulkAddAuthors?tab=csv': 'Add books and authors'}
 
 
 @pytest.mark.parametrize('size', SIZES)
@@ -355,4 +355,133 @@ def test_edit_and_remove_an_author(server, new_page):
     page.wait_for_url(server + 'authors')
     expect(page.get_by_text('Author Number1').first).to_be_visible()
     expect(page.get_by_text('Someone Else')).to_have_count(0)
+    assert page.problems == []
+
+
+# SEARCH AND REQUESTS ##############################################
+
+SEARCH_PAGES = {'searchForAuthor': 'Add books and authors', 'search?name=Story 1': 'Search', 'bookRequests': 'Requests',
+                'readingList': 'Reading list'}
+FOUND = [{'id': 'hc:1', 'known': False, 'title': 'Sabriel', 'subtitle': '', 'author': 'Garth Nix', 'authorId': '',
+          'released': '1995', 'cover': '', 'states': {}},
+         {'id': 'book1-1', 'known': True, 'title': 'Story 1 of 1', 'subtitle': '', 'author': 'Author Number1',
+          'authorId': 'author1', 'released': '2020', 'cover': '', 'states': {'ebook': 'have', 'audiobook': 'skipped'}}]
+
+
+@pytest.fixture
+def sources(context):
+    """ The tests can't reach the book sources, so this is what they find """
+    address = re.compile('/dataFindBooks')
+    context.route(address, lambda route: route.fulfill(json={'books': FOUND}))
+    yield
+    context.unroute(address)
+
+
+@pytest.fixture(scope='module')
+def friend(server, context):
+    """ A browser where a friend is signed in """
+    answer = context.request.post(server + 'admin_users', form={
+        'user': '', 'username': 'jane', 'fullname': 'Jane', 'email': 'jane@example.com', 'role': 'friend',
+        'password': PASSWORD, 'password2': PASSWORD})
+    assert answer.ok
+    other = context.browser.new_context()
+    other.set_default_timeout(10000)
+    other.route(lambda url: not url.startswith(server), lambda route: route.abort())
+    other.route(re.compile('/dataFindBooks'), lambda route: route.fulfill(json={'books': FOUND}))
+    page = other.new_page()
+    page.goto(server + 'home')
+    page.fill('#username', 'jane')
+    page.fill('#password', PASSWORD)
+    page.click('button[type=submit]')
+    page.get_by_role('heading', name='What would you like to read?').wait_for()
+    page.problems = []
+    page.on('pageerror', lambda e: page.problems.append(str(e)))
+    page.on('console', lambda m: page.problems.append(m.text) if m.type == 'error' else None)
+    yield page
+    other.close()
+
+
+@pytest.mark.parametrize('size', SIZES)
+@pytest.mark.parametrize('name', SEARCH_PAGES)
+def test_search_pages(server, new_page, sources, name, size):
+    page = new_page
+    page.set_viewport_size(dict(zip(('width', 'height'), SIZES[size])))
+    page.goto(server + name)
+    expect(page.locator('h1')).to_have_text(SEARCH_PAGES[name])
+    page.wait_for_load_state('networkidle')
+    too_wide = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+    assert too_wide <= 0, 'the page scrolls sideways'
+    assert page.problems == []
+
+
+def test_search_box(server, new_page, sources):
+    page = new_page
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.goto(server + 'home')
+    box = page.get_by_role('searchbox', name='Find a book or an author')
+    box.fill('number2')
+    found = page.get_by_role('region', name='Found')
+    found.get_by_text(re.compile(r'Author, \d+ books?')).wait_for()
+    box.press('ArrowDown')
+    expect(found.get_by_role('link', name=re.compile('^Author Number2'))).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(found).to_have_count(0)
+    box.fill('sabriel')
+    page.get_by_text('Nothing in the library matches.').wait_for()
+    box.press('Enter')
+    page.wait_for_url(server + 'search?name=sabriel')
+    page.get_by_role('button', name='Get Sabriel').click()
+    page.get_by_role('dialog').get_by_text('Let me choose the release').wait_for()
+    page.get_by_role('dialog').get_by_role('button', name='Cancel').click()
+    page.get_by_role('button', name='Follow Garth Nix').click()
+    page.get_by_role('dialog', name='Add Garth Nix').wait_for()
+    assert page.problems == []
+
+
+def test_nothing_found(server, new_page, context):
+    page = new_page
+    page.route(re.compile('/dataFindBooks'), lambda route: route.fulfill(json={'books': []}))
+    page.goto(server + 'search?name=xyz')
+    page.get_by_text('No book source knows “xyz”').wait_for()
+    page.get_by_role('button', name=re.compile('^Search Google Books$')).click()
+    page.wait_for_url(re.compile('source=google'))
+    assert page.problems == []
+
+
+def test_a_friend_asks_for_books(server, friend, new_page):
+    """ One that is in the library and one that isn't, and the admin stops the last one """
+    page = friend
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.goto(server + 'search?name=sabriel')
+    page.get_by_role('button', name='Request Sabriel').click()
+    page.get_by_role('dialog').get_by_role('button', name='Request', exact=True).click()
+    page.get_by_text(re.compile('Sabriel is not there yet')).wait_for(timeout=30000)
+    page.get_by_role('link', name='My requests').first.click()
+    page.wait_for_url(server + 'bookRequests')
+    row = page.locator('li', has_text='Sabriel')
+    row.get_by_text(re.compile('Being looked up|Not found at')).wait_for()
+
+    admin = new_page
+    admin.set_viewport_size({'width': 1360, 'height': 900})
+    admin.goto(server + 'bookRequests')
+    admin.locator('li', has_text='Sabriel').get_by_text('asked by jane').wait_for()
+    admin.get_by_role('button', name='Stop Sabriel').click()
+    admin.locator('li', has_text='Sabriel').get_by_text('Stopped', exact=True).wait_for()
+    page.reload()
+    row.get_by_text('Stopped', exact=True).wait_for()
+    page.goto(server + 'home')
+    page.get_by_role('heading', name='My requests').wait_for()
+    assert page.problems == [] and admin.problems == []
+
+
+def test_reading_list(server, friend):
+    page = friend
+    page.goto(server + 'book?BookID=book1-1')
+    page.get_by_role('button', name='Add to reading list').click()
+    page.get_by_role('button', name='On your reading list').wait_for()
+    page.goto(server + 'readingList')
+    page.get_by_role('button', name='Mark as read: Story 1 of 1').click()
+    page.get_by_text('Your reading list is empty.').wait_for()
+    page.get_by_role('button', name=re.compile('^Read ?1$')).click()
+    page.get_by_role('button', name='Read again: Story 1 of 1').wait_for()
     assert page.problems == []

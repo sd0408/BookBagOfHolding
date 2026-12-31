@@ -26,7 +26,7 @@ export const COLUMNS = {
 } as const;
 export type Column = keyof typeof COLUMNS;
 /** The kinds of a book that someone could still get */
-export const missing = (book: Book) =>
+export const missing = (book: Pick<Book, "states">) =>
   KIND_NAMES.filter((kind) => book.states[kind] === "skipped" || book.states[kind] === "ignored");
 export const subject = (book: Book): Subject => ({ id: book.id, title: book.title, kinds: KIND_NAMES.filter((k) => book.states[k]) });
 
@@ -136,7 +136,7 @@ export function Table({ books, columns, sorting, selected, select, current, ...r
 }
 
 /** The state of each kind in small letters, for a phone and for covers */
-function States({ book }: { book: Book }) {
+export function States({ book }: { book: Pick<Book, "states"> }) {
   return (
     <span className="flex flex-wrap gap-x-3 text-[13px]">
       {KIND_NAMES.map((kind) => {

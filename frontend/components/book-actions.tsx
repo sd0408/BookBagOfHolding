@@ -7,7 +7,8 @@ import { Icon } from "@/components/icon";
 import { useToast } from "@/components/toast";
 import { Button, Choice } from "@/components/ui";
 import { change, type KindName, type State } from "@/lib/api";
-import { KINDS, KIND_NAMES, plural, releasesLink, STATES } from "@/lib/books";
+import { KINDS, KIND_NAMES, plural, releasesLink, rights, STATES } from "@/lib/books";
+import { useSession } from "@/lib/session";
 
 const LOOKS: Record<State, string> = {
   have: "bg-soft text-soft-ink",
@@ -33,7 +34,7 @@ export type Action = "get" | "skip" | "own" | "remove";
 export function useRefreshBooks() {
   const client = useQueryClient();
   return () => {
-    for (const key of ["books", "book", "bookChoices", "wanted", "authors", "author", "authorSeries", "series", "session"]) client.invalidateQueries({ queryKey: [key] });
+    for (const key of ["books", "book", "bookChoices", "wanted", "authors", "author", "authorSeries", "series", "session", "requests", "search", "findBooks"]) client.invalidateQueries({ queryKey: [key] });
   };
 }
 
@@ -43,6 +44,8 @@ type Got = { count: number; searching: boolean; providers: boolean };
 export function useGetBooks() {
   const toast = useToast();
   const refresh = useRefreshBooks();
+  const { friend } = rights(useSession().data);
+  const requests = friend ? { href: "bookRequests", label: "My requests" } : undefined;
   return useMutation({
     mutationFn: ({ books, kinds, search }: { books: Subject[]; kinds: KindName[]; search: boolean }) =>
       change<Got>("dataGetBooks", {
@@ -57,19 +60,23 @@ export function useGetBooks() {
       if (got.searching)
         return toast({
           text: `Searching for ${what}.`,
-          link: books.length === 1 && kinds.length === 1
+          link: requests ?? (books.length === 1 && kinds.length === 1
             ? { href: releasesLink(books[0].id, kinds[0]), label: "Choose a release" }
-            : undefined,
+            : undefined),
         });
       toast({
         text: search && !got.providers
           ? `${what} is on the Wanted list. No search provider is switched on, so nothing can look for it yet.`
-          : `Added ${what} to Wanted.`,
+          : friend ? `You asked for ${what}.` : `Added ${what} to Wanted.`,
+        link: requests,
       });
     },
     onError: (error) => toast({ text: error.message, bad: true }),
   });
 }
+
+/** What happens after a friend asks for a book */
+export const ASKED = "Bookbag starts looking at once. You can follow it under My requests.";
 
 const TEXTS: Record<Action, { title: string; button: string; done: string }> = {
   get: { title: "Get", button: "Get", done: "" },
@@ -139,7 +146,8 @@ export function ActionDialog({ action, books, verb = "Get", onClose, onDone }: D
           ))}
         </fieldset>
       )}
-      {action === "get" && (
+      {action === "get" && verb === "Request" && <p className="text-muted">{ASKED}</p>}
+      {action === "get" && verb !== "Request" && (
         <div className="flex flex-col gap-2">
           <Choice name="how" title="Search and download now" text="Bookbag takes the best release that passes the filters."
             checked={search} onChange={() => setSearch(true)} />

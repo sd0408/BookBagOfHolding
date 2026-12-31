@@ -14,7 +14,7 @@ import threading
 import traceback
 
 import bookbagofholding
-from bookbagofholding import logger, database, metadata_jobs
+from bookbagofholding import bookrequests, logger, database, metadata_jobs
 from bookbagofholding.images import getAuthorImage
 from bookbagofholding.cache import cache_img
 from bookbagofholding.formatter import today, formatAuthorName, makeUnicode
@@ -269,6 +269,7 @@ def author_job(params):
             authorid, refresh, bookstatus, audiostatus   see load_author
             audio_wanted      then mark their audiobooks as Wanted
             ebook_wanted      then mark their eBooks as Wanted
+            asked_by          UserID of the friend who asked for those
             remove_if_empty   delete the author if there are no books
             scan ...          see scan_param
     """
@@ -285,7 +286,7 @@ def author_job(params):
     libraries = [library for library, param in WANTED_PARAMS.items() if params.get(param)]
     if libraries:
         from bookbagofholding.bulkadd import author_loaded
-        author_loaded(authorid, libraries)
+        author_loaded(authorid, libraries, params.get('asked_by', ''))
     run_scans(params)
 
 
@@ -356,6 +357,9 @@ def import_book(bookid, ebook=None, audio=None, wait=False, title='', priority=m
     return metadata_jobs.get_job(jobid)
 
 
+KINDS = {'ebook': 'eBook', 'audio': 'AudioBook'}
+
+
 def book_job(params):
     """ Metadata job to add a book. Params are:
             bookid
@@ -363,10 +367,18 @@ def book_job(params):
             wishlist       name of the wishlist it's on
             search         then search for a download, if IMP_AUTOSEARCH is on
             search_now     then search for what is Wanted, whatever the settings are
+            asked_by       UserID of a friend who asked for it, and can take that back while it waits
             scan ...       see scan_param
     """
     myDB = database.DBConnection()
     bookid = params['bookid']
+    asked = {name: bookrequests.still_asked(bookid, library) for name, library in KINDS.items()}
+    if params.get('asked_by'):
+        if not any(asked.values()):
+            return
+        params = {**params, 'ebook': 'Skipped', 'audio': 'Skipped'}
+    # several people can ask for the same book while it waits here, and each for another kind
+    params = {**params, **{name: 'Wanted' for name in asked if asked[name]}}
     book = myDB.match('SELECT * FROM books WHERE BookID=?', (bookid,))
     existing = bool(book)
     if not book:
@@ -378,6 +390,7 @@ def book_job(params):
             if answer.error:
                 raise metadata_jobs.SourceError(answer.error, answer.state)
             raise metadata_jobs.NotFound('This book was not found.')
+    bookrequests.saved_as(params['bookid'], bookid)
     if existing:
         # we had it from another source, or it arrived while we were waiting with the author's other books
         for column, status in [('Status', params.get('ebook')), ('AudioStatus', params.get('audio'))]:

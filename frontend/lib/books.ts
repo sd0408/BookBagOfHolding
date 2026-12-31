@@ -1,6 +1,6 @@
 import type { KindName, LastSearch, Session, State } from "@/lib/api";
 import type { IconName } from "@/components/icon";
-import { can } from "@/lib/menu";
+import { can, isFriend } from "@/lib/menu";
 
 export const number = (n: number) => n.toLocaleString("en-US");
 export const plural = (n: number, one: string, many = `${one}s`) => `${number(n)} ${n === 1 ? one : many}`;
@@ -41,7 +41,8 @@ export function rights(session?: Session) {
     /** Start work in the background, and decide which authors we follow */
     run: may("force"),
     /** Friends ask for a book, and the people who look after the library get one */
-    verb: may("manage_books") ? "Get" : "Request",
+    friend: !!session && isFriend(session),
+    verb: !session || isFriend(session) ? "Request" : "Get",
   };
 }
 

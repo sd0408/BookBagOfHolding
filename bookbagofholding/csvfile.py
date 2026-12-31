@@ -16,7 +16,7 @@ import traceback
 
 import bookbagofholding
 from csv import writer, reader, QUOTE_MINIMAL
-from bookbagofholding import database, logger, metadata_jobs
+from bookbagofholding import bookrequests, database, logger, metadata_jobs
 from bookbagofholding.common import csv_file, safe_move
 from bookbagofholding.formatter import plural, is_valid_isbn, now, unaccented, formatAuthorName, \
     makeUnicode, split_title, makeBytestr
@@ -254,9 +254,9 @@ def find_match(title, authorname):
     return False, result, ''
 
 
-def queue_csv_item(title, authorname, library):
+def queue_csv_item(title, authorname, library, asked_by=''):
     metadata_jobs.enqueue('csv', '%s:%s:%s' % (library, authorname, title), '%s by %s' % (title, authorname),
-                          {'title': title, 'author': authorname, 'library': library}, metadata_jobs.PRIORITY_BULK)
+                          {'title': title, 'author': authorname, 'library': library, 'asked_by': asked_by}, metadata_jobs.PRIORITY_BULK)
 
 
 def csv_job(params):
@@ -265,11 +265,13 @@ def csv_job(params):
     status, column = ('ebook', 'Status') if library == 'eBook' else ('audio', 'AudioStatus')
     bookmatch = finditem({'Title': title}, authorname, library=library)
     if bookmatch:  # it was one of the author's books, which have loaded since
+        bookrequests.remember(params.get('asked_by'), [bookmatch['BookID']], library)
         if bookmatch[column] not in ['Open', 'Wanted', 'Have']:
             database.DBConnection().upsert("books", {column: "Wanted"}, {"BookID": bookmatch['BookID']})
         return
     matched, result, error = find_match(title, authorname)
     if matched:
+        bookrequests.remember(params.get('asked_by'), [result['bookid']], library, result['bookname'])
         import_book(result['bookid'], title=result['bookname'], **{status: "Wanted"})
     elif error:
         raise metadata_jobs.SourceError(error)

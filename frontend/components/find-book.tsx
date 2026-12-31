@@ -2,13 +2,14 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { KindBoxes, SearchNow, useRefreshAuthors } from "@/components/author-actions";
+import { KindBoxes, useRefreshAuthors } from "@/components/author-actions";
+import { ASKED, useRefreshBooks } from "@/components/book-actions";
 import { Cover } from "@/components/cover";
 import { Dialog } from "@/components/dialog";
 import { useToast } from "@/components/toast";
-import { Button, FIELD, LinkButton, LoadingBar } from "@/components/ui";
+import { Button, Choice, FIELD, LinkButton, LoadingBar } from "@/components/ui";
 import { change, read, type FoundBook, type KindName, type Sources } from "@/lib/api";
-import { bookLink, KIND_NAMES } from "@/lib/books";
+import { bookLink, KIND_NAMES, releasesLink } from "@/lib/books";
 
 export const useSources = () =>
   useQuery({ queryKey: ["sources"], queryFn: () => read<Sources>("dataSources"), staleTime: Infinity });
@@ -30,16 +31,71 @@ export function SourceChoice({ value, onChange }: { value: string; onChange: (so
   );
 }
 
+/** Gets a book that is not in the library yet */
+export function GetNewBook({ book, kinds: offered, verb, onBack, onClose }: {
+  book: FoundBook;
+  kinds: KindName[];
+  verb: string;
+  onBack?: () => void;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const refreshAuthors = useRefreshAuthors();
+  const refreshBooks = useRefreshBooks();
+  const friend = verb === "Request";
+  const [kinds, setKinds] = useState<KindName[]>(KIND_NAMES.filter((kind) => offered.includes(kind)).slice(0, 1));
+  const [how, setHow] = useState<"now" | "choose" | "wanted">("now");
+  const [follow, setFollow] = useState(false);
+  const add = useMutation({
+    mutationFn: () => change<{ id: string; message: string }>("dataAddBook", {
+      BookID: book.id, title: book.title, kinds: kinds.join(","), search: how === "now" ? "1" : "", follow: follow ? book.author : "",
+    }),
+    onSuccess: ({ id, message }) => {
+      if (id && how === "choose") return window.location.assign(releasesLink(id, kinds[0]));
+      refreshAuthors();
+      refreshBooks();
+      onClose();
+      const requests = { href: "bookRequests", label: "My requests" };
+      if (id) toast({ text: friend ? `You asked for ${book.title}.` : `Added ${book.title}.`, link: friend ? requests : { href: bookLink(id), label: "Open" } });
+      else toast({ text: `${book.title} is not there yet. ${message}`, link: friend ? requests : undefined });
+    },
+  });
+  return (
+    <Dialog title={`${verb} ${book.title}`} onClose={onClose} buttons={
+      <>
+        <Button onClick={onBack ?? onClose}>{onBack ? "Back" : "Cancel"}</Button>
+        <Button kind="primary" disabled={!kinds.length || add.isPending} onClick={() => add.mutate()}>{add.isPending ? "Adding" : verb}</Button>
+      </>
+    }>
+      <p className="-mt-2 text-muted">by {book.author}</p>
+      <KindBoxes offered={KIND_NAMES.filter((kind) => offered.includes(kind))} kinds={kinds} onChange={(next) => { setKinds(next); if (next.length > 1 && how === "choose") setHow("now"); }} />
+      {friend ? <p className="text-muted">{ASKED}</p> : (
+        <div className="flex flex-col gap-2">
+          <Choice name="how" title="Search and download now" text="Bookbag takes the best release that passes the filters." checked={how === "now"} onChange={() => setHow("now")} />
+          {kinds.length === 1 && <Choice name="how" title="Let me choose the release" text="See every release that the providers have." checked={how === "choose"} onChange={() => setHow("choose")} />}
+          <Choice name="how" title="Add to Wanted" text="The next scheduled search looks for it." checked={how === "wanted"} onChange={() => setHow("wanted")} />
+        </div>
+      )}
+      {!book.authorId && (
+        <label className="flex gap-2.5 border-t border-line pt-4">
+          <input type="checkbox" className="mt-0.5 size-4.5 flex-none" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
+          <span>
+            <span className="block font-semibold">Also follow {book.author}</span>
+            <span className="text-sm text-muted">Bookbag then gets their new books of the same kind. Without this, it only adds this book.</span>
+          </span>
+        </label>
+      )}
+      {add.error && <p role="alert" className="rounded-lg bg-bad px-3 py-2 text-bad-ink">{add.error.message}</p>}
+    </Dialog>
+  );
+}
+
 /** Finds a book by an author that is not in their list yet */
 export function FindBook({ author, kinds: offered, verb, onClose }: { author: string; kinds: KindName[]; verb: string; onClose: () => void }) {
-  const toast = useToast();
-  const refresh = useRefreshAuthors();
   const [title, setTitle] = useState("");
   const [source, setSource] = useState("");
   const [asked, setAsked] = useState<{ title: string; source: string } | null>(null);
   const [chosen, choose] = useState<FoundBook | null>(null);
-  const [kinds, setKinds] = useState<KindName[]>(offered.slice(0, 1));
-  const [search, setSearch] = useState(true);
   const found = useQuery({
     queryKey: ["findBooks", author, asked],
     queryFn: () => read<{ books: FoundBook[] }>(`dataFindBooks?${new URLSearchParams({ q: asked!.title, author, source: asked!.source })}`),
@@ -48,29 +104,7 @@ export function FindBook({ author, kinds: offered, verb, onClose }: { author: st
     refetchOnWindowFocus: false,
     retry: false,
   });
-  const add = useMutation({
-    mutationFn: (book: FoundBook) =>
-      change<{ id: string; message: string }>("dataAddBook", { BookID: book.id, title: book.title, kinds: kinds.join(","), search: search ? "1" : "" }),
-    onSuccess: ({ id, message }, book) => {
-      refresh();
-      onClose();
-      if (id) toast({ text: `Added ${book.title}.`, link: { href: bookLink(id), label: "Open" } });
-      else toast({ text: `${book.title} is not there yet. ${message}` });
-    },
-  });
-  if (chosen)
-    return (
-      <Dialog title={`${verb} ${chosen.title}`} onClose={onClose} buttons={
-        <>
-          <Button onClick={() => choose(null)}>Back</Button>
-          <Button kind="primary" disabled={!kinds.length || add.isPending} onClick={() => add.mutate(chosen)}>{add.isPending ? "Adding" : verb}</Button>
-        </>
-      }>
-        <KindBoxes offered={KIND_NAMES.filter((kind) => offered.includes(kind))} kinds={kinds} onChange={setKinds} />
-        <SearchNow search={search} onChange={setSearch} />
-        {add.error && <p role="alert" className="rounded-lg bg-bad px-3 py-2 text-bad-ink">{add.error.message}</p>}
-      </Dialog>
-    );
+  if (chosen) return <GetNewBook book={chosen} kinds={offered} verb={verb} onBack={() => choose(null)} onClose={onClose} />;
   return (
     <Dialog title={`Find another book by ${author}`} onClose={onClose}>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setAsked({ title, source }); }}>

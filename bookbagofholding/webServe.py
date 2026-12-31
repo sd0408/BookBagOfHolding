@@ -29,7 +29,7 @@ import json as simplejson
 import cherrypy
 import bookbagofholding
 from cherrypy.lib.static import serve_file
-from bookbagofholding import logger, database, \
+from bookbagofholding import bookrequests, logger, database, \
     qbittorrent, utorrent, rtorrent, transmission, sabnzbd, nzbget, deluge, synology, bulkadd, gbquota
 from bookbagofholding.database import add_to_blacklist, mark_unmatched_file_matched, mark_unmatched_file_ignored
 from bookbagofholding.cache import cache_img
@@ -57,10 +57,12 @@ from bookbagofholding.rssfeed import genFeed
 from bookbagofholding.opds import OPDS
 from bookbagofholding.bookrename import nameVars
 from bookbagofholding.deluge_client import DelugeRPCClient
-from bookbagofholding.web.access import failed_logins
+from bookbagofholding.web.access import failed_logins, need
+from bookbagofholding.web.auth import Permission
 from bookbagofholding.web.author_data import AuthorHandlers
 from bookbagofholding.web.book_data import BookHandlers
 from bookbagofholding.web.data import DataHandlers
+from bookbagofholding.web.search_data import SearchHandlers
 from bookbagofholding.web.pages import built, page_file, switchable
 from mako import exceptions
 from mako.lookup import TemplateLookup
@@ -216,7 +218,7 @@ def admin_only(handler):
 
 
 # noinspection PyProtectedMember
-class WebInterface(DataHandlers, BookHandlers, AuthorHandlers):
+class WebInterface(DataHandlers, BookHandlers, AuthorHandlers, SearchHandlers):
     # Checks who is calling before any handler runs. See web/access.py for who may use what
     _cp_config = {'tools.access.on': True}
 
@@ -1320,6 +1322,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers):
     # SEARCH ############################################################
 
     @cherrypy.expose
+    @switchable
     def search(self, name=None, source=''):
         self.label_thread('SEARCH')
         if not name:
@@ -1353,6 +1356,8 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers):
 
     @cherrypy.expose
     def markAuthors(self, action=None, redirect=None, **args):
+        if action in ("Remove", "Delete"):
+            need(Permission.EDIT)
         myDB = database.DBConnection()
         for arg in ['author_table_length', 'ignored']:
             args.pop(arg, None)
@@ -1618,6 +1623,7 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers):
         # raise cherrypy.HTTPRedirect("home")
 
     @cherrypy.expose
+    @switchable
     def searchForAuthor(self):
         """Serve the author search page."""
         return serve_template(templatename="searchForAuthor.html", title="Search for Authors and Books",
@@ -2942,6 +2948,8 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers):
 
     @cherrypy.expose
     def markBooks(self, AuthorID=None, action=None, redirect=None, **args):
+        if action in ("Remove", "Delete"):  # friends may only change the status
+            need(Permission.EDIT)
         if 'library' in args:
             library = args['library']
         else:
@@ -3002,6 +3010,9 @@ class WebInterface(DataHandlers, BookHandlers, AuthorHandlers):
                         bookname = bookdata['BookName']
                         if authorid not in check_totals:
                             check_totals.append(authorid)
+                        for kind in ('eBook', 'AudioBook'):
+                            if action == 'Wanted' and kind[:5] in library:
+                                bookrequests.remember(self.requester(), [bookid], kind)
                         if 'eBook' in library:
                             myDB.upsert("books", {'Status': action}, {'BookID': bookid})
                             logger.debug('Status set to "%s" for "%s"' % (action, bookname))

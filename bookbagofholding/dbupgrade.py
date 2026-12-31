@@ -103,8 +103,9 @@ def upgrade_needed():
     # 56 add cleanup_books and deleted_books tables, for deleting books that the new source doesn't know
     # 57 add book_searches table, for the last search of each book, and saved_views table, for the new Books page
     # 58 add NewBooks and NewAudio to authors, for what to do with an author's new books
+    # 59 add book_requests table, for the books that friends asked for
 
-    db_current_version = 58
+    db_current_version = 59
 
     if db_version < db_current_version:
         return db_current_version
@@ -223,6 +224,7 @@ def dbupgrade(db_current_version):
                     create_library_update(myDB)
                     create_library_cleanup(myDB)
                     create_new_pages(myDB)
+                    create_book_requests(myDB)
 
                     # pastissues table has same layout as wanted table, code below is to save typos if columns change
                     res = myDB.match("SELECT sql FROM sqlite_master WHERE type='table' AND name='wanted'")
@@ -1600,3 +1602,26 @@ def db_v58(myDB, upgradelog):
         if not has_column(myDB, 'authors', column):
             myDB.action('ALTER TABLE authors ADD COLUMN %s TEXT' % column)
     upgradelog.write("%s v58: complete\n" % time.ctime())
+
+
+def create_book_requests(myDB):
+    """ See bookrequests.py. BookID can be a book that isn't in the library yet """
+    myDB.action('CREATE TABLE IF NOT EXISTS book_requests ('
+                'RequestID INTEGER PRIMARY KEY, '
+                'UserID TEXT NOT NULL REFERENCES users (UserID) ON DELETE CASCADE, '
+                'BookID TEXT NOT NULL, '
+                'Library TEXT NOT NULL, '
+                'Title TEXT, '
+                'Time INTEGER, '
+                'Made INTEGER DEFAULT 1, '
+                'Stopped TEXT DEFAULT "", '
+                'UNIQUE (UserID, BookID, Library))')
+    myDB.action('CREATE INDEX IF NOT EXISTS book_requests_book ON book_requests (BookID, Library)')
+
+
+def db_v59(myDB, upgradelog):
+    # Remember who asked for which book
+    bookbagofholding.UPDATE_MSG = 'Creating a table for requests'
+    upgradelog.write("%s v59: %s\n" % (time.ctime(), bookbagofholding.UPDATE_MSG))
+    create_book_requests(myDB)
+    upgradelog.write("%s v59: complete\n" % time.ctime())
